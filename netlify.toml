@@ -1,0 +1,20 @@
+# Publication Netlify de la page de téléchargement NexaCompta (https://nexacompta.netlify.app)
+# Dépôt relié : NexaCompta-telechargements (rempli automatiquement à chaque version) · aucune construction
+[build]
+  publish = "."
+  command = ""
+
+# application en ligne : le service worker et la page sont toujours relus, pour recevoir les mises à jour
+[[headers]]
+  for = "/app/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/app/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

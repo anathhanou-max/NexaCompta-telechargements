@@ -1,0 +1,810 @@
+/* NexaCompta — moteur de calcul (règles reprises d'ESXCOMPT WORLD v3) */
+(function (root) {
+  const E = {};
+  const LIAISON = {
+    // 1 Client, 2 Ventes, 3 TVA collectée, 4 Fournisseur, 5 Achats, 6 TVA déductible, 7 Banque, 8 Caisse,
+    // 9 Salaires bruts, 10 Organismes sociaux, 11 Rémunérations dues, 12 Matériel, 13 Dotations,
+    // 14 Stock, 15 Variation de stock, 16 Produits de cession, 17 VNC cédées, 18 Impôt sur salaires,
+    // 19 AIB perçu (à reverser), 20 AIB supporté (acompte), 21 Charges sociales patronales, 22 Amortissements
+    SYSCOHADA: ["411","701","4431","401","601","4452","521","571","661","431","422","245","681","311","6031","821","812","447","4478","4411","664","284"],
+    PCG: ["411","707","44571","401","607","44566","512","530","641","431","421","2183","681","37","603","775","675","4421","4478","444","645","2818"],
+    CGNC: ["3421","7111","4455","4411","6111","3455","5141","5161","6171","4441","4432","2355","6193","3111","6114","7513","6513","4452","4458","3453","6174","2835"],
+    IFRS: ["411","707","44571","401","607","44566","512","531","641","431","421","2183","68111","37","6037","77","671","4421","447","444","645","28183"],
+  };
+  LIAISON.PCG = LIAISON.PCG.map((c, i) => ({ 7: "531", 15: "775", 16: "675", 18: "447" })[i] || c);
+  LIAISON.PCGMG = LIAISON.PCG; LIAISON.USGAAP = LIAISON.IFRS; LIAISON.CAGAAP = LIAISON.IFRS;
+  E.LIAISON_NOMS = ["Client","Ventes","TVA collectée","Fournisseur","Achats","TVA déductible","Banque","Caisse","Salaires bruts","Organismes sociaux","Rémunérations dues","Matériel (immobilisations)","Dotations aux amortissements","Stock de marchandises","Variation de stocks","Produits de cession d'immobilisations","VNC des immobilisations cédées","État - impôt sur salaires","État - AIB perçu (à reverser)","État - AIB supporté (acompte sur impôt)","Charges sociales patronales","Amortissements (cumul)"];
+  // comptes lettrables par défaut : comptes de tiers (fournisseurs, clients, personnel, organismes sociaux, État,
+  // associés, débiteurs et créditeurs divers) et virements internes ; jamais les dépréciations ni les régularisations
+  const LETTR = {
+    SYSCOHADA: { oui: ["40", "41", "42", "43", "44", "45", "46", "47", "481", "482", "484", "485", "585", "588"], non: ["476", "477", "478", "479"] },
+    PCG: { oui: ["40", "41", "42", "43", "44", "45", "46", "47", "58"], non: ["476", "477", "478"] },
+    CGNC: { oui: ["341", "342", "343", "345", "346", "348", "441", "442", "443", "444", "445", "446", "448", "5115"], non: [] },
+  };
+  LETTR.PCGMG = LETTR.PCG; LETTR.USGAAP = LETTR.CAGAAP = LETTR.IFRS = { oui: ["40", "41", "42", "43", "44", "45", "46", "47"], non: ["476", "477", "478"] };
+  E.lettrableDefaut = (ref, id) => { const r = LETTR[ref] || LETTR.SYSCOHADA; id = String(id || ""); return id.length >= 3 && r.oui.some(p => id.startsWith(p)) && !r.non.some(p => id.startsWith(p)); };
+  E.liaisonDefaut = ref => (LIAISON[ref] || LIAISON.SYSCOHADA).slice();
+  E.liaison = (d, k) => (d.liaison && d.liaison[k - 1]) || E.liaisonDefaut(d.ref)[k - 1];
+
+  // ---------- utilitaires ----------
+  E.round = (n, dec = 0) => { const p = Math.pow(10, dec); return Math.round((Number(n) || 0) * p + (n >= 0 ? 1e-9 : -1e-9)) / p; };
+  E.num = s => { if (typeof s === "number") return s; if (s == null) return 0; const t = String(s).replace(/\s| | /g, "").replace(",", "."); const v = parseFloat(t); return isNaN(v) ? 0 : v; };
+  E.fmt = (n, dec = 0) => { n = E.round(n, dec); const neg = n < 0; let [i, f] = Math.abs(n).toFixed(dec).split("."); i = i.replace(/\B(?=(\d{3})+(?!\d))/g, " "); return (neg ? "-" : "") + i + (f ? "," + f : ""); };
+  E.today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  E.fdate = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
+  E.pdate = s => { if (!s) return ""; s = String(s).trim(); let m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) { let y = +m[3]; if (y < 100) y += 2000; const iso = y + "-" + String(+m[2]).padStart(2, "0") + "-" + String(+m[1]).padStart(2, "0"); return E.validIso(iso) ? iso : ""; } m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m && E.validIso(m[0])) return m[0]; return ""; };
+  E.validIso = iso => { const d = new Date(iso + "T00:00:00Z"); return !isNaN(d) && d.toISOString().slice(0, 10) === iso; };
+  E.addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  E.days = (a, b) => (Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5;
+  E.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  // devises sans centimes en pratique comptable (une seule liste pour les dossiers et les factures en devises)
+  E.DEVISES_SANS_DEC = ["XOF", "XAF", "GNF", "KMF", "MGA", "CDF", "DJF", "JPY", "RWF", "BIF", "UGX", "VND", "KRW", "CLP", "PYG"];
+  E.dec = d => d.decimales != null ? d.decimales : (E.DEVISES_SANS_DEC.includes(d.devise) ? 0 : 2);
+
+  // ---------- journaux ----------
+  E.TYPES_JOURNAL = ["Achats", "Ventes", "Trésorerie", "Opérations diverses", "Paie", "À-nouveaux"];
+  E.journauxDefaut = d => [
+    { id: "AC", code: "AC", lib: "Achats", type: "Achats", compte: "", actif: true, systeme: true },
+    { id: "VE", code: "VE", lib: "Ventes", type: "Ventes", compte: "", actif: true, systeme: true },
+    { id: "BQ", code: "BQ", lib: "Banque", type: "Trésorerie", compte: E.liaison(d, 7), actif: true, systeme: true },
+    { id: "CA", code: "CA", lib: "Caisse", type: "Trésorerie", compte: E.liaison(d, 8), actif: true, systeme: true },
+    { id: "OD", code: "OD", lib: "Opérations diverses", type: "Opérations diverses", compte: "", actif: true, systeme: true },
+    { id: "AN", code: "AN", lib: "À-nouveaux", type: "À-nouveaux", compte: "", actif: true, systeme: true },
+  ];
+  E.journaux = (d, tous) => Object.values(d.journaux || {}).filter(j => j && !j._del && (tous || j.actif !== false)).sort((a, b) => a.code.localeCompare(b.code));
+  E.journal = (d, code) => { const j = (d.journaux || {})[code]; return j && !j._del ? j : null; };
+  E.libJournal = (d, code) => (E.journal(d, code) || {}).lib || code;
+  E.jrnDefaut = (d, quoi) => {
+    const def = { ventes: "VE", achats: "AC", paie: "OD", od: "OD", an: "AN" }; const type = { ventes: "Ventes", achats: "Achats", paie: "Opérations diverses", od: "Opérations diverses", an: "À-nouveaux" }[quoi];
+    const ok = c => { const j = E.journal(d, c); return j && j.actif !== false; };
+    const c = (d.jrnDefaut || {})[quoi]; if (c && ok(c)) return c; if (ok(def[quoi])) return def[quoi];
+    const alt = E.journaux(d).find(j => j.type === type); return alt ? alt.code : def[quoi];
+  };
+  // journal de trésorerie correspondant à un compte (banque 2, Mobile Money…) ; sinon BQ / CA
+  E.journalTreso = (d, compte) => { const js = E.journaux(d).filter(j => j.type === "Trésorerie" && j.compte); const j = js.find(x => x.compte === compte) || js.find(x => compte.startsWith(x.compte)); if (j) return j.code; return compte.startsWith(E.liaison(d, 8).slice(0, 2)) ? "CA" : "BQ"; };
+
+  // ---------- plan comptable ----------
+  E.compte = (d, c) => { const r = d.plan[c]; return r && !r._del ? r : null; };
+  E.libCompte = (d, c) => { if (!c) return ""; const r = E.compte(d, c); if (r) return r.lib; for (let i = c.length - 1; i > 0; i--) { const p = E.compte(d, c.slice(0, i)); if (p) return p.lib; } return ""; };
+  E.compteValide = (d, c) => !!c && !!E.compte(d, c);
+  E.parentConnu = (d, c) => !!c && /^[0-9]{2,12}$/.test(c) && !E.compte(d, c) && !!E.libCompte(d, c);
+  E.classe = c => (c || "").charAt(0);
+
+  // ---------- écritures ----------
+  // retourne la liste à plat des lignes des pièces validées (option : brouillons)
+  const CACHE = new WeakMap();
+  E.lignes = (d, opt = {}) => {
+    if (d.__rev !== undefined) { const c = CACHE.get(d); const k = opt.brouillons ? "b" : "v"; if (c && c.rev === d.__rev && c[k]) return c[k]; }
+    const res = E._lignes(d, opt);
+    if (d.__rev !== undefined) { let c = CACHE.get(d); if (!c || c.rev !== d.__rev) { c = { rev: d.__rev }; CACHE.set(d, c); } c[opt.brouillons ? "b" : "v"] = res; }
+    return res;
+  };
+  E._lignes = (d, opt = {}) => {
+    const out = [];
+    for (const p of Object.values(d.pieces || {})) {
+      if (p._del) continue;
+      if (p.statut !== "valide" && !opt.brouillons) continue;
+      p.lignes.forEach((l, i) => out.push({ piece: p, pid: p.id, num: p.num, jrn: p.jrn, date: p.date, compte: l.compte, tiers: l.tiers || "", lib: l.lib || p.lib, d: E.num(l.d), c: E.num(l.c), lettre: l.lettre || "", proj: l.proj || "", lb: l.lb || "", ana: l.ana || "", i }));
+    }
+    out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.num < b.num ? -1 : a.num > b.num ? 1 : a.i - b.i));
+    return out;
+  };
+  // après une clôture, les soldes de l'exercice clos sont portés par la pièce d'à-nouveaux :
+  // pour une date postérieure à la clôture, on ignore les écritures antérieures (sauf AN).
+  // date jusqu'à laquelle les écritures sont verrouillées : clôture d'exercice, validation des écritures ou arrêté définitif
+  E.verrou = d => [d.cloture, d.verrou, d.arrete].filter(Boolean).sort().pop() || "";
+  // comptes interdits à l'utilisateur connecté (préfixes de sa fiche ; propriétaire et administrateur n'en ont pas)
+  E.interdits = d => { const s = (typeof window !== "undefined" && window.STORE && window.STORE.session) || {}; const u = d.users && d.users[s.email]; if (!u || u._del || ["Propriétaire", "Administrateur"].includes(u.role)) return []; return (u.comptesInterdits || []).map(x => String(x).trim()).filter(Boolean); };
+  E.compteInterdit = (d, c) => { const I = E.interdits(d); return !!I.length && I.some(x => String(c || "").startsWith(x)); };
+  E.clotureAvant = (d, d2) => { let c = ""; for (const x of d.exercicesClos || []) if (x.fin < d2 && x.fin > c) c = x.fin; return c; };
+  E.lignesPour = (d, d2) => { const c = E.clotureAvant(d, d2); const L = E.lignes(d); return c ? L.filter(l => l.date > c) : L; };
+  E.pieceTotaux = p => { let td = 0, tc = 0; for (const l of p.lignes) { td += E.num(l.d); tc += E.num(l.c); } return { td, tc, ecart: E.round(td - tc, 2) }; };
+  E.verifierPiece = (d, p) => {
+    const err = [];
+    if (!E.validIso(p.date || "")) err.push("Date invalide.");
+    else if (p.date < d.exoDebut || p.date > d.exoFin) { if (!(p.jrn === "AN" && p.date === d.exoDebut)) err.push("La date doit être dans l'exercice ouvert (" + E.fdate(d.exoDebut) + " – " + E.fdate(d.exoFin) + ")."); }
+    if (E.verrou(d) && p.date <= E.verrou(d)) err.push("Période verrouillée au " + E.fdate(E.verrou(d)) + ".");
+    { const ci = (p.lignes || []).filter(l => l.compte && E.compteInterdit(d, l.compte)).map(l => l.compte); if (ci.length) err.push("Compte(s) interdit(s) pour votre accès : " + [...new Set(ci)].join(", ") + "."); }
+    if (p.jrn === "AN") { if (p.date !== d.exoDebut) err.push("Les à-nouveaux se passent au premier jour de l'exercice (" + E.fdate(d.exoDebut) + ")."); for (const l of p.lignes || []) if ((E.num(l.d) || E.num(l.c)) && E.estGestion(l.compte)) { err.push("Compte " + l.compte + " : un compte de gestion (classes 6, 7, 8) ne se reporte pas à nouveau."); break; } }
+    if (d.journaux && Object.keys(d.journaux).length) { const j = E.journal(d, p.jrn); if (!j) err.push("Journal « " + (p.jrn || "") + " » inexistant."); else if (j.actif === false) err.push("Journal « " + p.jrn + " » désactivé."); }
+    const ls = p.lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c));
+    if (ls.length < 2) err.push("Une pièce doit avoir au moins deux lignes.");
+    ls.forEach((l, i) => {
+      if (!E.compteValide(d, l.compte)) err.push("Ligne " + (i + 1) + " : compte « " + (l.compte || "vide") + " » absent du plan comptable.");
+      else if (E.compte(d, l.compte).actif === false) err.push("Ligne " + (i + 1) + " : compte « " + l.compte + " » désactivé.");
+      if (E.num(l.d) < 0 || E.num(l.c) < 0) err.push("Ligne " + (i + 1) + " : montant négatif.");
+      if (E.num(l.d) && E.num(l.c)) err.push("Ligne " + (i + 1) + " : débit et crédit sur la même ligne.");
+      if (!E.num(l.d) && !E.num(l.c)) err.push("Ligne " + (i + 1) + " : montant nul.");
+    });
+    const t = E.pieceTotaux({ lignes: ls });
+    if (Math.abs(t.ecart) > 0.004) err.push("Pièce déséquilibrée : débit " + E.fmt(t.td, 2) + " ≠ crédit " + E.fmt(t.tc, 2) + ".");
+    return err;
+  };
+
+  // ---------- grand livre / balance ----------
+  E.estGestion = c => { const k = E.classe(c); return k === "6" || k === "7" || k === "8"; };
+  // ---------- lettrage automatique ----------
+  // Propose des groupes de lignes non lettrées qui se soldent, compte de tiers par compte de tiers et tiers par tiers :
+  //  1. même référence (n° de facture repris dans le libellé du règlement, n° de pièce) ;
+  //  2. même montant au débit et au crédit (le règlement le plus proche en date) ;
+  //  3. un règlement qui couvre plusieurs factures (ou une facture réglée en plusieurs fois) ;
+  //  4. reste du tiers soldé : toutes ses lignes restantes s'équilibrent.
+  E.refsLigne = l => { const S = new Set(); if (l.num) S.add(String(l.num).toUpperCase()); const t = String(l.lib || "").toUpperCase().match(/\b[A-Z]{1,5}[-\/ ]?\d[\w\/-]{1,}|\b\d{3,}[\/-]\d{2,}[\w\/-]*/g) || []; t.forEach(x => S.add(x.replace(/\s+/g, ""))); return S; };
+  E.lettrageAuto = (d, opt = {}) => {
+    const r2 = x => Math.round(x * 100) / 100; const z = x => Math.abs(x) < 0.005;
+    const veut = opt.filtre || (c => { const cpt = E.compte(d, c); return !!(cpt && cpt.lettrable); });
+    const L = E._lignes(d).filter(l => !l.lettre && veut(l.compte) && (!opt.d2 || l.date <= opt.d2) && !z(l.d - l.c));
+    const grp = {}; for (const l of L) { const k = l.compte + "|" + (l.tiers || ""); (grp[k] = grp[k] || []).push({ ...l, m: r2(l.d - l.c) }); }
+    const out = []; let budget = opt.budget || 400000;
+    for (const k in grp) {
+      const ls = grp[k]; const pris = new Set(); const [compte, tiers] = k.split("|");
+      const ajoute = (g, regle) => { g.forEach(l => pris.add(l)); out.push({ compte, tiers, regle, lignes: g.map(l => ({ pid: l.pid, i: l.i, date: l.date, num: l.num, lib: l.lib, m: l.m })), montant: r2(g.filter(l => l.m > 0).reduce((a, l) => a + l.m, 0)) }); };
+      const libres = () => ls.filter(l => !pris.has(l));
+      // 1. références communes
+      const parRef = {}; for (const l of ls) for (const r of E.refsLigne(l)) (parRef[r] = parRef[r] || []).push(l);
+      for (const r of Object.keys(parRef).sort((a, b) => parRef[a].length - parRef[b].length)) {
+        const g = parRef[r].filter(l => !pris.has(l)); if (g.length < 2 || !g.some(l => l.m > 0) || !g.some(l => l.m < 0)) continue;
+        if (z(g.reduce((a, l) => a + l.m, 0))) ajoute(g, "Référence " + r);
+      }
+      // 2. montants égaux et opposés : la ligne opposée la plus proche en date
+      const deb = libres().filter(l => l.m > 0).sort((a, b) => a.date < b.date ? -1 : 1);
+      for (const a of deb) { if (pris.has(a)) continue; let best = null, dist = 1e9; for (const b of ls) { if (pris.has(b) || b.m >= 0 || !z(a.m + b.m)) continue; const dd = Math.abs(E.days(a.date, b.date)); if (dd < dist) { dist = dd; best = b; } } if (best) ajoute([a, best], "Montant identique"); }
+      // 3. une ligne = somme de plusieurs lignes opposées (recherche bornée, lignes les plus proches en date d'abord)
+      const combine = (cible, cand) => { const C = cand.slice(0, 22); let sol = null; const dfs = (i, reste, pile) => { if (sol || --budget < 0) return; if (z(reste) && pile.length >= 2) { sol = pile.slice(); return; } if (pile.length >= 10 || i >= C.length) return; for (let j = i; j < C.length && !sol; j++) { const v = Math.abs(C[j].m); if (v - reste > 0.005) continue; pile.push(C[j]); dfs(j + 1, r2(reste - v), pile); pile.pop(); } }; dfs(0, Math.abs(cible.m), []); return sol; };
+      for (const sens of [-1, 1]) for (const a of libres().filter(l => Math.sign(l.m) === sens).sort((x, y) => Math.abs(y.m) - Math.abs(x.m))) {
+        if (pris.has(a) || budget < 0) continue; const cand = libres().filter(l => Math.sign(l.m) === -sens && Math.abs(l.m) < Math.abs(a.m) + 0.005).sort((x, y) => Math.abs(E.days(a.date, x.date)) - Math.abs(E.days(a.date, y.date)));
+        const g = combine(a, cand); if (g) ajoute([a, ...g], g.length > 1 ? "Règlement de " + g.length + " lignes" : "Montant identique");
+      }
+      // 4. tout le reste du tiers s'équilibre
+      const rs = libres(); if (rs.length >= 2 && z(rs.reduce((a, l) => a + l.m, 0)) && rs.some(l => l.m > 0) && rs.some(l => l.m < 0)) ajoute(rs, "Solde du tiers à zéro");
+    }
+    return out.sort((a, b) => a.compte < b.compte ? -1 : a.compte > b.compte ? 1 : (a.tiers < b.tiers ? -1 : 1));
+  };
+  E.grandLivre = (d, filtre, d1, d2) => {
+    const L = E.lignesPour(d, d2); const out = []; let si = 0, sol = 0, td = 0, tc = 0;
+    const ok = c => typeof filtre === "function" ? filtre(c) : (filtre.prefix ? c.startsWith(filtre.compte) : c === filtre.compte);
+    for (const l of L) {
+      if (!ok(l.compte) || l.date > d2) continue;
+      const v = l.d - l.c;
+      if (l.date < d1) { if (!E.estGestion(l.compte) || l.date >= d.exoDebut) si += v; continue; }
+      if (E.estGestion(l.compte) && l.date < d.exoDebut) continue;
+      sol = (out.length ? sol : si) + v; td += l.d; tc += l.c; out.push({ ...l, solde: sol });
+    }
+    return { lignes: out, soldeInitial: si, td, tc, soldeFinal: si + td - tc };
+  };
+  E.balance = (d, d1, d2, opt = {}) => {
+    const map = {};
+    for (const l of E.lignesPour(d, d2)) {
+      if (l.date > d2) continue;
+      const g = E.estGestion(l.compte);
+      if (g && l.date < d.exoDebut) continue;
+      const c = opt.niveau ? l.compte.slice(0, opt.niveau) : l.compte;
+      const r = map[c] || (map[c] = { compte: c, ouv: 0, d: 0, c: 0 });
+      if (l.date < d1) r.ouv += l.d - l.c; else { r.d += l.d; r.c += l.c; }
+    }
+    const rows = Object.values(map).map(r => { const s = r.ouv + r.d - r.c; return { ...r, lib: E.libCompte(d, r.compte), sd: s > 0 ? s : 0, sc: s < 0 ? -s : 0 }; });
+    rows.sort((a, b) => a.compte < b.compte ? -1 : 1);
+    return rows;
+  };
+  E.totaux = (d, prefixes, d1, d2) => { let td = 0, tc = 0; for (const l of E.lignes(d)) { if (l.date < d1 || l.date > d2) continue; if (prefixes.some(p => l.compte.startsWith(p))) { td += l.d; tc += l.c; } } return { d: td, c: tc, s: td - tc }; };
+  E.solde = (d, prefixes, d2, depuis) => { let s = 0; for (const l of E.lignesPour(d, d2)) { if (l.date > d2) continue; if (depuis && l.date < depuis) continue; if (prefixes.some(p => l.compte.startsWith(p))) s += l.d - l.c; } return s; };
+
+  // ---------- états financiers (port de mEtat.bas) ----------
+  E.etatsDisponibles = ref => { const s = new Set(); for (const r of root.SEED.etats) if (r[0] === ref) s.add(r[1]); return [...s]; };
+  E.etat = (d, kind, d2, ref) => {
+    ref = ref || d.ref;
+    const soldes = {}; let res = 0;
+    for (const l of E.lignesPour(d, d2)) {
+      if (l.date > d2) continue;
+      const v = l.d - l.c;
+      if (E.estGestion(l.compte)) { if (l.date >= d.exoDebut) { res += v; soldes[l.compte] = (soldes[l.compte] || 0) + v; } }
+      else soldes[l.compte] = (soldes[l.compte] || 0) + v;
+    }
+    const comptes = Object.keys(soldes);
+    const signed = (n, sg) => { switch (sg) { case "D": return n; case "C": return -n; case "-D": return -n; case "C+": return n < 0 ? -n : 0; case "D+": return n > 0 ? n : 0; default: return n; } };
+    const mapped = (mp, sg) => {
+      if (!mp) return 0; const tk = mp.split(";").map(t => t.trim()).filter(Boolean); let s = 0;
+      for (const a of comptes) { let pos = false, neg = false; for (const t of tk) { if (t[0] === "!") { if (a.startsWith(t.slice(1))) neg = true; } else if (t[0] !== "@") { if (a.startsWith(t)) pos = true; } } if (pos && !neg) s += signed(soldes[a], sg); }
+      if (tk.includes("@RESULTAT")) s += signed(res, sg);
+      return s;
+    };
+    const rows = root.SEED.etats.filter(r => r[0] === ref && r[1] === kind).sort((a, b) => a[3] - b[3]).map(r => ({ section: r[2], ordre: r[3], lib: r[4], ind: r[5], style: r[6], map: r[7], sg: r[8], code: r[9], amo: r[10], done: false, brut: 0, am: 0, net: 0 }));
+    const idx = {}; rows.forEach((r, i) => idx[r.code] = i);
+    const ev = i => {
+      const r = rows[i]; if (r.done) return; r.done = true;
+      if (r.map.startsWith("=")) {
+        const f = r.map.slice(1); let sg = 1, tok = "";
+        for (let p = 0; p <= f.length; p++) { const ch = p === f.length ? "+" : f[p]; if (ch === "+" || ch === "-") { if (tok && idx[tok] != null) { ev(idx[tok]); const k = rows[idx[tok]]; r.brut += sg * k.brut; r.am += sg * k.am; r.net += sg * k.net; } tok = ""; sg = ch === "-" ? -1 : 1; } else tok += ch; }
+      } else { r.brut = mapped(r.map, r.sg); r.am = r.amo ? mapped(r.amo, "C") : 0; r.net = r.brut - r.am; }
+    };
+    rows.forEach((_, i) => ev(i));
+    return { rows, resultat: -res };
+  };
+  E.ecartBilan = (d, d2, ref) => { const a = E.etat(d, "BILAN_ACTIF", d2, ref).rows, p = E.etat(d, "BILAN_PASSIF", d2, ref).rows; if (!a.length || !p.length) return 0; return E.round(a[a.length - 1].net - p[p.length - 1].net, 2); };
+
+  // ---------- indicateurs ----------
+  E.indicateurs = (d, d1, d2) => {
+    const T = p => E.totaux(d, p, d1, d2);
+    const prod = -T(["7"]).s, ch = T(["6"]).s, res = prod - ch;
+    const ca = -T(["70"]).s, achats = T(["60"]).s;
+    const treso = E.solde(d, ["5"], d2);
+    const cp = -E.solde(d, ["10", "11", "12", "13", "14", "15"], d2) + (prod - ch);
+    const bal = E.balance(d, d.exoDebut < d1 ? d.exoDebut : d1, d2); const sB = (pref, sens) => bal.filter(r => pref.some(p => r.compte.startsWith(p))).reduce((s, r) => s + (sens === "D" ? r.sd : r.sc), 0);
+    const clients = sB(["41"], "D"), fourn = sB(["40"], "C"), stock = sB(["3"], "D");
+    const actifCirc = stock + sB(["40", "41", "42", "43", "44", "45", "46", "47"], "D");
+    const dettesCT = sB(["40", "41", "42", "43", "44", "45", "46", "47"], "C") + sB(["56"], "C");
+    const masse = T(["66"]).s, dot = T(["68", "69"]).s;
+    const jours = Math.max(1, E.days(d1, d2) + 1);
+    return {
+      prod, ch, res, ca, treso,
+      ratios: [
+        ["Rentabilité", [["Chiffre d'affaires", ca, "m"], ["Marge brute", ca ? (ca - achats) / ca : null, "%"], ["Marge nette", ca ? res / ca : null, "%"], ["Capacité d'autofinancement", res + dot, "m"], ["Rentabilité financière", cp ? res / cp : null, "%"]]],
+        ["Liquidité", [["Trésorerie nette", treso, "m"], ["Liquidité générale", dettesCT ? (actifCirc + treso) / dettesCT : null, "x"], ["Liquidité immédiate", dettesCT ? treso / dettesCT : null, "x"], ["BFR (stocks + clients − fournisseurs)", stock + clients - fourn, "m"]]],
+        ["Cycle d'exploitation", [["Délai clients (jours)", ca ? clients / (ca * 1.18) * jours : null, "j"], ["Délai fournisseurs (jours)", achats ? fourn / (achats * 1.18) * jours : null, "j"], ["Rotation du stock (jours)", achats ? stock / achats * jours : null, "j"]]],
+        ["Charges et productivité", [["Masse salariale", masse, "m"], ["Masse salariale / CA", ca ? masse / ca : null, "%"], ["Dotations aux amortissements", dot, "m"]]],
+      ],
+    };
+  };
+  E.mensuel = (d, d2, n = 12) => {
+    const y = +d2.slice(0, 4), m = +d2.slice(5, 7); const lab = [], p = [], c = [], keys = [];
+    for (let i = n - 1; i >= 0; i--) { let mm = m - i, yy = y; while (mm < 1) { mm += 12; yy--; } keys.push(yy + "-" + String(mm).padStart(2, "0")); lab.push(["Janv.","Févr.","Mars","Avr.","Mai","Juin","Juil.","Août","Sept.","Oct.","Nov.","Déc."][mm - 1]); p.push(0); c.push(0); }
+    for (const l of E.lignes(d)) { const k = keys.indexOf(l.date.slice(0, 7)); if (k < 0) continue; if (l.compte[0] === "7") p[k] += l.c - l.d; if (l.compte[0] === "6") c[k] += l.d - l.c; }
+    return { lab, p, c };
+  };
+
+  // ---------- taxes ----------
+  E.taxes = d => Object.values(d.taxes || {}).filter(t => !t._del && t.statut !== "Inactif");
+  E.tauxTVA = (d, sens) => { const s = new Set(); for (const t of E.taxes(d)) if (t.type === "TVA" && (!sens || t.sens === sens)) s.add(E.round(t.taux * 100, 4)); return [...s].sort((a, b) => b - a); };
+  E.tvaDefaut = d => { const r = E.tauxTVA(d, "Vente"); return r.length ? r[0] : 0; };
+  E.tauxAIB = d => { const s = new Set(); for (const t of E.taxes(d)) if (String(t.type).toUpperCase() === "AIB") s.add(E.round(t.taux * 100, 4)); return [...s].sort((a, b) => a - b); };
+  E.compteTVA = (d, typ, rate) => { const sens = typ === "V" ? "Vente" : "Achat"; for (const t of E.taxes(d)) if (t.type === "TVA" && t.sens === sens && Math.abs(t.taux * 100 - rate) < 1e-4 && t.compte) return t.compte; return E.liaison(d, typ === "V" ? 3 : 6); };
+
+  // ---------- factures ----------
+  E.ligneHT = (l, dec) => E.round(E.num(l.qte) * E.num(l.pu) * (1 - E.num(l.remise) / 100), dec);
+  E.facTotaux = (d, f) => {
+    const dec = E.facEnDevise(d, f) ? E.decDevise(f.devise) : E.dec(d); let ht = 0; const tv = {};
+    for (const l of f.lignes || []) { const h = E.ligneHT(l, dec); ht += h; const r = l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva); tv[r] = (tv[r] || 0) + h; }
+    let tva = 0; const vent = [];
+    for (const r of Object.keys(tv)) { const m = E.round(tv[r] * r / 100, dec); tva += m; vent.push({ taux: +r, base: tv[r], montant: m }); }
+    const ttc = ht + tva; const aib = E.round(ht * E.num(f.aib) / 100, dec);
+    return { ht: E.round(ht, dec), tva: E.round(tva, dec), ttc: E.round(ttc, dec), aib, net: E.round(ttc + aib, dec), vent };
+  };
+  // ---------- devises ----------
+  // une facture peut être libellée dans une autre devise : 1 unité de devise = « taux » unités de la monnaie du dossier (taux du jour de la facture)
+  E.facEnDevise = (d, f) => !!(f && f.devise && f.devise !== d.devise && E.num(f.taux) > 0);
+  E.facTaux = (d, f) => E.facEnDevise(d, f) ? E.num(f.taux) : 1;
+  // parités fixes officielles : 1 devise = … monnaie du dossier (null si le cours est flottant)
+  const PARITES = { "EUR>XOF": 655.957, "EUR>XAF": 655.957, "EUR>KMF": 491.96775, "USD>DJF": 177.721, "XOF>XAF": 1, "XAF>XOF": 1 };
+  E.pariteFixe = (dev, local) => { if (!dev || !local || dev === local) return null; if (PARITES[dev + ">" + local]) return PARITES[dev + ">" + local]; if (PARITES[local + ">" + dev]) return Math.round(1 / PARITES[local + ">" + dev] * 1e8) / 1e8;
+    const viaEur = (a, b) => PARITES["EUR>" + a] && PARITES["EUR>" + b] ? PARITES["EUR>" + b] / PARITES["EUR>" + a] : null; return viaEur(dev, local) ? Math.round(viaEur(dev, local) * 1e8) / 1e8 : null; };
+  E.decDevise = dev => E.DEVISES_SANS_DEC.includes(dev) ? 0 : 2;
+  // comptes de change selon le référentiel (pris dans le plan du dossier quand ils existent)
+  E.comptesChange = d => {
+    const R = { SYSCOHADA: ["676", "776", "478", "479", "6971", "194", "7971"], PCG: ["656", "756", "476", "477", "6865", "1515", "7865"], PCGMG: ["656", "756", "476", "477", "6865", "1515", "7865"], CGNC: ["633", "733", "370", "470", "", "", ""], CAGAAP: ["666", "766", "476", "477", "", "", ""], USGAAP: ["666", "766", "476", "477", "", "", ""], IFRS: ["666", "766", "476", "477", "", "", ""] }[d.ref] || ["676", "776", "478", "479", "", "", ""];
+    const ex = c => { if (!c) return ""; if (!d.plan || d.plan[c]) return c; const p = Object.keys(d.plan).filter(k => k.startsWith(c) || c.startsWith(k)).sort((a, b) => b.length - a.length)[0]; return p || ""; };
+    const [perte, gain, ecaActif, ecaPassif, dotation, provision, reprise] = R.map(ex);
+    return { perte: perte || "676", gain: gain || "776", ecaActif, ecaPassif, dotation, provision, reprise };
+  };
+  // montant d'un règlement dans la devise de sa facture
+  E.regDev = (d, r) => { const f = r.facture && d.factures && d.factures[r.facture]; if (!E.facEnDevise(d, f)) return E.num(r.montant); return r.montantDev != null && r.montantDev !== "" ? E.num(r.montantDev) : E.num(r.montant) / E.facTaux(d, f); };
+  E.facPaye = (d, f) => { let s = 0; for (const r of Object.values(d.reglements || {})) if (!r._del && r.facture === f.id) s += E.regDev(d, r); return s; };
+  E.facDec = (d, f) => E.facEnDevise(d, f) ? E.decDevise(f.devise) : E.dec(d);
+  E.facReste = (d, f) => E.round(E.facTotaux(d, f).net - E.facPaye(d, f), E.facDec(d, f));
+  // contre-valeur dans la monnaie du dossier au taux de la facture (lignes, TVA, AIB arrondies séparément ; le tiers reçoit le total)
+  E.facLocal = (d, f) => {
+    const t = E.facTotaux(d, f); if (!E.facEnDevise(d, f)) return { ...t, taux: 1, parCompte: null };
+    const k = E.facTaux(d, f), dec = E.dec(d), R = x => E.round(x * k, dec);
+    const vent = t.vent.map(v => ({ ...v, base: R(v.base), montant: R(v.montant) })); const tva = vent.reduce((a, v) => a + v.montant, 0);
+    const ht = R(t.ht), aib = R(t.aib); return { ht, tva: E.round(tva, dec), ttc: E.round(ht + tva, dec), aib, net: E.round(ht + tva + aib, dec), vent, taux: k, dev: t };
+  };
+  E.facStatut = (d, f) => {
+    if (f.nature === "DV") return f.statut || "Brouillon";
+    if (f.statut !== "Comptabilisée") return "Brouillon";
+    const t = E.facTotaux(d, f).net, p = E.facPaye(d, f);
+    if (p >= t - 0.005) return "Payée";
+    if (p > 0) return "Partielle";
+    if (f.echeance && f.echeance < E.today()) return "En retard";
+    return "Non réglée";
+  };
+  E.tiersCompte = (d, code, def) => { const t = d.tiers[code]; return (t && t.compte) || def; };
+  E.facEcriture = (d, f) => {
+    const enDev = E.facEnDevise(d, f), k = E.facTaux(d, f);
+    const t = E.facLocal(d, f), av = f.nature === "AV", L = [], tiers = d.tiers[f.tiers];
+    const lib = (av ? "Avoir " : "Facture ") + f.num + " " + (tiers ? tiers.nom : "") + (enDev ? " · " + E.fmt(t.dev.net, E.decDevise(f.devise)) + " " + f.devise + " à " + E.fmt(k, 6).replace(/[.,]?0+$/, "") : "");
+    const add = (compte, td, tc, tr) => { if (E.round(td, 6) || E.round(tc, 6)) L.push({ compte, tiers: tr || "", lib, d: E.round(td, 6), c: E.round(tc, 6), ...(f.section && /^[678]/.test(compte) ? { ana: f.section } : {}) }); };
+    const htCompte = l => (l.compte) || (l.article && d.articles[l.article] && (f.type === "V" ? d.articles[l.article].cVente : d.articles[l.article].cAchat)) || E.liaison(d, f.type === "V" ? 2 : 5);
+    const htParCompte = {}; const dec = E.dec(d);
+    for (const l of f.lignes) { const c = htCompte(l); htParCompte[c] = (htParCompte[c] || 0) + E.ligneHT(l, enDev ? 6 : dec); }
+    if (enDev) { // conversion des montants HT par compte, l'écart d'arrondi est porté sur le plus gros compte pour retomber sur le HT converti
+      const ks = Object.keys(htParCompte); let tot = 0; for (const c of ks) { htParCompte[c] = E.round(htParCompte[c] * k, dec); tot += htParCompte[c]; }
+      const big = ks.sort((a, b) => htParCompte[b] - htParCompte[a])[0]; if (big) htParCompte[big] = E.round(htParCompte[big] + t.ht - tot, dec);
+    }
+    const ab = t.aib;
+    if (f.type === "V") {
+      const cc = E.tiersCompte(d, f.tiers, E.liaison(d, 1));
+      av ? add(cc, 0, t.net, f.tiers) : add(cc, t.net, 0, f.tiers);
+      for (const c in htParCompte) av ? add(c, htParCompte[c], 0) : add(c, 0, htParCompte[c]);
+      for (const v of t.vent) if (v.montant) { const c = E.compteTVA(d, "V", v.taux); av ? add(c, v.montant, 0) : add(c, 0, v.montant); }
+      if (ab > 0) av ? add(E.liaison(d, 19), ab, 0) : add(E.liaison(d, 19), 0, ab);
+      else if (ab < 0) av ? add(E.liaison(d, 20), 0, -ab) : add(E.liaison(d, 20), -ab, 0);
+    } else {
+      for (const c in htParCompte) av ? add(c, 0, htParCompte[c]) : add(c, htParCompte[c], 0);
+      for (const v of t.vent) if (v.montant) { const c = E.compteTVA(d, "A", v.taux); av ? add(c, 0, v.montant) : add(c, v.montant, 0); }
+      if (ab > 0) av ? add(E.liaison(d, 20), 0, ab) : add(E.liaison(d, 20), ab, 0);
+      else if (ab < 0) av ? add(E.liaison(d, 19), -ab, 0) : add(E.liaison(d, 19), 0, -ab);
+      const cf = E.tiersCompte(d, f.tiers, E.liaison(d, 4));
+      av ? add(cf, t.net, 0, f.tiers) : add(cf, 0, t.net, f.tiers);
+    }
+    return { jrn: E.jrnDefaut(d, f.type === "V" ? "ventes" : "achats"), date: f.date, lib, lignes: L };
+  };
+  E.regEcriture = (d, r) => {
+    const tiers = d.tiers[r.tiers]; const enc = r.sens === "Encaissement";
+    const ct = E.tiersCompte(d, r.tiers, E.liaison(d, enc ? 1 : 4));
+    const tr = r.compteTreso || (r.mode === "Espèces" ? E.liaison(d, 8) : E.liaison(d, 7));
+    const jrn = E.journalTreso(d, tr);
+    const f = r.facture && d.factures && d.factures[r.facture];
+    const lib = (r.lib || (enc ? "Encaissement " : "Décaissement ") + (tiers ? tiers.nom : ""));
+    const m = E.num(r.montant);
+    if (!E.facEnDevise(d, f)) {
+      const L = enc ? [{ compte: tr, d: m, c: 0, lib }, { compte: ct, tiers: r.tiers, d: 0, c: m, lib }] : [{ compte: ct, tiers: r.tiers, d: m, c: 0, lib }, { compte: tr, d: 0, c: m, lib }];
+      return { jrn, date: r.date, lib, lignes: L };
+    }
+    // facture en devise : la trésorerie reçoit la contre-valeur au taux du jour ; le tiers est soldé à la valeur historique
+    // (taux de la facture) ; la différence est un gain ou une perte de change réalisé
+    const dec = E.dec(d), H = E.regHistorique(d, r), cc = E.comptesChange(d);
+    const libD = lib + " · " + E.fmt(E.regDev(d, r), E.decDevise(f.devise)) + " " + f.devise;
+    const L = enc ? [{ compte: tr, d: m, c: 0, lib: libD }, { compte: ct, tiers: r.tiers, d: 0, c: H, lib: libD }] : [{ compte: ct, tiers: r.tiers, d: H, c: 0, lib: libD }, { compte: tr, d: 0, c: m, lib: libD }];
+    const ec = E.round(enc ? m - H : H - m, dec); // > 0 : gain
+    if (ec > 0) L.push({ compte: cc.gain, d: 0, c: ec, lib: "Gain de change " + (f.num || "") });
+    else if (ec < 0) L.push({ compte: cc.perte, d: -ec, c: 0, lib: "Perte de change " + (f.num || "") });
+    return { jrn, date: r.date, lib, lignes: L };
+  };
+  // valeur historique (taux de la facture) de la part de facture réglée ; le dernier règlement solde exactement la créance ou la dette
+  E.regHistorique = (d, r) => {
+    const f = d.factures[r.facture]; const dec = E.dec(d), k = E.facTaux(d, f), dev = E.regDev(d, r);
+    const autres = Object.values(d.reglements || {}).filter(x => !x._del && x.facture === f.id && x.id !== r.id);
+    const resteDev = E.facTotaux(d, f).net - autres.reduce((a, x) => a + E.regDev(d, x), 0) - dev;
+    if (Math.abs(resteDev) < 0.005) return E.round(E.facLocal(d, f).net - autres.reduce((a, x) => a + E.round(E.regDev(d, x) * k, dec), 0), dec);
+    return E.round(dev * k, dec);
+  };
+  // écarts de conversion à la clôture : créances et dettes en devise non réglées, réévaluées au cours de clôture.
+  // Perte latente → écart actif (+ provision pour risque de change si le plan la prévoit) ; gain latent → écart passif (non constaté en résultat).
+  // L'écriture est contre-passée au 1er jour de l'exercice suivant.
+  E.ecartsConversion = (d, date, cours) => {
+    const dec = E.dec(d), cc = E.comptesChange(d); const L = []; const det = []; let perteLat = 0;
+    for (const f of Object.values(d.factures || {})) {
+      if (f._del || f.statut !== "Comptabilisée" || f.nature === "DV" || !E.facEnDevise(d, f) || f.date > date) continue;
+      const c = E.num(cours[f.devise]); if (!(c > 0)) continue;
+      const pay = Object.values(d.reglements || {}).filter(x => !x._del && x.facture === f.id && x.date <= date).reduce((a, x) => a + E.regDev(d, x), 0);
+      const resteDev = E.facTotaux(d, f).net - pay; if (Math.abs(resteDev) < 0.005) continue;
+      const sg = f.nature === "AV" ? -1 : 1; const histo = E.round(sg * resteDev * E.facTaux(d, f), dec), neuf = E.round(sg * resteDev * c, dec); const ec = E.round(neuf - histo, dec); if (!ec) continue;
+      const vente = f.type === "V"; const ct = E.tiersCompte(d, f.tiers, E.liaison(d, vente ? 1 : 4));
+      const perte = vente ? ec < 0 : ec > 0; const a = Math.abs(ec); const lib = "Écart de conversion " + f.num + " (" + E.fmt(resteDev, E.decDevise(f.devise)) + " " + f.devise + " à " + c + ")";
+      if (vente) { if (perte) L.push({ compte: cc.ecaActif, d: a, c: 0, lib }, { compte: ct, tiers: f.tiers, d: 0, c: a, lib }); else L.push({ compte: ct, tiers: f.tiers, d: a, c: 0, lib }, { compte: cc.ecaPassif, d: 0, c: a, lib }); }
+      else { if (perte) L.push({ compte: cc.ecaActif, d: a, c: 0, lib }, { compte: ct, tiers: f.tiers, d: 0, c: a, lib }); else L.push({ compte: ct, tiers: f.tiers, d: a, c: 0, lib }, { compte: cc.ecaPassif, d: 0, c: a, lib }); }
+      if (perte) perteLat += a; det.push({ facture: f.num, tiers: f.tiers, devise: f.devise, resteDev, tauxFacture: E.facTaux(d, f), cours: c, ecart: perte ? -a : a });
+    }
+    if (perteLat && cc.dotation && cc.provision) L.push({ compte: cc.dotation, d: perteLat, c: 0, lib: "Provision pour perte de change" }, { compte: cc.provision, d: 0, c: perteLat, lib: "Provision pour perte de change" });
+    const pieces = []; if (L.length) {
+      pieces.push({ jrn: E.jrnDefaut ? E.jrnDefaut(d, "od") : "OD", date, lib: "Écarts de conversion au " + E.fdate(date), lignes: L });
+      const lendemain = E.addDays(date, 1); const inv = L.filter(l => l.compte !== cc.dotation && l.compte !== cc.provision).map(l => ({ ...l, d: l.c, c: l.d, lib: "Contre-passation · " + l.lib }));
+      if (perteLat && cc.reprise && cc.provision) inv.push({ compte: cc.provision, d: perteLat, c: 0, lib: "Reprise de provision pour perte de change" }, { compte: cc.reprise, d: 0, c: perteLat, lib: "Reprise de provision pour perte de change" });
+      pieces.push({ jrn: E.jrnDefaut ? E.jrnDefaut(d, "od") : "OD", date: lendemain, lib: "Contre-passation des écarts de conversion au " + E.fdate(date), lignes: inv });
+    }
+    return { pieces, detail: det, perteLatente: perteLat };
+  };
+
+  // ---------- stock (CMUP) ----------
+  E.stockEtat = (d, artId, jusquA) => {
+    let q = 0, val = 0; const mv = Object.values(d.mouvements || {}).filter(m => !m._del && m.article === artId && (!jusquA || m.date <= jusquA)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a._t || 0) - (b._t || 0));
+    for (const m of mv) {
+      const qq = E.num(m.qte);
+      if (m.type === "Entrée") { val += qq * E.num(m.cout); q += qq; }
+      else if (m.type === "Sortie") { const cm = q ? val / q : 0; q -= qq; val -= qq * cm; }
+      else { const cm = q ? val / q : E.num(m.cout); q += qq; val += qq * (E.num(m.cout) || cm); }
+      if (Math.abs(q) < 1e-9) { q = 0; val = Math.max(0, val) < 1e-6 ? 0 : val; }
+    }
+    return { qte: q, valeur: val, cmup: q > 0 ? val / q : (d.articles[artId] ? E.num(d.articles[artId].cout) : 0) };
+  };
+
+  // ---------- immobilisations ----------
+  E.coefDegressif = n => n <= 2 ? 1 : n <= 4 ? 1.5 : n <= 6 ? 2 : 2.5;
+  E.planAmort = (im) => {
+    const V = E.num(im.valeur), n = Math.max(1, E.num(im.duree)), start = im.miseService || im.date; const rows = [];
+    if (!start || !V) return rows;
+    const y0 = +start.slice(0, 4); let vnc = V, cum = 0;
+    const prorata = E.days(start, y0 + "-12-31") + 1; const frac0 = Math.min(1, prorata / 365);
+    if (im.mode === "Dégressif") {
+      const taux = (1 / n) * E.coefDegressif(n);
+      for (let k = 0; k <= n + 1 && vnc > 0.5; k++) {
+        const restantes = n - k + (k === 0 ? 0 : (1 - frac0));
+        let dot = vnc * taux * (k === 0 ? frac0 : 1); const lin = restantes > 0 ? vnc / Math.max(restantes, 1e-9) : vnc;
+        if (k > 0 && lin > dot) dot = lin; if (dot > vnc) dot = vnc;
+        cum += dot; vnc -= dot; rows.push({ annee: y0 + k, dot, cum, vnc });
+      }
+    } else {
+      const an = V / n;
+      for (let k = 0; vnc > 0.5 && k <= n + 1; k++) { let dot = k === 0 ? an * frac0 : an; if (dot > vnc) dot = vnc; cum += dot; vnc -= dot; rows.push({ annee: y0 + k, dot, cum, vnc }); }
+    }
+    return rows;
+  };
+  E.amortExercice = (im, annee) => { const p = E.planAmort(im); const r = p.find(x => x.annee === annee); const prev = p.filter(x => x.annee < annee); const cumAvant = prev.length ? prev[prev.length - 1].cum : 0; return { dot: r ? r.dot : 0, cum: r ? r.cum : cumAvant, vnc: E.num(im.valeur) - (r ? r.cum : cumAvant) }; };
+
+  // ---------- paie ----------
+  // barème ITS mensuel du Bénin (CGI 2026, art. 125), proposé par défaut aux dossiers béninois ; les autres pays prennent le barème de leur profil fiscal
+  E.BAREME_BJ = () => ({ periodicite: "Mensuel", tranches: [{ plafond: 60000, taux: 0 }, { plafond: 150000, taux: 10 }, { plafond: 250000, taux: 15 }, { plafond: 500000, taux: 19 }, { plafond: 0, taux: 30 }] });
+  E.profilPays = d => (root.FISCAL_PAYS && root.FISCAL_PAYS.profil(d && d.pays)) || null;
+  E.baremeDefaut = pays => { if (root.FISCAL_PAYS && root.FISCAL_PAYS.profil(pays)) return root.FISCAL_PAYS.bareme(pays); return pays === "BJ" ? E.BAREME_BJ() : { periodicite: "Mensuel", tranches: [] }; };
+  // barème progressif appliqué à une base mensuelle ; annuel : la base est annualisée puis l'impôt ramené au mois.
+  // quotient familial : la base est divisée par le nombre de parts (sauf « quotient: false »).
+  E.impotBareme = (d, base, parts) => {
+    const b = d.bareme || {}; const tr = (b.tranches || []).filter(t => t && (t.taux || t.taux === 0));
+    if (!tr.length || base <= 0) return 0; parts = b.quotient === false ? 1 : Math.max(1, E.num(parts) || 1);
+    const f = B => { let imp = 0, prev = 0; for (const t of tr) { const pl = E.num(t.plafond); if (!pl || B <= pl) { imp += (B - prev) * E.num(t.taux) / 100; prev = B; break; } imp += (pl - prev) * E.num(t.taux) / 100; prev = pl; } return Math.max(0, imp); };
+    return b.periodicite === "Annuel" ? parts * f(base * 12 / parts) / 12 : parts * f(base / parts);
+  };
+  // impôt sur salaire d'un mois : assiette (déduction des cotisations, abattement plafonné, abattement fixe, abattement propre au salarié),
+  // barème, réduction pour charges de famille (table par nombre de parts), centimes additionnels, seuil d'exonération, taux individuel
+  E.impotSalaire = (d, e, brut, cs) => {
+    const b = d.bareme || {}; const dec = E.dec(d);
+    let base = brut - (b.deduireCotisations === false ? 0 : cs);
+    if (b.abattement && E.num(b.abattement.taux)) { let ab = base * E.num(b.abattement.taux) / 100; const pl = E.num(b.abattement.plafondAnnuel); if (pl > 0) ab = Math.min(ab, pl / 12); base -= ab; }
+    if (E.num(b.abattementFixeAnnuel)) base -= E.num(b.abattementFixeAnnuel) / 12;
+    base = Math.max(0, base) * (1 - E.num(e.abattement) / 100); base = E.round(base, dec);
+    // arrondi de l'assiette à la tranche inférieure (Djibouti : multiple de 5 000 DJF)
+    if (E.num(b.arrondiBase) > 0) base = Math.floor(base / E.num(b.arrondiBase)) * E.num(b.arrondiBase);
+    if (e.bareme === false) return { base, imp: 0 };
+    if (E.num(b.exonereSousBrut) && brut < E.num(b.exonereSousBrut)) return { base, imp: 0 };
+    if (E.num(b.exonereSousBase) && base <= E.num(b.exonereSousBase)) return { base, imp: 0 };
+    let imp;
+    if (E.num(e.tauxIR) > 0 || (b.tauxIndividuel && !(b.tranches || []).length)) imp = base * E.num(e.tauxIR) / 100;
+    else {
+      imp = E.impotBareme(d, base, e.parts);
+      if (Array.isArray(b.reductions) && b.reductions.length) {
+        const parts = Math.max(1, Math.floor((E.num(e.parts) || 1) * 2) / 2); const r = b.reductions.filter(x => x[0] <= parts).pop() || b.reductions[0];
+        const an = imp * 12; const red = Math.min(an, Math.max(E.num(r[2]), Math.min(E.num(r[3]) || Infinity, an * E.num(r[1]) / 100)));
+        imp = Math.max(0, an - (r[1] ? red : 0)) / 12;
+      }
+    }
+    if (E.num(b.centimes)) imp *= 1 + E.num(b.centimes) / 100;
+    return { base, imp: E.round(imp, dec) };
+  };
+  // redevance ORTB (Bénin) : 1 000 F sur la paie de mars, 3 000 F sur celle de juin (sauf assiette dans la 1re tranche du barème)
+  E.ortb = (d, periode, base) => { if ((d.pays || "BJ") !== "BJ" || !periode) return 0; const f = d.fiscal || {}; const mm = String(periode).slice(5, 7); if (mm === "03") return E.num(f.ortbMars ?? 1000); if (mm === "06") return base > E.num(f.seuilOrtb ?? 60000) ? E.num(f.ortbJuin ?? 3000) : 0; return 0; };
+  // retenues salariales du pays (hors ORTB) : taux sur le brut ou la base, ou forfait par tranche de salaire (mensuel ou annuel)
+  E.retenuesSalariales = (d) => { const f = d.fiscal || {}; if (Array.isArray(f.retenues)) return f.retenues; const p = E.profilPays(d); return p ? p.paie.retenues || [] : []; };
+  E.taxesSalarie = (d, brut, base) => {
+    const dec = E.dec(d); const out = [];
+    for (const r of E.retenuesSalariales(d)) {
+      if (!r || r.type === "ortb" || r.actif === false) continue;
+      const assiette = r.assiette === "base" ? base : brut; let m = 0;
+      if (r.type === "forfait") { const an = r.periodicite === "Annuel"; const x = an ? assiette * 12 : assiette; const t = (r.tranches || []).find(t => !E.num(t[0]) || x <= E.num(t[0])); m = t ? E.num(t[1]) : 0; if (an) m = m / 12; }
+      else m = assiette * E.num(r.taux) / 100;
+      m = E.round(m, dec); if (m) out.push({ code: r.code, lib: r.lib, montant: m });
+    }
+    return out;
+  };
+  E.bulletin = (d, e, primes = 0, absences = 0, periode = "") => {
+    const dec = E.dec(d); const brut = E.round(E.num(e.brut) + E.num(e.primesFixes) + E.num(primes) - E.num(absences), dec);
+    const plaf = E.num(e.plafond); const baseCot = plaf > 0 ? Math.min(brut, plaf) : brut;
+    const cs = E.round(baseCot * E.num(e.tauxSal) / 100, dec), cp = E.round(baseCot * E.num(e.tauxPat) / 100, dec), autres = E.round(brut * E.num(e.tauxAutres) / 100, dec);
+    const { base, imp } = E.impotSalaire(d, e, brut, cs);
+    const ortb = e.bareme === false ? 0 : E.round(E.ortb(d, periode, base), dec);
+    const taxes = e.bareme === false ? [] : E.taxesSalarie(d, brut, base); const tx = E.round(taxes.reduce((s, t) => s + t.montant, 0), dec);
+    return { brut, cs, cp, autres, base, imp, ortb, taxes, taxesTot: tx, retenues: cs + autres + imp + ortb + tx, net: E.round(brut - cs - autres - imp - ortb - tx, dec) };
+  };
+  E.bulEcriture = (d, b) => {
+    const e = d.employes[b.employe]; const lib = "Salaire " + b.periode + " " + (e ? e.nom : "");
+    const L = [{ compte: E.liaison(d, 9), d: b.brut, c: 0, lib }];
+    if (b.cp) L.push({ compte: E.liaison(d, 21), d: b.cp, c: 0, lib });
+    if (b.cs + b.cp) L.push({ compte: E.liaison(d, 10), d: 0, c: b.cs + b.cp, lib });
+    const etat = E.round(E.num(b.imp) + E.num(b.ortb) + E.num(b.taxesTot), 6);
+    if (etat) L.push({ compte: E.liaison(d, 18), d: 0, c: etat, lib: b.ortb || b.taxesTot ? lib + " (impôt et taxes sur salaire)" : lib });
+    if (b.autres) L.push({ compte: E.liaison(d, 11), d: 0, c: b.autres, lib: lib + " (autres retenues)" });
+    L.push({ compte: E.liaison(d, 11), d: 0, c: b.net, lib, tiers: b.employe });
+    return { jrn: E.jrnDefaut(d, "paie"), date: b.date, lib, lignes: L.filter(l => l.d || l.c) };
+  };
+
+  // ---------- rapprochement ----------
+  E.rapprochement = (d, compte, d2, soldeSaisi) => {
+    const releve = Object.values(d.releves || {}).filter(r => !r._del && r.compte === compte && r.date <= d2);
+    const soldeCalcule = releve.reduce((s, r) => s + E.num(r.credit) - E.num(r.debit), E.num((d.soldesReleve || {})[compte]));
+    const soldeReleve = soldeSaisi === undefined || soldeSaisi === null || soldeSaisi === "" ? soldeCalcule : E.num(soldeSaisi);
+    const sc = E.solde(d, [compte], d2);
+    const pointes = new Set(Object.values(d.releves || {}).filter(r => !r._del && r.ligne).map(r => r.ligne));
+    const nonPointees = E.lignesPour(d, d2).filter(l => l.compte.startsWith(compte) && l.date <= d2 && !pointes.has(l.pid + ":" + l.i));
+    const relNP = releve.filter(r => !r.ligne);
+    const ecart = E.round(soldeReleve - sc - relNP.reduce((s, r) => s + E.num(r.credit) - E.num(r.debit), 0) + nonPointees.reduce((s, l) => s + l.d - l.c, 0), 2);
+    const dep = nonPointees.reduce((s, l) => s + l.d, 0), chq = nonPointees.reduce((s, l) => s + l.c, 0);
+    const relC = relNP.reduce((s, r) => s + E.num(r.credit), 0), relD = relNP.reduce((s, r) => s + E.num(r.debit), 0);
+    const banqueRect = soldeReleve + dep - chq, comptaRect = sc + relC - relD;
+    return { soldeReleve, soldeCalcule, soldeCompta: sc, nonPointees, relNP, releve, ecart, dep, chq, relC, relD, banqueRect, comptaRect, ecartRect: E.round(banqueRect - comptaRect, 2) };
+  };
+
+  // ---------- clôture ----------
+  // ---------- vérification des équilibres (comme « Vérification des équilibres » d'Hypersoft) ----------
+  // renvoie [{ ok, niveau: "bloquant" | "attention", titre, detail: [texte…] }]
+  E.verifEquilibres = (d) => {
+    const R = []; const add = (ok, niveau, titre, detail) => R.push({ ok, niveau, titre, detail: (detail || []).slice(0, 50), n: (detail || []).length });
+    const pieces = Object.values(d.pieces || {}).filter(p => p && !p._del); const val = pieces.filter(p => p.statut === "valide");
+    const d1 = E.clotureAvant(d, d.exoFin) ? E.addDays(E.clotureAvant(d, d.exoFin), 1) : "0000"; const exo = val.filter(p => p.date >= d1 && p.date <= d.exoFin);
+    const ecart = p => p.lignes.reduce((s, l) => s + E.num(l.d) - E.num(l.c), 0);
+    const deseq = exo.filter(p => Math.abs(ecart(p)) > 0.004);
+    add(!deseq.length, "bloquant", "Chaque pièce est équilibrée (débit = crédit)", deseq.map(p => p.num + " · " + E.fdate(p.date) + " : écart " + E.fmt(ecart(p))));
+    const parJ = {}; for (const p of exo) { const j = parJ[p.jrn] || (parJ[p.jrn] = [0, 0, 0]); for (const l of p.lignes) { j[0] += E.num(l.d); j[1] += E.num(l.c); } j[2]++; }
+    const jko = Object.entries(parJ).filter(([, v]) => Math.abs(v[0] - v[1]) > 0.004);
+    add(!jko.length, "bloquant", "Chaque journal est équilibré", jko.map(([k, v]) => k + " : débit " + E.fmt(v[0]) + ", crédit " + E.fmt(v[1])));
+    const B = E.balance(d, d.exoDebut, d.exoFin); const t = B.reduce((a, r) => [a[0] + r.d, a[1] + r.c, a[2] + r.sd, a[3] + r.sc], [0, 0, 0, 0]);
+    add(Math.abs(t[0] - t[1]) < 0.01 && Math.abs(t[2] - t[3]) < 0.01, "bloquant", "La balance est équilibrée (mouvements et soldes)", Math.abs(t[0] - t[1]) < 0.01 && Math.abs(t[2] - t[3]) < 0.01 ? [] : ["Mouvements : " + E.fmt(t[0]) + " / " + E.fmt(t[1]), "Soldes : " + E.fmt(t[2]) + " / " + E.fmt(t[3])]);
+    const inconnus = [...new Set(exo.flatMap(p => p.lignes.map(l => l.compte)).filter(c => !E.compteValide(d, c)))];
+    add(!inconnus.length, "bloquant", "Tous les comptes mouvementés existent au plan comptable", inconnus);
+    const vides = exo.filter(p => !p.lignes.length || p.lignes.some(l => (E.num(l.d) && E.num(l.c)) || (!E.num(l.d) && !E.num(l.c)) || E.num(l.d) < 0 || E.num(l.c) < 0));
+    add(!vides.length, "attention", "Aucune ligne vide, négative ou à la fois au débit et au crédit", vides.map(p => p.num + " · " + E.fdate(p.date)));
+    const hors = val.filter(p => p.date > d.exoFin || p.date < d.exoDebut && p.date >= d1);
+    add(!hors.length, "attention", "Aucune pièce hors de l'exercice ouvert", hors.map(p => p.num + " · " + E.fdate(p.date)));
+    const br = pieces.filter(p => p.statut !== "valide");
+    add(!br.length, "attention", "Aucun brouillon en attente de validation", br.map(p => (p.num || "brouillon") + " · " + E.fdate(p.date)));
+    // comptes de trésorerie et de stocks dont le solde est anormal
+    const anorm = B.filter(r => (/^5[7]/.test(r.compte) && r.sc - r.sd > 0.004) || (/^3[1-8]/.test(r.compte) && r.sc - r.sd > 0.004) || (/^2[1-7]/.test(r.compte) && r.sc - r.sd > 0.004) || (/^28/.test(r.compte) && r.sd - r.sc > 0.004));
+    add(!anorm.length, "attention", "Soldes de sens normal (caisse, stocks, immobilisations débiteurs ; amortissements créditeurs)", anorm.map(r => r.compte + " " + (E.libCompte(d, r.compte) || "") + " : solde " + (r.sd > r.sc ? "débiteur " + E.fmt(r.sd - r.sc) : "créditeur " + E.fmt(r.sc - r.sd))));
+    // doublons probables : même journal, même date, même montant, même référence
+    const vu = {}; const dbl = []; for (const p of exo) { const tot = p.lignes.reduce((s, l) => s + E.num(l.d), 0); const k = [p.jrn, p.date, E.round(tot, 2), p.ref || "", p.lignes.map(l => l.compte).sort().join(",")].join("|"); if (vu[k]) dbl.push(vu[k] + " et " + p.num + " (" + E.fdate(p.date) + ", " + E.fmt(tot) + ")"); else vu[k] = p.num; }
+    add(!dbl.length, "attention", "Aucun doublon probable", dbl);
+    // dotations du registre des immobilisations comptabilisées
+    const an = +d.exoFin.slice(0, 4); const immos = Object.values(d.immos || {}).filter(i => i && !i._del && !i.cession);
+    const sansDot = immos.filter(i => { const a = E.amortExercice(i, an); return a.dot > 0.5 && !((i.dotations || {})[an] && d.pieces[i.dotations[an]] && !d.pieces[i.dotations[an]]._del); });
+    add(!sansDot.length, "attention", "Dotations aux amortissements de l'exercice comptabilisées", sansDot.map(i => (i.code || "") + " " + (i.des || "") + " : " + E.fmt(E.amortExercice(i, an).dot)));
+    return R;
+  };
+
+  // ---------- résultat fiscal et impôt sur les sociétés ----------
+  // p : { resultat (avant impôt), reintegrations: [{ lib, montant }], deductions: [{ lib, montant }], deficits (antérieurs imputés),
+  //       taux (%), arrondi (1000 par défaut, au millier inférieur), ca, tauxMin (% du CA), minimum (montant), credits (acomptes et retenues) }
+  E.calculIS = (p) => {
+    const sum = a => (a || []).reduce((s, x) => s + (+x.montant || 0), 0);
+    const R = +p.resultat || 0, rei = sum(p.reintegrations), ded = sum(p.deductions);
+    const avantDef = R + rei - ded; const deficits = Math.max(0, Math.min(+p.deficits || 0, Math.max(0, avantDef)));
+    const fiscal = avantDef - deficits; const arr = +p.arrondi || 1000;
+    const base = fiscal > 0 ? Math.floor(fiscal / arr) * arr : 0;
+    const isTaux = Math.round(base * (+p.taux || 0) / 100);
+    const minimum = Math.max(Math.round((+p.ca || 0) * (+p.tauxMin || 0) / 100), +p.minimum || 0);
+    const du = Math.max(isTaux, minimum);
+    return { resultat: R, reintegrations: rei, deductions: ded, avantDeficits: avantDef, deficitsImputes: deficits, resultatFiscal: fiscal, base, isTaux, minimum, du, minimumApplique: minimum > isTaux, reste: du - (+p.credits || 0), deficitReportable: fiscal < 0 ? -fiscal : 0 };
+  };
+
+  // ---------- consolidation : cumul des balances de plusieurs entités, éliminations par comptes ----------
+  // entites : [{ nom, pct (100 = intégration globale), lignes: [{ compte, lib, d, c }] (soldes) }], elim : préfixes de comptes réciproques à éliminer
+  E.consolider = (entites, elim) => {
+    const P = (elim || []).map(x => String(x).trim()).filter(Boolean); const out = {}; const elimine = [];
+    for (const e of entites) { const k = (+e.pct || 100) / 100;
+      for (const l of e.lignes) { const c = String(l.compte); const v = (E.num(l.d) - E.num(l.c)) * k; if (!v) continue;
+        if (P.some(x => c.startsWith(x))) { elimine.push({ entite: e.nom, compte: c, solde: v }); continue; }
+        const o = out[c] || (out[c] = { compte: c, lib: l.lib || "", solde: 0, parEntite: {} }); o.solde += v; o.parEntite[e.nom] = (o.parEntite[e.nom] || 0) + v; } }
+    const lignes = Object.values(out).filter(o => Math.abs(o.solde) > 0.004).sort((a, b) => a.compte.localeCompare(b.compte)).map(o => ({ ...o, d: o.solde > 0 ? o.solde : 0, c: o.solde < 0 ? -o.solde : 0 }));
+    const ecartElim = elimine.reduce((s, x) => s + x.solde, 0);
+    return { lignes, elimine, ecartElim, total: lignes.reduce((s, l) => s + l.d - l.c, 0) };
+  };
+  E.controlesCloture = d => {
+    const pieces = Object.values(d.pieces).filter(p => !p._del);
+    const deseq = pieces.filter(p => p.statut === "valide" && Math.abs(E.pieceTotaux(p).ecart) > 0.004).length;
+    const brouillons = pieces.filter(p => p.statut !== "valide").length;
+    const inconnus = new Set(); for (const l of E.lignes(d)) if (!E.compteValide(d, l.compte)) inconnus.add(l.compte);
+    const facBr = Object.values(d.factures || {}).filter(f => !f._del && f.nature !== "DV" && f.statut !== "Comptabilisée").length;
+    return [
+      [deseq === 0, deseq === 0 ? "Toutes les pièces sont équilibrées" : deseq + " pièce(s) déséquilibrée(s)"],
+      [inconnus.size === 0, inconnus.size === 0 ? "Tous les comptes utilisés existent au plan" : inconnus.size + " compte(s) absent(s) du plan"],
+      [brouillons === 0, brouillons === 0 ? "Aucun brouillon de saisie en attente" : brouillons + " brouillon(s) de saisie en attente"],
+      [facBr === 0, facBr === 0 ? "Toutes les factures sont comptabilisées" : facBr + " facture(s) non comptabilisée(s)"],
+    ];
+  };
+  // ---------- comptes de résultat, de report à nouveau et d'affectation selon le référentiel ----------
+  const CPT_AFF = {
+    SYSCOHADA: { resB: ["1301", "130", "131"], resP: ["1309", "130", "139"], ranC: ["121", "12"], ranD: ["129", "12"], legale: ["111"], statut: ["112"], facult: ["1181", "118"], divid: ["465"], impot: ["4478", "447"], capital: ["101", "10"] },
+    PCG: { resB: ["120", "12"], resP: ["129", "12"], ranC: ["110", "11"], ranD: ["119", "11"], legale: ["1061", "106"], statut: ["1063", "106"], facult: ["1068", "106"], divid: ["457"], impot: ["4423", "442"], capital: ["101", "10"] },
+    CGNC: { resB: ["118", "119"], resP: ["118", "119"], ranC: ["116"], ranD: ["116"], legale: ["114"], statut: ["115"], facult: ["115"], divid: ["4465", "446", "4463"], impot: ["4457", "445"], capital: ["111"] },
+  };
+  CPT_AFF.PCGMG = CPT_AFF.PCG;
+  const CPT_AFF_ANGLO = { resB: ["120", "12"], resP: ["129", "12"], ranC: ["110", "11"], ranD: ["119", "11"], legale: ["106"], statut: ["106"], facult: ["106"], divid: ["457", "455", "46"], impot: ["447", "44"], capital: ["101", "10"] };
+  E.comptesAffectation = (d) => {
+    const m = CPT_AFF[d.ref] || CPT_AFF_ANGLO; const o = {};
+    for (const k in m) o[k] = m[k].find(c => E.compteValide(d, c)) || m[k][0];
+    return o;
+  };
+  // ---------- à-nouveaux ----------
+  // Procédure : les comptes de gestion (classes 6, 7, 8) sont soldés dans le résultat ; les comptes de bilan (classes 1 à 5)
+  // sont repris au 1er jour de l'exercice suivant, au journal AN. Les comptes lettrables (tiers) sont repris pièce par pièce
+  // pour les seules opérations non soldées (non lettrées), afin de pouvoir les lettrer avec les règlements de l'exercice suivant ;
+  // les autres comptes sont repris pour leur solde (par tiers lorsqu'il y en a). Le résultat est repris en « résultat en instance
+  // d'affectation » (1301 bénéfice / 1309 perte en SYSCOHADA) jusqu'à la décision d'affectation de l'assemblée.
+  E.reportANouveau = (d, opt = {}) => {
+    const detail = opt.detail || "piece"; const fin = opt.fin || d.exoFin, deb = opt.debut || d.exoDebut;
+    const L = E.lignesPour(d, fin).filter(l => l.date <= fin && !(E.estGestion(l.compte) && l.date < deb));
+    let res = 0; const parCompte = {};
+    for (const l of L) { if (E.estGestion(l.compte)) { res += l.d - l.c; continue; } (parCompte[l.compte] = parCompte[l.compte] || []).push(l); }
+    const lignes = []; const lib0 = "À-nouveau";
+    const push = (compte, tiers, s, lib, ref) => { s = E.round(s, 2); if (Math.abs(s) < 0.005) return; lignes.push({ compte, tiers: tiers || "", d: s > 0 ? s : 0, c: s < 0 ? -s : 0, lib, ...(ref ? { ref } : {}) }); };
+    for (const compte of Object.keys(parCompte).sort()) {
+      const ls = parCompte[compte]; const solde = E.round(ls.reduce((t, l) => t + l.d - l.c, 0), 2);
+      const cpt = E.compte(d, compte); const lettrable = !!(cpt && cpt.lettrable);
+      if (detail === "piece" && lettrable) {
+        // groupes lettrés soldés : réglés, non repris ; le reste (non lettré ou lettrage partiel) est repris ligne à ligne
+        const grp = {}; for (const l of ls) if (l.lettre) grp[l.lettre] = (grp[l.lettre] || 0) + l.d - l.c;
+        const ouverts = ls.filter(l => !l.lettre || Math.abs(grp[l.lettre]) >= 0.005);
+        const somme = E.round(ouverts.reduce((t, l) => t + l.d - l.c, 0), 2);
+        if (Math.abs(somme - solde) >= 0.005) { // lettrage incohérent : on reprend le solde par tiers pour rester juste
+          const pt = {}; for (const l of ls) pt[l.tiers] = (pt[l.tiers] || 0) + l.d - l.c; for (const t in pt) push(compte, t, pt[t], lib0 + (t ? " " + t : "")); continue;
+        }
+        // un tiers dont le compte est soldé n'a rien à reprendre, même si ses opérations ne sont pas lettrées ;
+        // pour les autres, une facture et un règlement non lettrés de montants opposés égaux se compensent (rapprochement automatique)
+        const netTiers = {}; for (const l of ouverts) netTiers[l.tiers] = (netTiers[l.tiers] || 0) + l.d - l.c;
+        const solde_ = new Set(); const parT = {}; for (const l of ouverts) if (!l.lettre) (parT[l.tiers] = parT[l.tiers] || []).push(l);
+        for (const t in parT) { const xs = parT[t]; for (let i = 0; i < xs.length; i++) { if (solde_.has(xs[i])) continue; const m = E.round(xs[i].d - xs[i].c, 2); const j = xs.findIndex((y, k) => k > i && !solde_.has(y) && Math.abs(E.round(y.d - y.c, 2) + m) < 0.005); if (j > 0) { solde_.add(xs[i]); solde_.add(xs[j]); } } }
+        for (const l of ouverts) if (Math.abs(netTiers[l.tiers]) >= 0.005 && !solde_.has(l)) push(compte, l.tiers, l.d - l.c, (l.jrn === "AN" ? "" : "AN " + l.num + " du " + E.fdate(l.date) + " · ") + (l.lib || ""), l.jrn === "AN" ? l.ref || "" : l.num);
+        continue;
+      }
+      if (detail !== "compte") { const pt = {}; for (const l of ls) pt[l.tiers || ""] = (pt[l.tiers || ""] || 0) + l.d - l.c; for (const t of Object.keys(pt).sort()) push(compte, t, pt[t], lib0 + (t ? " " + t : "")); }
+      else push(compte, "", solde, lib0);
+    }
+    const ca = E.comptesAffectation(d); const resultat = E.round(-res, 2);
+    if (Math.abs(resultat) >= 0.005) push(resultat > 0 ? ca.resB : ca.resP, "", res, "Résultat de l'exercice " + E.fdate(deb) + " – " + E.fdate(fin) + " en instance d'affectation");
+    const td = E.round(lignes.reduce((t, l) => t + l.d, 0), 2), tc = E.round(lignes.reduce((t, l) => t + l.c, 0), 2);
+    return { resultat, lignes, td, tc, equilibre: Math.abs(td - tc) < 0.01, comptes: Object.keys(parCompte).length, date: E.addDays(fin, 1) };
+  };
+  E.ecrituresCloture = (d, detail) => { const r = E.reportANouveau(d, { detail }); return { resultat: r.resultat, anLignes: r.lignes, td: r.td, tc: r.tc, equilibre: r.equilibre }; };
+  // contrôle d'une pièce d'à-nouveaux saisie à la main
+  E.verifierAN = (d, lignes) => {
+    const err = []; const ls = lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c));
+    ls.forEach((l, i) => { if (E.estGestion(l.compte)) err.push("Ligne " + (i + 1) + " : le compte " + l.compte + " est un compte de gestion (classes 6, 7, 8) : il ne se reporte pas, il est soldé dans le résultat (compte 13)."); if (E.num(l.d) && E.num(l.c)) err.push("Ligne " + (i + 1) + " : débit et crédit à la fois."); });
+    const td = E.round(ls.reduce((t, l) => t + E.num(l.d), 0), 2), tc = E.round(ls.reduce((t, l) => t + E.num(l.c), 0), 2);
+    if (Math.abs(td - tc) >= 0.01) err.push("Les à-nouveaux ne sont pas équilibrés : débit " + E.fmt(td, 2) + " ≠ crédit " + E.fmt(tc, 2) + " (écart " + E.fmt(td - tc, 2) + "). Le bilan d'ouverture doit être équilibré : vérifiez le résultat (130) et les capitaux propres.");
+    return err;
+  };
+  // ---------- affectation du résultat (décision de l'assemblée générale) ----------
+  // p = { date, resultat (>0 bénéfice, <0 perte), ranAnterieur (>0 créditeur), legale, statut, facult, dividendes, tauxImpotDiv, ran (reste en report à nouveau, calculé) }
+  E.reserveLegaleSuggeree = (d, benefice, ranAnt, taux = 10, plafond = 20) => {
+    const ca = E.comptesAffectation(d); const date = d.exoFin;
+    const capital = -E.solde(d, [ca.capital], date), legaleAct = -E.solde(d, [ca.legale], date);
+    const base = Math.max(0, benefice + Math.min(0, ranAnt)); // le bénéfice diminué des pertes antérieures
+    const max = capital > 0 ? Math.max(0, capital * plafond / 100 - legaleAct) : Infinity;
+    return E.round(Math.min(base * taux / 100, max), E.dec(d));
+  };
+  E.affectationResultat = (d, p) => {
+    const ca = E.comptesAffectation(d); const lib = "Affectation du résultat " + (p.exercice || "") + (p.ref ? " · " + p.ref : "");
+    const r = E.round(E.num(p.resultat), 2), ranA = E.round(E.num(p.ranAnterieur), 2);
+    const legale = E.num(p.legale), statut = E.num(p.statut), facult = E.num(p.facult), divid = E.num(p.dividendes);
+    const impot = E.round(divid * E.num(p.tauxImpotDiv) / 100, E.dec(d));
+    const L = []; const add = (compte, dd, c, l) => { dd = E.round(dd, 2); c = E.round(c, 2); if (dd > 0.004 || c > 0.004) L.push({ compte, d: dd > 0 ? dd : 0, c: c > 0 ? c : 0, lib: l || lib }); };
+    const err = [];
+    if ([legale, statut, facult, divid].some(x => x < 0)) err.push("Les montants affectés doivent être positifs.");
+    if (r > 0) {
+      const distribuable = r + ranA; // bénéfice + report à nouveau antérieur (créditeur ou débiteur)
+      const affecte = legale + statut + facult + divid;
+      if (affecte - distribuable > 0.005) err.push("Les affectations (" + E.fmt(affecte, 2) + ") dépassent le bénéfice distribuable (" + E.fmt(distribuable, 2) + ").");
+      const nouveauRan = E.round(distribuable - affecte, 2);
+      add(ca.resB, r, 0, lib + " · solde du résultat");
+      if (ranA > 0) add(ca.ranC, ranA, 0, lib + " · reprise du report à nouveau"); else if (ranA < 0) add(ca.ranD, 0, -ranA, lib + " · apurement du report à nouveau débiteur");
+      add(ca.legale, 0, legale, "Réserve légale"); add(ca.statut, 0, statut, "Réserves statutaires"); add(ca.facult, 0, facult, "Réserves facultatives");
+      if (divid) { add(ca.divid, 0, divid - impot, "Dividendes nets à payer"); if (impot) add(ca.impot, 0, impot, "Impôt retenu sur les dividendes"); }
+      if (nouveauRan > 0) add(ca.ranC, 0, nouveauRan, "Nouveau report à nouveau créditeur"); else if (nouveauRan < 0) add(ca.ranD, -nouveauRan, 0, "Nouveau report à nouveau débiteur");
+      return { lignes: L, err, nouveauRan, impot, net: E.round(divid - impot, 2), lib };
+    }
+    if (r < 0) {
+      // perte : imputée sur le report à nouveau créditeur puis portée en report à nouveau débiteur (ou imputée sur des réserves)
+      const imputReserves = E.num(p.imputReserves); if (imputReserves < 0) err.push("Montant imputé sur les réserves négatif.");
+      if (divid) { if (divid - (ranA > 0 ? ranA : 0) > 0.005) err.push("Avec une perte, seuls le report à nouveau créditeur ou des réserves peuvent être distribués."); }
+      add(ca.resP, 0, -r, lib + " · solde de la perte");
+      if (ranA > 0) add(ca.ranC, ranA, 0, lib + " · reprise du report à nouveau");
+      if (imputReserves) add(ca.facult, imputReserves, 0, "Imputation de la perte sur les réserves");
+      if (divid) { add(ca.divid, 0, divid - impot, "Dividendes nets à payer"); if (impot) add(ca.impot, 0, impot, "Impôt retenu sur les dividendes"); }
+      const nouveauRan = E.round(ranA + r + imputReserves - divid, 2);
+      if (ranA < 0) add(ca.ranD, 0, -ranA, lib + " · reprise du report à nouveau débiteur");
+      if (nouveauRan > 0) add(ca.ranC, 0, nouveauRan, "Nouveau report à nouveau créditeur"); else if (nouveauRan < 0) add(ca.ranD, -nouveauRan, 0, "Nouveau report à nouveau débiteur");
+      return { lignes: L, err, nouveauRan, impot, net: E.round(divid - impot, 2), lib };
+    }
+    err.push("Aucun résultat à affecter.");
+    return { lignes: L, err, nouveauRan: ranA, impot: 0, net: 0, lib };
+  };
+
+  // ================= PROJETS ET BAILLEURS =================
+  // Une dépense de projet : immobilisation (classe 2 hors amortissements et dépréciations), charge (classe 6) ou charge HAO.
+  E.estDepense = (compte) => { const c = String(compte || ""); return (/^2/.test(c) && !/^2[89]/.test(c)) || /^6/.test(c) || /^8[1357]/.test(c); };
+  E.projets = (d, tous) => Object.values(d.projets || {}).filter(p => p && !p._del && (tous || p.statut !== "Clôturé")).sort((a, b) => a.id < b.id ? -1 : 1);
+  E.projet = (d, code) => { const p = (d.projets || {})[code]; return p && !p._del ? p : null; };
+  // ligne budgétaire d'un compte : celle dont un préfixe de compte est le plus long
+  E.ligneBudget = (d, code, compte) => {
+    const p = E.projet(d, code); if (!p) return ""; let best = "", lg = -1; const c = String(compte || "");
+    for (const l of p.lignes || []) for (const pre of String(l.comptes || "").split(/[\s,;]+/).filter(Boolean)) if (c.startsWith(pre) && pre.length > lg) { best = l.code; lg = pre.length; }
+    return best;
+  };
+  // impute les lignes de dépense d'une écriture à un projet (sans écraser une imputation déjà faite)
+  E.imputer = (d, ecr, proj, lb) => {
+    if (!proj || !E.projet(d, proj)) return ecr;
+    for (const l of ecr.lignes || []) if (E.estDepense(l.compte) && !l.proj) { l.proj = proj; l.lb = lb && (E.projet(d, proj).lignes || []).some(x => x.code === lb) ? lb : E.ligneBudget(d, proj, l.compte); }
+    return ecr;
+  };
+  // dépenses imputées (montant = débit - crédit), éventuellement limitées à une période
+  E.depensesProjet = (d, code, d1, d2) => E.lignes(d).filter(l => l.proj === code && E.estDepense(l.compte) && (!d1 || l.date >= d1) && (!d2 || l.date <= d2)).map(l => ({ ...l, montant: E.round(l.d - l.c, 2) }));
+  E.versementsProjet = (d, code, d1, d2) => Object.values(d.versements || {}).filter(v => v && !v._del && v.projet === code && (!d1 || v.date >= d1) && (!d2 || v.date <= d2));
+  // ---------- devise du projet ----------
+  // un projet peut être budgété dans la devise du bailleur (EUR, USD…) : 1 unité de devise = « taux » unités de la monnaie du dossier.
+  // Les dépenses sont comptabilisées en monnaie locale et converties au taux du budget, ou au taux moyen pondéré des fonds reçus.
+  E.projetEnDevise = (d, p) => !!(p && p.devise && p.devise !== d.devise && E.num(p.taux) > 0);
+  E.tauxProjet = (d, p, d2) => {
+    if (!E.projetEnDevise(d, p)) return 1;
+    if (p.methodeTaux === "moyen") {
+      const V = E.versementsProjet(d, p.id, null, d2).filter(v => E.num(v.montantDev) > 0);
+      const loc = V.reduce((s, v) => s + E.num(v.montant), 0), dev = V.reduce((s, v) => s + E.num(v.montantDev), 0);
+      if (dev > 0) return loc / dev;
+    }
+    return E.num(p.taux);
+  };
+  // ---------- découpage du budget par année ou par trimestre ----------
+  E.periodesProjet = (p) => {
+    const dec = p && p.decoupage; if (!p || !p.debut || !p.fin || (dec !== "annee" && dec !== "trimestre")) return [];
+    const o = []; let y = +p.debut.slice(0, 4), q = dec === "trimestre" ? Math.floor((+p.debut.slice(5, 7) - 1) / 3) : 0;
+    while (o.length < 80) {
+      let d1, d2, id, lib;
+      if (dec === "annee") { d1 = y + "-01-01"; d2 = y + "-12-31"; id = String(y); lib = "Année " + y; }
+      else { const m1 = q * 3 + 1; d1 = y + "-" + String(m1).padStart(2, "0") + "-01"; const fm = new Date(Date.UTC(y, m1 + 2, 0)); d2 = fm.toISOString().slice(0, 10); id = y + "-T" + (q + 1); lib = "T" + (q + 1) + " " + y; }
+      if (d1 > p.fin) break;
+      o.push({ id, lib, d1: d1 < p.debut ? p.debut : d1, d2: d2 > p.fin ? p.fin : d2 });
+      if (dec === "annee") y++; else if (++q > 3) { q = 0; y++; }
+    }
+    return o;
+  };
+  // budget d'une ligne (devise du projet) : total des périodes si le budget est découpé
+  E.budgetLigne = (p, l) => { const per = E.periodesProjet(p); if (!per.length) return E.num(l.budget); return E.round(per.reduce((s, x) => s + E.num((l.rep || {})[x.id]), 0), 2); };
+  // suivi budgétaire : budget, réalisé sur la période, réalisé cumulé depuis le début du projet jusqu'à d2 (monnaie du dossier, et devise du projet)
+  E.suiviProjet = (d, code, d1, d2) => {
+    const p = E.projet(d, code); if (!p) return null;
+    const enDev = E.projetEnDevise(d, p), tB = enDev ? E.num(p.taux) : 1, tU = E.tauxProjet(d, p, d2);
+    const per = E.depensesProjet(d, code, d1, d2), cum = E.depensesProjet(d, code, null, d2);
+    const lignes = (p.lignes || []).map(l => { const bd = E.budgetLigne(p, l); return { code: l.code, lib: l.lib, budgetDev: bd, budget: E.round(bd * tB, 2), periode: 0, cumul: 0 }; });
+    const parCode = Object.fromEntries(lignes.map(l => [l.code, l])); let hors = null;
+    const ajoute = (l, k) => { let x = parCode[l.lb]; if (!x) { hors = hors || { code: "", lib: "Dépenses sans ligne budgétaire", budgetDev: 0, budget: 0, periode: 0, cumul: 0, hors: true }; x = hors; } x[k] = E.round(x[k] + l.montant, 2); };
+    per.forEach(l => ajoute(l, "periode")); cum.forEach(l => ajoute(l, "cumul"));
+    if (hors) lignes.push(hors);
+    // taux d'exécution calculé dans la devise du budget (le réalisé est converti au taux retenu)
+    lignes.forEach(l => { l.periodeDev = E.round(l.periode / tU, 2); l.cumulDev = E.round(l.cumul / tU, 2); l.resteDev = E.round(l.budgetDev - l.cumulDev, 2); l.reste = enDev ? E.round(l.resteDev * tB, 2) : E.round(l.budget - l.cumul, 2); l.taux = l.budgetDev ? E.round(l.cumulDev / l.budgetDev * 100, 1) : (l.cumul ? null : 0); });
+    const tot = k => E.round(lignes.reduce((s, l) => s + l[k], 0), 2);
+    const VP = E.versementsProjet(d, code, d1, d2), VC = E.versementsProjet(d, code, null, d2);
+    const recuPer = E.round(VP.reduce((s, v) => s + E.num(v.montant), 0), 2), recu = E.round(VC.reduce((s, v) => s + E.num(v.montant), 0), 2);
+    const devDe = v => E.num(v.montantDev) > 0 ? E.num(v.montantDev) : E.num(v.montant) / tB;
+    const recuDevBrut = VC.reduce((s, v) => s + devDe(v), 0), recuDev = E.round(recuDevBrut, 2), recuPerDev = E.round(VP.reduce((s, v) => s + devDe(v), 0), 2);
+    const budget = tot("budget"), cumul = tot("cumul"), budgetDev = tot("budgetDev"), cumulDev = tot("cumulDev");
+    const conventionDev = E.num(p.montant) || budgetDev;
+    return { projet: p, lignes, budget, periode: tot("periode"), cumul, reste: tot("reste"), taux: budgetDev ? E.round(cumulDev / budgetDev * 100, 1) : 0,
+      recu, recuPer, solde: E.round(recu - cumul, 2), aRecevoir: E.round(Math.max(0, conventionDev - recuDev) * (enDev ? tB : 1), 2),
+      enDev, devise: enDev ? p.devise : d.devise, tauxBudget: tB, tauxUtilise: tU, methodeTaux: enDev ? (p.methodeTaux || "budget") : "",
+      budgetDev, periodeDev: tot("periodeDev"), cumulDev, resteDev: tot("resteDev"), recuDev, recuPerDev, soldeDev: E.round(recuDev - cumulDev, 2), aRecevoirDev: E.round(Math.max(0, conventionDev - recuDev), 2),
+      // écart de change : fonds reçus valorisés au taux réel moins leur valeur au taux du budget
+      ecartChange: enDev ? E.round(recu - recuDevBrut * tB, 2) : 0,
+      tempsEcoule: p.debut && p.fin ? Math.max(0, Math.min(100, E.round(E.days(p.debut, d2 < p.fin ? d2 : p.fin) / Math.max(1, E.days(p.debut, p.fin)) * 100, 1))) : null };
+  };
+  // exécution par période budgétaire (années ou trimestres du projet) : budget de la période, réalisé, écart
+  E.suiviPeriodes = (d, code, d2) => {
+    const p = E.projet(d, code); if (!p) return null; const per = E.periodesProjet(p); if (!per.length) return null;
+    const enDev = E.projetEnDevise(d, p), tU = E.tauxProjet(d, p, d2 || p.fin);
+    const deps = E.depensesProjet(d, code, null, d2 || null);
+    const mk = () => per.map(() => ({ budget: 0, reel: 0 }));
+    const lignes = (p.lignes || []).map(l => ({ code: l.code, lib: l.lib, cells: per.map(x => ({ budget: E.num((l.rep || {})[x.id]), reel: 0 })) }));
+    const parCode = Object.fromEntries(lignes.map(l => [l.code, l])); let hors = null;
+    for (const l of deps) { const k = per.findIndex(x => l.date >= x.d1 && l.date <= x.d2); if (k < 0) continue; let x = parCode[l.lb]; if (!x) { hors = hors || { code: "", lib: "Dépenses sans ligne budgétaire", cells: mk(), hors: true }; x = hors; } x.cells[k].reel += l.montant / tU; }
+    if (hors) lignes.push(hors);
+    const fin = c => { c.reel = E.round(c.reel, 2); c.ecart = E.round(c.budget - c.reel, 2); c.taux = c.budget ? E.round(c.reel / c.budget * 100, 1) : (c.reel ? null : 0); return c; };
+    lignes.forEach(l => { l.cells.forEach(fin); l.total = fin({ budget: E.round(l.cells.reduce((s, c) => s + c.budget, 0), 2), reel: l.cells.reduce((s, c) => s + c.reel, 0) }); });
+    const totaux = per.map((_, k) => fin({ budget: E.round(lignes.reduce((s, l) => s + l.cells[k].budget, 0), 2), reel: lignes.reduce((s, l) => s + l.cells[k].reel, 0) }));
+    const total = fin({ budget: E.round(totaux.reduce((s, c) => s + c.budget, 0), 2), reel: totaux.reduce((s, c) => s + c.reel, 0) });
+    return { periodes: per, lignes, totaux, total, devise: enDev ? p.devise : d.devise, taux: tU };
+  };
+  // lignes budgétaires types (préfixes SYSCOHADA) proposées à la création d'un projet
+  E.LIGNES_TYPES = [
+    { code: "L1", lib: "Personnel", comptes: "66" }, { code: "L2", lib: "Fournitures et consommables", comptes: "60" },
+    { code: "L3", lib: "Transports et déplacements", comptes: "61" }, { code: "L4", lib: "Services extérieurs (loyers, entretien, assurances, communication)", comptes: "62" },
+    { code: "L5", lib: "Prestations, honoraires et formations", comptes: "63" }, { code: "L6", lib: "Impôts et taxes", comptes: "64" },
+    { code: "L7", lib: "Équipements et investissements", comptes: "2" }, { code: "L8", lib: "Frais financiers et divers", comptes: "65 67 8" },
+  ];
+
+  root.ENGINE = E;
+  if (typeof module !== "undefined") module.exports = E;
+})(typeof window !== "undefined" ? window : globalThis);

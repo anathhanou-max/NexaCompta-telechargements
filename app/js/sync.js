@@ -1,0 +1,368 @@
+/* NexaCompta — synchronisation avec le serveur et licence */
+(function () {
+  const E = window.ENGINE, S = window.STORE, U = window.UI;
+  const Y = { erreur: "", conflits: [], enCours: false };
+
+  Y.enAttente = () => { if (!S.cur) return 0; const m = S.app.dossiers[S.cur.id] || {}; return m.partage ? S.oplog.length : 0; };
+  const cfg = () => S.app.sync;
+  const C = window.NEXA_CONFIG || {};
+  Y.cloud = () => !!C.supabaseUrl;                          // service en ligne NexaCompta (Supabase)
+  Y.urlDefaut = () => Y.cloud() ? C.supabaseUrl : (cfg().url || (location.origin.startsWith("http") ? location.origin : ""));
+  Y.nomService = () => Y.cloud() ? "NexaCompta en ligne" : (cfg().url || "serveur");
+
+  const appel = async (url, opts) => {
+    let r; try { r = await fetch(url, opts); } catch (e) { const x = new Error("Service en ligne injoignable. Vérifiez la connexion Internet."); x.reseau = true; throw x; }
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    return { r, j };
+  };
+
+  // ----- serveur Node (server/server.js) -----
+  const NodeB = {
+    async req(path, body, url) {
+      const base = (url || cfg().url || "").replace(/\/$/, ""); if (!base) throw new Error("Aucun serveur configuré.");
+      const { r, j } = await appel(base + path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", ...(cfg().token ? { Authorization: "Bearer " + cfg().token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      if (!r.ok) { if (r.status === 401 && cfg().token) { cfg().token = ""; S.saveApp(); } throw new Error(j.erreur || ("Erreur serveur " + r.status)); }
+      return j;
+    },
+    async auth(url, mode, email, mdp, nom, opts = {}) {
+      try { const j = await this.req("/api/auth/" + (mode === "register" ? "register" : "login"), { email, mdp, nom: nom || (S.session && S.session.nom) }, url); Object.assign(cfg(), { mode: "serveur", url, token: j.token, email: j.email }); return { user: { email: j.email, user_metadata: { nom: j.nom } } }; }
+      catch (e) { if (!e.reseau) e.code = mode === "register" && /existe|exist/i.test(e.message) ? "existe" : /incorrect|invalide|inconnu/i.test(e.message) ? "invalide" : e.code; throw e; }
+    },
+    creerDossier: b => NodeB.req("/api/dossiers", b),
+    mesDossiers: async () => (await NodeB.req("/api/dossiers")).dossiers || [],
+    sync: b => NodeB.req("/api/sync", b),
+    licence: (action, b, url) => NodeB.req("/api/licence/" + action, b, url),
+  };
+
+  // ----- Supabase -----
+  const SupaB = {
+    h(auth) { const h = { apikey: C.supabaseKey, "Content-Type": "application/json" }; if (auth && cfg().token) h.Authorization = "Bearer " + cfg().token; return h; },
+    brut(j, r) { return String(j.msg || j.error_description || j.message || j.error_code || j.error || ("Erreur " + r.status)) + " " + (j.error_code || j.code || ""); },
+    erreur(j, r) { const m = j.msg || j.error_description || j.message || j.erreur || j.error || ("Erreur " + r.status); return SupaB.fr(m, r.status); },
+    // messages du service d'authentification traduits
+    fr(m, st) { const t = String(m || "");
+      if (/rate limit|too many|over_email_send_rate|429/i.test(t) || st === 429) return "Trop d'e-mails envoyés à cette adresse pour le moment (limite du service). Si vous avez déjà confirmé votre adresse, reconnectez-vous simplement ; sinon réessayez dans une heure.";
+      if (/security purposes.*after (\d+) seconds/i.test(t)) return "Par sécurité, attendez " + t.match(/after (\d+) seconds/i)[1] + " secondes avant de redemander un e-mail.";
+      if (/invalid login|invalid credentials/i.test(t)) return "E-mail ou mot de passe incorrect.";
+      if (/email not confirmed/i.test(t)) return "Adresse e-mail pas encore confirmée.";
+      if (/token has expired|otp.*expired|invalid.*otp|token.*invalid/i.test(t)) return "Code invalide ou expiré : demandez un nouvel e-mail.";
+      if (/password should be at least/i.test(t)) return "Le mot de passe doit contenir au moins 6 caractères.";
+      if (/already registered|already exists/i.test(t)) return "Ce compte existe déjà en ligne.";
+      if (/signups not allowed/i.test(t)) return "Les inscriptions sont fermées sur le service en ligne.";
+      return t; },
+    // page affichée après le clic sur le lien de confirmation (au lieu d'une page d'erreur)
+    urlConfirmation: () => C.supabaseUrl + "/functions/v1/confirmation",
+    async verifierCode(email, code) {
+      const { r, j } = await appel(C.supabaseUrl + "/auth/v1/verify", { method: "POST", headers: this.h(false), body: JSON.stringify({ type: "signup", email, token: String(code).replace(/\D/g, "") }) });
+      if (!r.ok) throw new Error(this.erreur(j, r)); if (j.access_token) await this.garder(j); return j;
+    },
+    async renvoyer(email) {
+      const { r, j } = await appel(C.supabaseUrl + "/auth/v1/resend?redirect_to=" + encodeURIComponent(this.urlConfirmation()), { method: "POST", headers: this.h(false), body: JSON.stringify({ type: "signup", email, options: { emailRedirectTo: this.urlConfirmation() } }) });
+      if (!r.ok) throw new Error(this.erreur(j, r)); return true;
+    },
+    garder(j) { Object.assign(cfg(), { mode: "supabase", url: C.supabaseUrl, token: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: ((j.user && j.user.email) || cfg().email || "").toLowerCase() }); return S.saveApp(); },
+    async rafraichir() {
+      if (!cfg().refresh) throw new Error("Session expirée : reconnectez-vous.");
+      const { r, j } = await appel(C.supabaseUrl + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: this.h(false), body: JSON.stringify({ refresh_token: cfg().refresh }) });
+      if (!r.ok) { cfg().token = ""; cfg().refresh = ""; await S.saveApp(); throw new Error("Session expirée : reconnectez-vous."); }
+      await this.garder(j);
+    },
+    async auth(url, mode, email, mdp, nom, opts = {}) {
+      const err = (m, code) => { const x = new Error(m); x.code = code; return x; };
+      if (mode === "register") {
+        const { r, j } = await appel(C.supabaseUrl + "/auth/v1/signup?redirect_to=" + encodeURIComponent(this.urlConfirmation()), { method: "POST", headers: this.h(false), body: JSON.stringify({ email, password: mdp, data: { nom: nom || (S.session && S.session.nom) || "" }, options: { emailRedirectTo: this.urlConfirmation() } }) });
+        if (!r.ok) { const m = this.erreur(j, r), b = this.brut(j, r); throw /already|registered|exists/i.test(b) && !/rate/i.test(b) ? err("Ce compte existe déjà en ligne.", "existe") : err(m); }
+        if (!j.access_token) { // confirmation demandée : code à 6 chiffres ou lien de l'e-mail
+          if (!opts.silencieux && await Y.confirmerEmail(email, mdp)) return j; throw err("Compte en ligne créé : confirmez votre adresse (code ou lien reçu par e-mail), puis reconnectez-vous.", "confirmer"); }
+        await this.garder(j); return j;
+      }
+      const { r, j } = await appel(C.supabaseUrl + "/auth/v1/token?grant_type=password", { method: "POST", headers: this.h(false), body: JSON.stringify({ email, password: mdp }) });
+      if (!r.ok) { const m = this.erreur(j, r), b = this.brut(j, r); throw /invalid/i.test(b) ? err("E-mail ou mot de passe incorrect.", "invalide") : /not.?confirmed|confirm/i.test(b) ? err("Confirmez d'abord votre adresse e-mail (lien reçu par e-mail), puis reconnectez-vous.", "confirmer") : err(m); }
+      await this.garder(j); return j;
+    },
+    async rpc(fn, args) {
+      if (!cfg().token) throw new Error("Connectez-vous d'abord à votre compte en ligne.");
+      if (cfg().exp && Date.now() > cfg().exp - 60000) await this.rafraichir();
+      let { r, j } = await appel(C.supabaseUrl + "/rest/v1/rpc/" + fn, { method: "POST", headers: this.h(true), body: JSON.stringify(args) });
+      if (r.status === 401) { await this.rafraichir(); ({ r, j } = await appel(C.supabaseUrl + "/rest/v1/rpc/" + fn, { method: "POST", headers: this.h(true), body: JSON.stringify(args) })); }
+      if (!r.ok) throw new Error(this.erreur(j, r));
+      return j;
+    },
+    creerDossier: b => SupaB.rpc("nexa_creer_dossier", { p_id: b.id, p_nom: b.nom || null, p_pays: b.pays || null, p_ref: b.ref || null, p_device: b.device, p_rejoindre: !!b.rejoindre }),
+    mesDossiers: () => SupaB.rpc("nexa_mes_dossiers", {}),
+    sync: b => SupaB.rpc("nexa_sync", { p_dossier: b.dossier, p_cursor: b.cursor || 0, p_ops: b.ops || [], p_device: b.device, p_push_only: !!b.pushOnly }),
+    licence: (action, b) => SupaB.fonction("licence", { action, ...b }),
+    essai: d => SupaB.rpc("nexa_essai", { p_debut: d }),
+  };
+  // appel d'une fonction Edge ; si elle ne répond pas alors qu'Internet et Supabase répondent, on le dit clairement
+  SupaB.fonction = async (nom, body) => {
+    let res;
+    try { res = await appel(C.supabaseUrl + "/functions/v1/" + nom, { method: "POST", headers: SupaB.h(false), body: JSON.stringify(body) }); }
+    catch (e) {
+      if (!navigator.onLine) throw new Error("Pas de connexion Internet : connectez ce poste pour payer ou activer une licence.");
+      let supaOk = false; try { supaOk = (await fetch(C.supabaseUrl + "/auth/v1/health", { headers: { apikey: C.supabaseKey } })).ok; } catch (x) {}
+      console.error("Fonction Edge « " + nom + " » injoignable", e);
+      const ct = [C.contactEmail, C.contactTel].filter(Boolean).join(" · ");
+      throw new Error(supaOk ? "Le service de " + (nom === "paiement" ? "paiement" : "licence") + " est momentanément indisponible. Réessayez dans quelques minutes" + (ct ? " ou contactez-nous : " + ct : "") + "." : "Service en ligne injoignable. Vérifiez la connexion Internet.");
+    }
+    const { r, j } = res;
+    if (r.status === 401 || r.status === 404) { console.error("Fonction Edge « " + nom + " » :", r.status, j); throw new Error("Le service de " + (nom === "paiement" ? "paiement" : "licence") + " n'est pas encore activé sur le serveur (erreur " + r.status + ")."); }
+    if (!r.ok) throw new Error(SupaB.erreur(j, r)); return j;
+  };
+  const B = () => Y.cloud() ? SupaB : NodeB;
+
+  // ---------- achat de licence (FedaPay) ----------
+  Y.achatPossible = () => Y.cloud() && !(window.NEXA_CONFIG && NEXA_CONFIG.canal === "play");
+  Y.acheter = async (offre, email) => {
+    if (!Y.cloud()) throw new Error("L'achat en ligne nécessite le service NexaCompta en ligne.");
+    if (!navigator.onLine) throw new Error("Connexion Internet requise pour payer.");
+    const retour = location.protocol.startsWith("http") ? location.origin + location.pathname + "#/par/lic" : undefined;
+    const j = await SupaB.fonction("paiement", { action: "creer", offre, email: email.toLowerCase().trim(), poste: S.app.device.id, retour });
+    S.app.achatEnCours = { id: j.achat, offre, email: email.toLowerCase().trim(), le: new Date().toISOString(), url: j.url }; await S.saveApp();
+    return j;
+  };
+  // vérifie l'achat en cours ; si payé, active automatiquement la licence sur ce poste
+  Y.verifierAchat = async () => {
+    const a = S.app.achatEnCours; if (!a) return null;
+    const j = await SupaB.fonction("paiement", { action: "statut", achat: a.id });
+    if (j.statut === "approved" && j.cle) { await Y.activerLicence("", j.email, j.cle); S.app.derniereCle = j.cle; S.app.achatEnCours = null; await S.saveApp(); }
+    else if (["declined", "canceled", "refunded", "expired"].includes(j.statut)) { S.app.achatEnCours = null; await S.saveApp(); }
+    return j;
+  };
+
+  // date de début d'essai la plus ancienne connue pour ce compte (Supabase uniquement)
+  Y.essaiEnLigne = async (d) => { if (!Y.cloud() || !cfg().token || !B().essai) return null; const r = await B().essai(d); return typeof r === "string" ? r.slice(0, 10) : null; };
+  // adresse à confirmer : saisie du code à 6 chiffres, ou clic sur le lien puis « J'ai confirmé » ; renvoi de l'e-mail
+  Y.confirmerEmail = async (email, mdp) => {
+    if (!Y.cloud()) return false; let ok = false;
+    await U.modal({ title: "Confirmez votre adresse e-mail", sub: email, w: 520,
+      html: `<p>Un e-mail de confirmation a été envoyé à <b>${U.esc(email)}</b> (pensez à regarder dans les courriers indésirables).</p><p>Saisissez le <b>code à 6 chiffres</b> qu'il contient, ou cliquez sur le lien de l'e-mail puis revenez ici et touchez « J'ai cliqué sur le lien ».</p>`,
+      fields: [{ k: "code", l: "Code reçu par e-mail", ph: "123456", w: "full" }],
+      left: U.btn("Renvoyer l'e-mail", "ghost", "renv"),
+      btns: [["Plus tard", "sec", "cancel"], ["J'ai cliqué sur le lien", "sec", "oklien"], ["Valider le code", "pri", "ok"]],
+      onAction: async (a, md) => { if (a !== "renv") return; const z = md.querySelector(".merr"); try { await SupaB.renvoyer(email); z.textContent = ""; U.toast("E-mail de confirmation renvoyé à " + email + "."); } catch (e) { z.textContent = e.message; } },
+      onSave: async (v, act) => {
+        if (act === "oklien") { try { const j = await B().auth(C.supabaseUrl, "login", email, mdp); ok = !!j; return true; } catch (e) { return e.code === "confirmer" ? "L'adresse n'est pas encore confirmée : ouvrez le lien de l'e-mail, ou saisissez le code." : e.message; } }
+        if (!/^\d{6,8}$/.test(String(v.code).replace(/\s/g, ""))) return "Saisissez le code à 6 chiffres reçu par e-mail.";
+        try { await SupaB.verifierCode(email, v.code); ok = true; return true; } catch (e) { return e.message; }
+      } });
+    if (ok) U.toast("Adresse e-mail confirmée.");
+    return ok;
+  };
+  Y.auth = async (url, mode, email, mdp) => { email = email.toLowerCase().trim(); await B().auth(Y.cloud() ? C.supabaseUrl : url, mode, email, mdp); await S.saveApp(); if (window.ESSAI) ESSAI.serveur(); return { email: cfg().email, nom: (S.session && S.session.nom) || email }; };
+  Y.connecte = () => !!cfg().token && (Y.cloud() ? cfg().mode === "supabase" : cfg().mode !== "supabase");
+  Y.actif = () => Y.connecte() && cfg().actif !== false && !!S.session && (!S.session.compte || cfg().email === S.session.email);      // sauvegarde en ligne activée sur ce poste
+
+  // ---------- comptes : le même compte fonctionne hors ligne (sur ce poste) et en ligne (sur tous les postes) ----------
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+  const hacher = async (mdp, sel) => {
+    if (window.crypto && crypto.subtle) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(mdp), "PBKDF2", false, ["deriveBits"]); return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(sel), iterations: 150000, hash: "SHA-256" }, k, 256)); }
+    let h1 = 0x811c9dc5, h2 = 0x01000193; const t = sel + ":" + mdp; for (let r = 0; r < 30000; r++) for (let i = 0; i < t.length; i++) { h1 = Math.imul(h1 ^ t.charCodeAt(i), 16777619); h2 = Math.imul(h2 ^ (h1 >>> 7), 2246822519); } return "w" + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
+  };
+  const nouveauSel = () => { const a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 256); return hex(a); };
+  Y.comptes = () => S.app.comptes || (S.app.comptes = {});
+  const memoriser = async (email, mdp, nom, extra = {}) => { const sel = nouveauSel(); const c = Y.comptes()[email] || { email, creeLe: new Date().toISOString() }; Object.assign(c, { nom: nom || c.nom || email.split("@")[0], sel, hash: await hacher(mdp, sel) }, extra); Y.comptes()[email] = c; return c; };
+  const bonMdp = async (c, mdp) => !!c && c.hash === await hacher(mdp, c.sel);
+  const nomEnLigne = j => (j && j.user && j.user.user_metadata && j.user.user_metadata.nom) || "";
+  const enLigneDispo = () => navigator.onLine && (Y.cloud() || !!cfg().url);
+  // ouvre la session en ligne ; un compte créé hors ligne est créé en ligne à la première connexion avec Internet
+  const relier = async (email, mdp, nom, creer, url, opts = {}) => {
+    const base = Y.cloud() ? C.supabaseUrl : (url || cfg().url);
+    let j; const c0 = Y.comptes()[email];
+    // toujours essayer de se connecter d'abord : une inscription inutile renvoie un e-mail et épuise la limite d'envoi
+    try { j = await B().auth(base, "login", email, mdp, nom, opts); }
+    catch (e) {
+      if (e.code === "confirmer" && Y.cloud()) { if (c0) c0.aConfirmer = true; if (!opts.silencieux && await Y.confirmerEmail(email, mdp)) j = await B().auth(base, "login", email, mdp, nom); else throw e; }
+      else if (e.code === "invalide" && !(c0 && c0.aConfirmer) && (creer || (c0 && !c0.enLigne && await bonMdp(c0, mdp)))) {
+        try { j = await B().auth(base, "register", email, mdp, nom, opts); if (c0) c0.aConfirmer = false; }
+        catch (e2) { if (e2.code === "confirmer" && c0) c0.aConfirmer = true; if (e2.code === "existe") throw Object.assign(new Error("Ce compte existe déjà en ligne avec un autre mot de passe : utilisez le mot de passe de votre compte en ligne."), { code: "invalide" }); throw e2; }
+      }
+      else throw e;
+    }
+    if (c0) c0.aConfirmer = false;
+    cfg().actif = true; cfg().email = email; return j;
+  };
+  Y.creerCompte = async ({ nom, email, mdp, enLigne, url }) => {
+    email = (email || "").toLowerCase().trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("E-mail invalide.");
+    if ((mdp || "").length < 6) throw new Error("Le mot de passe doit contenir au moins 6 caractères.");
+    if (Y.comptes()[email]) throw new Error("Ce compte existe déjà sur ce poste : utilisez « Se connecter ».");
+    let info = "", c = await memoriser(email, mdp, nom, { enLigne: false, synchro: !!enLigne });
+    if (enLigne) {
+      if (!enLigneDispo()) { info = "Compte créé sur ce poste. Il sera créé en ligne automatiquement dès que l'appareil sera connecté à Internet."; await garderSecret(email, mdp); }
+      else try { await relier(email, mdp, nom, true, url); c.enLigne = true; } catch (e) { info = e.code === "invalide" ? "Ce compte existe déjà en ligne avec un autre mot de passe : connectez-vous avec le mot de passe de votre compte en ligne." : e.code === "confirmer" ? "Compte créé en ligne : confirmez votre adresse (lien ou code reçu par e-mail). La sauvegarde en ligne démarrera toute seule ensuite." : e.reseau ? "Service en ligne injoignable : le compte sera créé en ligne automatiquement dès que possible." : e.message; if (e.code === "invalide") { delete Y.comptes()[email]; await S.saveApp(); throw new Error(info); } await garderSecret(email, mdp); }
+    }
+    await S.saveApp(); if (c.attenteEnLigne) Y.planifier(); return { email, nom: c.nom, mode: Y.connecte() && cfg().email === email ? "cloud" : "local", compte: true, info };
+  };
+  Y.connecter = async ({ email, mdp, url }) => {
+    email = (email || "").toLowerCase().trim(); if (!email || !mdp) throw new Error("Renseignez l'e-mail et le mot de passe.");
+    const c = Y.comptes()[email]; let info = "";
+    if (enLigneDispo() && (!c || c.synchro !== false)) {
+      try {
+        const j = await relier(email, mdp, c && c.nom, false, url);
+        const cc = await memoriser(email, mdp, (c && c.nom) || nomEnLigne(j), { enLigne: true, synchro: true }); await oublierSecret(email); delete cc.erreurEnLigne;
+        await S.saveApp(); return { email, nom: cc.nom, mode: "cloud", compte: true };
+      } catch (e) {
+        const localOk = await bonMdp(c, mdp);
+        if (e.reseau && localOk) { info = "Service en ligne injoignable : vous travaillez hors ligne, la sauvegarde reprendra quand la connexion reviendra."; if (!c.enLigne) await garderSecret(email, mdp); }
+        else if (localOk && (e.code === "confirmer" || !c.enLigne)) { info = e.message; if (e.code === "confirmer" || !c.enLigne) await garderSecret(email, mdp); }
+        else if (e.reseau && !c) throw new Error("Pas de connexion au service en ligne : la toute première connexion d'un compte sur ce poste demande Internet.");
+        else throw e;
+      }
+    } else {
+      if (!c) throw new Error(navigator.onLine ? "Aucun compte avec cet e-mail sur ce poste. Créez-le, ou activez la connexion en ligne." : "Ce compte n'a jamais été utilisé sur ce poste : la première connexion demande Internet.");
+      if (!(await bonMdp(c, mdp))) throw new Error("E-mail ou mot de passe incorrect.");
+      if (c.synchro !== false && !c.enLigne) await garderSecret(email, mdp);
+    }
+    if (!(await bonMdp(c, mdp))) throw new Error("E-mail ou mot de passe incorrect.");
+    return { email, nom: c.nom, mode: Y.connecte() && cfg().actif !== false && cfg().email === email ? "cloud" : "local", compte: true, info };
+  };
+  // activer / désactiver la sauvegarde en ligne sur ce poste
+  Y.activerEnLigne = async (mdp, url) => {
+    const s = S.session; if (!s || !s.compte) throw new Error("Créez d'abord un compte.");
+    if (!enLigneDispo()) throw new Error("Pas de connexion Internet : réessayez quand le poste est connecté.");
+    const c = Y.comptes()[s.email]; if (c && !(await bonMdp(c, mdp))) throw new Error("Mot de passe incorrect.");
+    await relier(s.email, mdp, s.nom, !(c && c.enLigne), url);
+    Object.assign(Y.comptes()[s.email] || {}, { enLigne: true, synchro: true }); if (Y.comptes()[s.email]) delete Y.comptes()[s.email].erreurEnLigne; await oublierSecret(s.email); s.mode = "cloud"; S.app.session = s; await S.saveApp();
+  };
+  Y.desactiverEnLigne = async () => {
+    const s = S.session; Object.assign(cfg(), { actif: false, token: "", refresh: "", exp: 0 });
+    if (s && Y.comptes()[s.email]) { Y.comptes()[s.email].synchro = false; await oublierSecret(s.email); } if (s) { s.mode = "local"; S.app.session = s; } clearInterval(Y._iv); await S.saveApp();
+  };
+  // ---------- suppression du compte en ligne par son titulaire (exigence Google Play) ----------
+  // Supprime le compte (e-mail, mot de passe) et ses dossiers en ligne ; les dossiers de CET appareil sont conservés, en local.
+  Y.supprimerCompte = async (confirmation) => {
+    if (!Y.cloud()) throw new Error("La suppression en ligne n'est disponible qu'avec le service en ligne NexaCompta.");
+    if (!navigator.onLine) throw new Error("Pas de connexion Internet : connectez cet appareil pour supprimer le compte en ligne.");
+    if (!cfg().token) throw new Error("Connectez-vous d'abord à votre compte en ligne.");
+    if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir();
+    const { r, j } = await appel(C.supabaseUrl + "/functions/v1/compte", { method: "POST", headers: SupaB.h(true), body: JSON.stringify({ action: "supprimer", confirmation: String(confirmation || "").trim().toLowerCase() }) });
+    if (!r.ok) throw new Error((j && j.erreur) || (r.status === 404 ? "Le service de suppression n'est pas encore activé sur le serveur." : SupaB.erreur(j, r)));
+    for (const id of Object.keys(S.app.dossiers || {})) S.app.dossiers[id].partage = false;
+    await Y.desactiverEnLigne(); return j;
+  };
+  // ---------- compte créé hors ligne (ou en attente de confirmation) : création en ligne automatique ----------
+  // Le mot de passe est gardé chiffré sur cet appareil (clé WebCrypto non exportable) uniquement jusqu'à la mise en ligne du compte.
+  const cleCoffre = async () => { if (!(window.crypto && crypto.subtle)) return null; let k = await S.lireCle("coffre"); if (!k) { k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]); await S.ecrireCle("coffre", k); } return k; };
+  const garderSecret = async (email, mdp) => {
+    Y._mdp = Y._mdp || {}; Y._mdp[email] = mdp; const c = Y.comptes()[email]; if (c) c.attenteEnLigne = true;
+    try { const k = await cleCoffre(); if (k) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(mdp)); await S.ecrireCle("attente_" + email, { iv, ct }); } } catch (e) {}
+    await S.saveApp(); Y.planifier();
+  };
+  const lireSecret = async (email) => { if (Y._mdp && Y._mdp[email]) return Y._mdp[email]; try { const x = await S.lireCle("attente_" + email), k = x && await cleCoffre(); if (!k) return null; return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: x.iv }, k, x.ct)); } catch (e) { return null; } };
+  const oublierSecret = async (email) => { if (Y._mdp) delete Y._mdp[email]; try { await S.ecrireCle("attente_" + email, null); } catch (e) {} const c = Y.comptes()[email]; if (c) delete c.attenteEnLigne; };
+  Y.compteEnAttente = () => { const s = S.session; const c = s && s.compte && Y.comptes()[s.email]; return !!(c && c.attenteEnLigne && c.synchro !== false && !Y.actif()); };
+  Y.etatAttente = () => { const s = S.session; const c = s && Y.comptes()[s.email]; return c ? (c.erreurEnLigne || (c.aConfirmer ? "confirmer" : "")) : ""; };
+  // essaie de créer / ouvrir le compte en ligne sans rien demander ; renvoie true quand c'est fait
+  Y.finaliserEnLigne = async () => {
+    if (Y._fin || !Y.compteEnAttente() || !enLigneDispo()) return false; const s = S.session, c = Y.comptes()[s.email];
+    const mdp = await lireSecret(s.email); if (!mdp) return false;
+    Y._fin = true;
+    try {
+      await relier(s.email, mdp, c.nom, !c.aConfirmer, "", { silencieux: true });
+      Object.assign(c, { enLigne: true, synchro: true }); delete c.erreurEnLigne; await oublierSecret(s.email);
+      s.mode = "cloud"; S.app.session = s; await S.saveApp(); if (window.ESSAI) ESSAI.serveur();
+      U.toast("Votre compte est maintenant en ligne : vos dossiers seront sauvegardés et accessibles sur vos autres appareils.");
+      if (S.cur) { Y.demarrer(); APP.refresh(); } else if (window.APP && APP.ecranDossiers && !document.querySelector(".modal")) APP.ecranDossiers();
+      return true;
+    } catch (e) {
+      if (e.code === "invalide") { c.erreurEnLigne = "Un compte en ligne existe déjà avec cette adresse et un autre mot de passe : utilisez « Activer maintenant » avec le mot de passe du compte en ligne."; await oublierSecret(s.email); }
+      await S.saveApp(); if (window.APP && APP.majSync) APP.majSync(); return false;
+    } finally { Y._fin = false; }
+  };
+  Y.planifier = () => {
+    if (!Y._planif) { Y._planif = true; window.addEventListener("online", () => Y.finaliserEnLigne()); setInterval(() => { if (Y.compteEnAttente()) Y.finaliserEnLigne(); }, 20000); }
+    setTimeout(() => Y.finaliserEnLigne(), 1500);
+  };
+  Y.confirmerParCode = async (email) => { const mdp = await lireSecret(email); if (!mdp) { U.toast("Reconnectez-vous avec votre mot de passe pour terminer.", "info"); return false; } return Y.confirmerEmail(email, mdp); };
+  Y.aActiver = () => { const s = S.session; const c = s && Y.comptes()[s.email]; return !!(c && c.synchro && !Y.actif()); };
+  // met en ligne automatiquement les dossiers de ce compte quand la sauvegarde est activée
+  Y.auto = async () => {
+    const D = S.cur; if (!D || !Y.actif() || !navigator.onLine) return; const m = S.app.dossiers[D.id] || {};
+    if (m.partage || m.autoRefus || !["Propriétaire", "Administrateur"].includes(APP.role())) return;
+    if (m.compte && m.compte !== cfg().email) return;
+    try { await Y.partager(); U.toast("Dossier sauvegardé en ligne : il est disponible sur vos autres postes."); APP.refresh(); } catch (e) { Y.erreur = e.message; APP.majSync(); }
+  };
+
+  // mise en ligne d'un dossier local : envoi d'un instantané complet
+  Y.partager = async () => {
+    const D = S.cur; if (!Y.connecte()) throw new Error("Connectez-vous d'abord à votre compte en ligne.");
+    const me = cfg().email;
+    if (!Object.values(D.users).some(u => !u._del && u.email === me)) { const owner = Object.values(D.users).find(u => u.role === "Propriétaire" && !u._del); if (owner && owner.email === "local") S.del("users", owner.id); S.put("users", { id: me, email: me, nom: S.session.nom, role: "Propriétaire", actif: true }, { silent: true }); }
+    const j = await B().creerDossier({ id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, device: S.app.device.id });
+    const ops = [{ col: "meta", id: "meta", rec: Object.fromEntries([["id", "meta"], ["_u", Date.now()], ...S.META_KEYS.map(k => [k, D[k]])]), dev: S.app.device.id }];
+    for (const c of S.COLS) for (const id in D[c]) ops.push({ col: c, id, rec: D[c][id], dev: S.app.device.id });
+    for (let i = 0; i < ops.length; i += 800) await B().sync({ dossier: D.id, cursor: 0, ops: ops.slice(i, i + 800), device: S.app.device.id, pushOnly: true });
+    S.oplog = []; Object.assign(S.app.dossiers[D.id], { partage: true, codePoste: j.codePoste, cursor: 0 }); await S.saveApp(); S.dirty = true; await S.flush();
+    await Y.synchroniser(true);
+  };
+
+  Y.synchroniser = async (force) => {
+    const D = S.cur; if (!D || Y.enCours) return; const m = S.app.dossiers[D.id]; if (!m || !m.partage || !Y.actif()) return;
+    if (!navigator.onLine && !force) return;
+    Y.enCours = true;
+    // n'envoyer que ce que le rôle autorise (sinon le serveur refuserait tout le lot)
+    const role = APP.role();
+    if (role === "Auditeur") S.oplog = [];
+    else if (!["Propriétaire", "Administrateur"].includes(role)) S.oplog = S.oplog.filter(o => o.col !== "users");
+    try {
+      let recu = 0;
+      do {
+        const lot = S.oplog.slice(0, 500);
+        const j = await B().sync({ dossier: D.id, cursor: m.cursor || 0, ops: lot, device: S.app.device.id });
+        if (j && j.refuses && window.UI) window.UI.toast(j.refuses + " modification(s) refusée(s) par le serveur : votre rôle (" + (j.role || "?") + ") ne permet pas de les enregistrer dans ce dossier.", "err");
+        S.oplog.splice(0, lot.length);
+        if (j.ops && j.ops.length) { const c = S.appliquerDistant(D, j.ops); recu += j.ops.filter(o => o.dev !== S.app.device.id).length; if (c.length) Y.conflits = Y.conflits.concat(c).slice(-50); }
+        m.cursor = j.cursor; if (j.membre === false) throw new Error("Vous n'avez plus accès à ce dossier.");
+        if (!j.plus && !S.oplog.length) break;
+      } while (true);
+      m.derniereSynchro = new Date().toISOString(); Y.erreur = ""; await S.saveApp(); S.dirty = true; await S.flush();
+      if (recu && !document.querySelector(".modal") && !location.hash.startsWith("#/sai")) { U.majDatalists(); APP.refresh(); }
+      else APP.majSync();
+    } catch (e) { Y.erreur = e.message; APP.majSync(); if (force) throw e; }
+    finally { Y.enCours = false; }
+  };
+
+  Y.demarrer = () => { Y.planifier();
+    clearInterval(Y._iv); Y._iv = setInterval(() => Y.synchroniser(), 30000);
+    Y.auto().then(() => Y.synchroniser()); if (!Y._enLigneEcoute) { Y._enLigneEcoute = true; window.addEventListener("online", () => Y.auto().then(() => Y.synchroniser())); }
+    S.listeners.push(() => { clearTimeout(Y._deb); Y._deb = setTimeout(() => Y.synchroniser(), 4000); });
+    if (S.app.achatEnCours && navigator.onLine && Y.cloud()) Y.verifierAchat().then(j => { if (j && j.statut === "approved") { U.toast("Paiement confirmé : licence " + j.offre + " activée."); APP.refresh(); } }).catch(() => {});
+    if (S.app.licence && navigator.onLine) { const l = S.app.licence; if (!l.verifieLe || E.days(l.verifieLe.slice(0, 10), E.today()) >= 7) Y.revaliderLicence().catch(() => {}); }
+  };
+
+  // récupérer un dossier en ligne sur ce poste
+  Y.choisirDistant = async () => {
+    try {
+      const L = (await B().mesDossiers()).filter(x => !S.app.dossiers[x.id]);
+      if (!L.length) return U.alert("Dossiers en ligne", `<p class="mut">Aucun autre dossier en ligne pour ${U.esc(cfg().email)}. Un dossier apparaît ici quand son propriétaire l'a mis en ligne et vous a ajouté dans Paramètres › Utilisateurs.</p>`);
+      const v = await U.modal({ title: "Récupérer un dossier en ligne", fields: [{ k: "id", l: "Dossier", t: "sel", o: L.map(x => ({ v: x.id, t: x.nom + " · " + x.pays + " · " + x.ref + " (" + x.role + ")" })), w: "full" }], w: 560, ok: "Télécharger sur ce poste" }); if (!v) return;
+      await Y.telecharger(L.find(x => x.id === v.id));
+    } catch (e) { U.toast(e.message, "err"); }
+  };
+  Y.enLigneNonLocaux = async () => { if (!Y.actif() || !navigator.onLine) return []; try { return (await B().mesDossiers()).filter(x => !S.app.dossiers[x.id]); } catch (e) { return []; } };
+  Y.telecharger = async (info) => {
+    {
+      const D = { id: info.id, nom: info.nom, _u: 0 }; S.COLS.forEach(c => D[c] = {});
+      const jj = await B().creerDossier({ id: info.id, rejoindre: true, device: S.app.device.id });
+      let cursor = 0; do { const r = await B().sync({ dossier: info.id, cursor, ops: [], device: "__nouveau__" }); S.appliquerDistant(D, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
+      if (!D.exoDebut) throw new Error("Dossier incomplet sur le serveur.");
+      await S.rawPut("dossiers", D.id, D); await S.rawPut("oplog", D.id, []);
+      S.app.dossiers[D.id] = { id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, devise: D.devise, exo: D.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: true, codePoste: jj.codePoste, cursor, ...(S.proprio() ? { compte: S.proprio() } : {}) };
+      await S.saveApp(); U.toast("Dossier « " + D.nom + " » récupéré."); APP.ouvrirDossier(D.id);
+    }
+  };
+
+  // ---------- licence ----------
+  const garderLicence = async (j) => {
+    const lic = { payload: j.payload, sig: j.sig, pub: j.pub, verifieLe: new Date().toISOString() };
+    const ok = await LICENCE.verifierSignature(lic);
+    if (ok === false) throw new Error("Signature de licence invalide.");
+    if (j.payload.poste !== S.app.device.id) throw new Error("Licence émise pour un autre poste.");
+    S.app.licence = lic; await S.saveApp();
+  };
+  Y.activerLicence = async (url, email, cle) => { const j = await B().licence("activer", { email: email.toLowerCase().trim(), cle: cle.trim().toUpperCase(), poste: S.app.device.id, nomPoste: S.app.device.nom }, url); if (!Y.cloud()) S.app.licenceUrl = url; await garderLicence(j); };
+  Y.revaliderLicence = async () => { const l = S.app.licence; if (!l) throw new Error("Aucune licence."); const j = await B().licence("verifier", { cle: l.payload.cle, poste: S.app.device.id }, S.app.licenceUrl || S.app.sync.url); await garderLicence(j); };
+
+  window.SYNC = Y;
+})();

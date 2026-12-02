@@ -1,0 +1,397 @@
+/* NexaCompta — application : navigation, session, licence, droits */
+(function () {
+  const E = window.ENGINE, S = window.STORE, U = window.UI;
+  const APP = { nom: "NexaCompta", version: "3.6.0", slogan: "Comptabilité & gestion · avec ou sans Internet" };
+  window.APP = APP;
+  window.PAGES = window.PAGES || {};
+
+  const I = {
+    acc: "M3 12l9-9 9 9M5 10v10h14V10",
+    cpt: "M4 6h16M4 12h16M4 18h10",
+    com: "M3 6h18l-2 9H6zM8 20a1 1 0 100-2 1 1 0 000 2M17 20a1 1 0 100-2 1 1 0 000 2",
+    tre: "M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18",
+    ges: "M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7",
+    prj: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6M9 11h.01M15 11h.01",
+    fsc: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
+    par: "M12 15a3 3 0 100-6 3 3 0 000 6M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00-1.2-2.9H3a2 2 0 110-4h.1a1.7 1.7 0 001.2-2.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 002.9-1.2V3a2 2 0 114 0v.1a1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 001.2 2.9H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
+  };
+  // menus principaux et leurs sous-menus
+  const GROUPES = [
+    ["acc", "Tableau de bord", I.acc, null],
+    ["cpt", "Comptabilité", I.cpt, [["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["ran", "Reports à nouveau"], ["clo", "Clôture"], ["cso", "Consolidation"]]],
+    ["com", "Ventes et achats", I.com, [["ven", "Ventes"], ["ach", "Achats"], ["tie", "Clients et fournisseurs"]]],
+    ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et pointage"], ["rap", "Rapprochement bancaire"]]],
+    ["ges", "Gestion", I.ges, [["stk", "Stock"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
+    ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
+    ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
+    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"]]],
+  ];
+  const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
+  APP.GROUPES = GROUPES;
+  APP.MENU = MENU;
+
+  APP.marque = (grand, sous) => `<div class="brand ${grand ? "big" : ""}"><img src="icons/logo-mark.svg" alt="NexaCompta"><div><b>Nexa<span>Compta</span></b><small>${sous || ""}</small></div></div>`;
+
+  // ---------- droits ----------
+  const ROLES = ["Propriétaire", "Administrateur", "Comptable", "Aide-comptable", "Caissier", "Gestionnaire paie", "Responsable projets", "Auditeur"];
+  APP.ROLES = ROLES;
+  const ACCES = {
+    "Propriétaire": "*", "Administrateur": "*",
+    "Comptable": ["acc", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud"],
+    "Aide-comptable": ["acc", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp"],
+    "Responsable projets": ["acc", "prj", "pbl", "pbu", "pdp", "pfo", "gl", "syn", "bud", "ana"],
+    "Caissier": ["acc", "qs", "ven", "reg", "bnq", "rap", "tie", "syn"],
+    "Gestionnaire paie": ["acc", "pai", "tie", "syn", "dec"],
+    "Auditeur": ["acc", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
+  };
+  APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
+  APP.peut = page => { const a = ACCES[APP.role()]; return a === "*" || (a || []).includes(page); };
+  APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier"].includes(APP.role());
+  APP.DUREE_ESSAI = 30; // période d'essai gratuite : 1 mois
+  APP.lectureSeule = () => APP.role() === "Auditeur";
+  // avant d'enregistrer un document ouvert : avertit s'il a été modifié ailleurs entre-temps (synchronisation)
+  APP.controlerConflit = async (col, id, u0, quoi) => {
+    const m = S.modifieDepuis(col, id, u0); if (!m) return true;
+    if (m.supprime) throw new Error(quoi + " a été supprimé(e) par " + m.par + " pendant que vous le (la) modifiiez.");
+    return UI.confirm(quoi + " a été modifié(e) par " + m.par + " à " + new Date(m.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + " pendant que vous le (la) modifiiez. Enregistrer quand même vos changements (les siens seront remplacés) ?", "Remplacer par ma version", true);
+  };
+
+  // ---------- licence ----------
+  const L = window.LICENCE = {};
+  L.etat = () => {
+    const lic = S.app.licence;
+    if (lic && lic.payload) {
+      const p = lic.payload;
+      if (p.exp && p.exp < (window.ESSAI ? ESSAI.aujourdhui() : E.today())) return { type: "expiree", texte: "Licence expirée le " + E.fdate(p.exp), offre: p.offre };
+      const reval = lic.verifieLe ? E.days(lic.verifieLe.slice(0, 10), E.today()) : 0;
+      if (reval > 45) return { type: "revalider", texte: "Licence à revalider en ligne (dernière vérification il y a " + reval + " jours)", offre: p.offre };
+      return { type: "active", texte: "Licence " + p.offre + " · " + p.postes + " poste(s) · jusqu'au " + E.fdate(p.exp), offre: p.offre };
+    }
+    const j = APP.DUREE_ESSAI - E.days(S.app.premierLancement, window.ESSAI ? ESSAI.aujourdhui() : E.today());
+    return j >= 0 ? { type: "essai", jours: j, texte: "Essai gratuit · " + j + " jour(s) restant(s)" } : { type: "fin_essai", texte: "Période d'essai terminée : activez votre licence" };
+  };
+  L.estActive = () => L.etat().type === "active";
+  // module Projets : pendant l'essai, ou avec une licence Projets ou Cabinet
+  L.projets = () => { const e = L.etat(); return e.type === "essai" || (["active", "revalider"].includes(e.type) && ["Projets", "Cabinet"].includes(e.offre)); };
+  L.ecritureAutorisee = () => ["active", "essai", "revalider"].includes(L.etat().type);
+  L.verifierSignature = async (lic) => {
+    try {
+      if (!crypto.subtle || !lic.pub) return null;
+      const key = await crypto.subtle.importKey("raw", b64(lic.pub), { name: "Ed25519" }, false, ["verify"]);
+      return await crypto.subtle.verify({ name: "Ed25519" }, key, b64(lic.sig), new TextEncoder().encode(JSON.stringify(lic.payload)));
+    } catch (e) { return null; }
+  };
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  // garde centrale : aucune écriture hors licence / en lecture seule
+  const rawPut = S.put, rawDel = S.del, rawMeta = S.setMeta;
+  APP._systeme = false; // écritures internes (rattachement du propriétaire) : pas soumises à la garde
+  const garde = () => { if (APP._systeme) return; if (APP.lectureSeule()) throw new Error("Accès en lecture seule (rôle Auditeur)."); if (!L.ecritureAutorisee()) throw new Error("Période d'essai terminée : activez votre licence dans Paramètres › Licence. Vos données restent consultables et exportables."); };
+  S.put = (...a) => { garde(); return rawPut(...a); };
+  S.del = (...a) => { garde(); return rawDel(...a); };
+  S.setMeta = (...a) => { garde(); return rawMeta(...a); };
+
+  // ---------- démarrage ----------
+  APP.finSplash = () => { const sp = document.getElementById("splash"); if (!sp || sp.classList.contains("out")) return; const reste = Math.max(0, 1300 - (performance.now() - (window.__t0 || 0))); setTimeout(() => { sp.classList.add("out"); setTimeout(() => sp.remove(), 500); }, reste); };
+  APP.boot = async () => {
+    window.__t0 = performance.now();
+    await S.init();
+    if (window.ESSAI) { await ESSAI.consolider().catch(() => {}); ESSAI.serveur(); }
+    if (window.MAJ) MAJ.demarrer();
+    window.addEventListener("hashchange", () => { document.body.classList.remove("menu-ouvert"); APP.route(); });
+    window.addEventListener("online", () => APP.majSync()); window.addEventListener("offline", () => APP.majSync());
+    try { if (window.nexaNatif && nexaNatif.deconnexionDemandee && await nexaNatif.deconnexionDemandee()) { S.app.session = null; if (S.app.sync) { S.app.sync.actif = false; S.app.sync.token = ""; S.app.sync.refresh = ""; } await S.saveApp(); } } catch (e) {}
+    S.session = S.app.session || null; if (S.session && S.session.compte) setTimeout(() => SYNC.planifier(), 500);
+    if (!S.session) return APP.ecranConnexion();
+    if (S.app.dernierDossier && S.app.dossiers[S.app.dernierDossier]) { try { await APP.ouvrirDossier(S.app.dernierDossier, true); return; } catch (e) { console.error(e); } }
+    APP.ecranDossiers();
+  };
+
+  // ---------- écran de connexion ----------
+  APP.ecranConnexion = (onglet) => {
+    document.body.className = "login-mode";
+    const comptes = Object.values(SYNC.comptes()); const dernier = S.app.dernierEmail || (comptes[0] && comptes[0].email) || "";
+    const ancien = S.app.dernierNomLocal;
+    onglet = onglet || (comptes.length || SYNC.cloud() ? "in" : "new");
+    const srv = SYNC.cloud() ? "" : U.field({ k: "url", l: "Serveur en ligne (facultatif)", v: SYNC.urlDefaut(), w: "full", ph: "https://votre-serveur.com" });
+    U.$("#root").innerHTML = `<div class="login"><div class="lgl">
+      <div class="langsel" data-noi18n><button data-lang="fr" class="${window.I18N && I18N.langue() === "fr" ? "on" : ""}">Français</button><button data-lang="en" class="${window.I18N && I18N.langue() === "en" ? "on" : ""}">English</button></div>
+      ${APP.marque(true, APP.slogan)}
+      <h2>Bienvenue</h2><p class="mut">Un seul compte, avec ou sans Internet. Avec la sauvegarde en ligne activée, retrouvez vos dossiers sur tous vos postes.</p>
+      <div class="ltabs"><button data-t="in">Se connecter</button><button data-t="new">Créer un compte</button></div>
+      <form data-p="in" autocomplete="on" onsubmit="return false">${comptes.length > 1 ? `<div class="lcpt">${comptes.map(c => `<button type="button" class="${c.email === dernier ? "on" : ""}" data-em="${U.esc(c.email)}"><span class="av">${U.esc((c.nom || c.email).split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</span><span><b>${U.esc(c.nom || c.email)}</b><small>${U.esc(c.email)}</small></span></button>`).join("")}</div>` : ""}
+        <div class="fg">${U.field({ k: "email", l: "E-mail", v: dernier, w: "full" })}${U.field({ k: "mdp", l: "Mot de passe", t: "pwd", w: "full" })}${srv}</div>
+        ${U.btn("Se connecter", "pri wide", "in")}<div class="merr" id="lerr"></div>
+        <p class="mut sm">${navigator.onLine ? "Connecté à Internet : vos dossiers en ligne seront synchronisés." : "Hors connexion : vous pouvez vous connecter avec un compte déjà utilisé sur ce poste."}</p></form>
+      <form data-p="new" autocomplete="on" onsubmit="return false"><div class="fg">${U.field({ k: "nom", l: "Votre nom", w: "full", ph: "ex. Anath HANOU" })}${U.field({ k: "email", l: "E-mail", w: "full" })}${U.field({ k: "mdp", l: "Mot de passe (6 caractères minimum)", t: "pwd", w: "half" })}${U.field({ k: "mdp2", l: "Confirmer", t: "pwd", w: "half" })}${srv}</div>
+        <label class="lchk"><input type="checkbox" name="enLigne" checked><span><b>Activer la sauvegarde en ligne</b><small>Vos dossiers sont sauvegardés et disponibles sur vos autres postes. Sans Internet, tout fonctionne et l'envoi se fait au retour de la connexion.</small></span></label>
+        ${U.btn("Créer mon compte", "pri wide", "new")}<div class="merr" id="nerr"></div></form>
+      <p class="mut sm lsans">${ancien ? `<a href="#" data-act="sans">Continuer sans compte (${U.esc(ancien)})</a>` : `<a href="#" data-act="sans">Utiliser sans compte</a> (ce poste uniquement)`} · ${LICENCE.etat().texte}</p></div>
+      <div class="lgr"><h3>Une seule application, avec ou sans Internet</h3><ul><li>Saisie, états, factures et paie même sans connexion</li><li>Le même compte sur tous vos postes</li><li>Sauvegarde en ligne automatique dès que le réseau est là</li><li>23 pays · SYSCOHADA, PCG (dont Djibouti), IFRS, US/CA GAAP, CGNC</li></ul><div class="badge2">Vos données restent sur votre appareil et vous appartiennent</div></div></div>`;
+    const root = U.$("#root");
+    const voir = t => { U.$$(".ltabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t)); U.$$("[data-p]").forEach(p => p.hidden = p.dataset.p !== t); };
+    voir(onglet);
+    const entrer = async (sess) => {
+      S.session = sess; S.app.session = sess; S.app.dernierEmail = sess.email; await S.saveApp();
+      await APP.ecranDossiers(); if (sess.info) U.toast(sess.info, "info");
+    };
+    const occupe = (b, oui) => { b.disabled = oui; b.dataset.txt = b.dataset.txt || b.textContent; b.textContent = oui ? "Patientez…" : b.dataset.txt; };
+    root.onkeydown = e => { if (e.key === "Enter" && e.target.closest("[data-p]")) { e.preventDefault(); const f = e.target.closest("[data-p]"); f.querySelector("[data-act]").click(); } };
+    root.onclick = async e => {
+      const t = e.target.closest("[data-t]"); if (t) return voir(t.dataset.t);
+      const em = e.target.closest("[data-em]"); if (em) { U.$$("[data-em]").forEach(x => x.classList.toggle("on", x === em)); U.$('[data-p=in] [name=email]').value = em.dataset.em; U.$('[data-p=in] [name=mdp]').focus(); return; }
+      const b = e.target.closest("[data-act]"); if (!b) return; e.preventDefault();
+      if (b.dataset.act === "sans") {
+        const v = ancien ? { nom: ancien } : await U.modal({ title: "Utiliser sans compte", sub: "Vos dossiers resteront uniquement sur ce poste, sans sauvegarde en ligne.", w: 480, fields: [{ k: "nom", l: "Votre nom", req: 1, w: "full" }], ok: "Continuer" });
+        if (!v) return; S.app.dernierNomLocal = v.nom; return entrer({ email: "local", nom: v.nom, mode: "local" });
+      }
+      const f = b.closest("[data-p]"); const v = U.formVals(f); const err = f.querySelector(".merr"); err.textContent = "";
+      occupe(b, true);
+      try {
+        if (b.dataset.act === "in") await entrer(await SYNC.connecter({ email: v.email, mdp: v.mdp, url: (v.url || "").replace(/\/$/, "") }));
+        if (b.dataset.act === "new") {
+          if (!v.nom) throw new Error("Indiquez votre nom.");
+          if (v.mdp !== v.mdp2) throw new Error("Les deux mots de passe sont différents.");
+          await entrer(await SYNC.creerCompte({ nom: v.nom, email: v.email, mdp: v.mdp, enLigne: !!v.enLigne, url: (v.url || "").replace(/\/$/, "") }));
+        }
+      } catch (ex) { err.textContent = ex.message; occupe(b, false); }
+    };
+  };
+
+  // ---------- écran des dossiers ----------
+  // bandeau du compte pas encore en ligne : ce qui se passe et ce qu'il reste à faire
+  APP.bandeauEnLigne = () => {
+    const e = SYNC.etatAttente(), att = SYNC.compteEnAttente();
+    if (e && e !== "confirmer") return `<div class="banner warn">${U.esc(e)} <a href="#" data-act="activer">Activer maintenant</a></div>`;
+    if (e === "confirmer") return `<div class="banner info"><b>Confirmez votre adresse e-mail</b> (lien ou code à 6 chiffres reçu par e-mail) : votre compte passera en ligne tout seul ensuite. <a href="#" data-act="confcode">Saisir le code</a> · <a href="#" data-act="activer">Réessayer</a></div>`;
+    if (att) return `<div class="banner info">${navigator.onLine ? "Création de votre compte en ligne en cours…" : "Pas de connexion Internet : votre compte sera créé en ligne automatiquement dès que l'appareil sera connecté."} Vos dossiers seront alors sauvegardés et accessibles sur vos autres appareils.</div>`;
+    return `<div class="banner info">La sauvegarde en ligne de votre compte n'est pas encore active sur ce poste${navigator.onLine ? "" : " (pas de connexion Internet)"}. ${navigator.onLine ? `<a href="#" data-act="activer">Activer maintenant</a>` : ""}</div>`;
+  };
+  APP.ecranDossiers = async () => {
+    document.body.className = "login-mode"; APP._surLicence = false; if (S.cur) await S.fermer();
+    const L = S.listeDossiers();
+    const etat = LICENCE.etat();
+    const sousTitre = U.esc(S.session.nom) + (S.session.compte ? " · " + U.esc(S.session.email) : "") + " · " + (SYNC.actif() ? "sauvegarde en ligne activée" : S.session.compte ? "sauvegarde en ligne désactivée" : "sans compte (ce poste uniquement)");
+    U.$("#root").innerHTML = `<div class="dossiers"><div class="ph"><div>${APP.marque(true, sousTitre)}<h1 style="margin-top:18px">Mes dossiers</h1><p>Choisissez l'entreprise sur laquelle travailler</p></div>
+      <div class="tbtns">${!S.session.compte ? U.btn("Créer un compte", "sec", "creer") : ""}${U.btn("Restaurer une sauvegarde", "sec", "restore")}${U.btn("Dossier de démonstration", "sec", "demo")}${U.btn("+ Nouveau dossier", "pri", "new")}${U.btn("Licence", "ghost", "licence")}${U.btn("Se déconnecter", "ghost", "logout")}</div></div>
+      ${etat.type !== "active" ? `<div class="banner ${etat.type === "essai" ? "info" : "warn"}">${U.esc(etat.texte)}${etat.type !== "essai" ? " — " : " · "}<a href="#" data-act="licence">Activer une licence</a></div>` : ""}
+      ${SYNC.aActiver() ? APP.bandeauEnLigne() : ""}
+      ${!S.persistant ? `<div class="banner warn">Le stockage local est indisponible dans ce navigateur : vos données seront perdues à la fermeture. Utilisez Chrome, Edge ou Firefox récents.</div>` : ""}
+      <div class="grid3">${L.length ? L.map(d => `<div class="card dc" data-id="${d.id}"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}</small></div></div><div class="dcm"><span>Exercice ${U.esc(d.exo)}</span>${d.partage ? U.pill("Synchronisé") : U.pill("Local")}</div><div class="dcf"><button class="b ghost sm" data-del="${d.id}">Supprimer</button>${U.btn("Ouvrir", "pri sm", "", `data-open="${d.id}"`)}</div></div>`).join("") : `<div class="card empty-big" id="vide">Aucun dossier sur ce poste pour l'instant. Créez votre premier dossier ou chargez le dossier de démonstration.</div>`}</div><div id="enligne"></div></div>`;
+    SYNC.enLigneNonLocaux().then(R => { const h = U.$("#enligne"); if (!h || !R.length) return; APP._distants = R; h.innerHTML = `<h3 style="margin:26px 0 10px">Vos dossiers en ligne, pas encore sur ce poste</h3><div class="grid3">${R.map(d => `<div class="card dc"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(d.pays || "")} · ${U.esc(d.ref || "")} · ${U.esc(d.role || "")}</small></div></div><div class="dcm"><span>Sauvegardé en ligne</span>${U.pill("En ligne")}</div><div class="dcf"><span></span>${U.btn("Télécharger et ouvrir", "pri sm", "", `data-dl="${U.esc(d.id)}"`)}</div></div>`).join("")}</div>`; });
+    const root = U.$("#root");
+    root.onclick = async e => {
+      const o = e.target.closest("[data-open]"); if (o) return APP.ouvrirDossier(o.dataset.open);
+      const g = e.target.closest("[data-dl]"); if (g) { g.disabled = true; g.textContent = "Téléchargement…"; try { await SYNC.telecharger(APP._distants.find(x => x.id === g.dataset.dl)); } catch (ex) { U.toast(ex.message, "err"); g.disabled = false; g.textContent = "Télécharger et ouvrir"; } return; }
+      const dl = e.target.closest("[data-del]"); if (dl) { const m = S.app.dossiers[dl.dataset.del]; if (await U.confirm(`Supprimer définitivement le dossier « ${m.nom} » de cet ordinateur ? Pensez à l'exporter avant.`, "Supprimer", true)) { await S.supprimerDossier(dl.dataset.del); APP.ecranDossiers(); } return; }
+      const b = e.target.closest("[data-act]"); if (!b) return; e.preventDefault();
+      const a = b.dataset.act;
+      if (a === "new") { const d = await APP.assistantDossier(); if (d) APP.ouvrirDossier(d.id); }
+      if (a === "demo") { try { const d = await window.DEMO.creer(); APP.ouvrirDossier(d.id); } catch (ex) { console.error(ex); U.toast("Création de la démonstration impossible : " + ex.message, "err"); } }
+      if (a === "restore") { const f = await U.lireFichier(".json"); if (!f) return; try { const d = await S.importer(f.texte); U.toast("Dossier restauré : " + d.nom); APP.ecranDossiers(); } catch (ex) { U.toast(ex.message, "err"); } }
+      if (a === "logout") APP.deconnecter();
+      if (a === "licence") APP.ecranLicence();
+      if (a === "creer") APP.creerCompteDepuisLocal();
+      if (a === "activer") APP.activerSauvegarde();
+      if (a === "confcode") { const em = S.session.email; const ok = await SYNC.confirmerParCode(em); if (ok) { await SYNC.finaliserEnLigne(); APP.ecranDossiers(); } }
+    };
+  };
+
+  // ---------- licence sans dossier ouvert (achat possible dès qu'il y a Internet) ----------
+  APP.ecranLicence = () => {
+    document.body.className = "login-mode"; APP._surLicence = true;
+    U.$("#root").innerHTML = `<div class="dossiers"><div class="ph"><div>${APP.marque(true, "Licence")}<h1 style="margin-top:18px">Licence NexaCompta</h1><p>${window.MAJ && MAJ.play() ? "Activer" : "Acheter, activer"} ou vérifier la licence de ce poste</p></div><div class="tbtns">${U.btn("← Mes dossiers", "sec", "retour")}</div></div><div id="licpc"></div></div>`;
+    U.$(".dossiers .tbtns").onclick = e => { if (e.target.closest("[data-act=retour]")) { APP._surLicence = false; APP.ecranDossiers(); } };
+    window.PAGES.par.lic(U.$("#licpc"));
+  };
+
+  // ---------- compte et sauvegarde en ligne ----------
+  APP.activerSauvegarde = async () => {
+    let ok = false;
+    await U.modal({ title: "Activer la sauvegarde en ligne", sub: "Compte " + S.session.email, w: 480, fields: [{ k: "mdp", l: "Mot de passe de votre compte", t: "pwd", req: 1, w: "full" }, ...(SYNC.cloud() ? [] : [{ k: "url", l: "Serveur en ligne", v: SYNC.urlDefaut(), req: 1, w: "full" }])], ok: "Activer",
+      onSave: async v => { try { await SYNC.activerEnLigne(v.mdp, (v.url || "").replace(/\/$/, "")); ok = true; return true; } catch (e) { return e.message; } } });
+    if (!ok) return;
+    U.toast("Sauvegarde en ligne activée."); if (S.cur) { SYNC.demarrer(); APP.refresh(); } else APP.ecranDossiers();
+  };
+  APP.creerCompteDepuisLocal = async () => {
+    let r = null;
+    await U.modal({ title: "Créer un compte", sub: "Vos dossiers de ce poste seront rattachés à ce compte", w: 560, fields: [{ k: "nom", l: "Votre nom", v: S.session.nom || "", req: 1, w: "full" }, { k: "email", l: "E-mail", req: 1, w: "full" }, { k: "mdp", l: "Mot de passe (6 caractères minimum)", t: "pwd", req: 1, w: "half" }, { k: "mdp2", l: "Confirmer", t: "pwd", req: 1, w: "half" }, { k: "enLigne", l: "Activer la sauvegarde en ligne (vos dossiers sur tous vos postes)", t: "chk", v: true, w: "full" }], ok: "Créer mon compte",
+      onSave: async v => { if (v.mdp !== v.mdp2) return "Les deux mots de passe sont différents."; try { r = await SYNC.creerCompte(v); return true; } catch (e) { return e.message; } } });
+    if (!r) return;
+    // les dossiers de l'espace « sans compte » de ce poste deviennent ceux du nouveau compte (c'est la même personne qui les a créés)
+    for (const m of Object.values(S.app.dossiers)) if (!m.compte) m.compte = r.email;
+    S.session = r; S.app.session = r; S.app.dernierEmail = r.email; await S.saveApp();
+    if (S.cur) { APP.migrerProprietaire(); SYNC.demarrer(); APP.refresh(); } else APP.ecranDossiers();
+    U.toast(r.info || "Compte créé.", r.info ? "info" : undefined);
+  };
+  // un dossier local créé sans compte (propriétaire « local ») passe au compte connecté
+  APP.migrerProprietaire = () => {
+    const D = S.cur, s = S.session; if (!D || !s || !s.compte || (D.users[s.email] && !D.users[s.email]._del)) return;
+    const m = S.app.dossiers[D.id] || {}; if (m.partage || (m.compte && m.compte !== s.email)) return;
+    const loc = D.users.local;
+    if (!(loc && !loc._del) && Object.values(D.users).some(u => !u._del && u.role === "Propriétaire")) return;
+    APP._systeme = true;
+    try { if (loc && !loc._del) S.del("users", "local"); S.put("users", { id: s.email, email: s.email, nom: s.nom, role: "Propriétaire", actif: true }, { silent: true }); } finally { APP._systeme = false; }
+    m.compte = s.email; S.saveApp();
+  };
+
+  // ---------- déconnexion ----------
+  APP.deconnecter = async () => {
+    const cloud = S.session && S.session.mode === "cloud";
+    const n = S.cur && cloud ? SYNC.enAttente() : 0;
+    const msg = n ? `${n} modification(s) n'ont pas encore été envoyées au serveur. Elles restent enregistrées sur cet ordinateur et partiront à votre prochaine connexion.<br><br>Se déconnecter maintenant ?` : "Se déconnecter de NexaCompta ? Vos dossiers restent enregistrés sur cet ordinateur" + (S.session && S.session.compte ? " : reconnectez-vous avec votre e-mail et votre mot de passe, même sans Internet." : ".");
+    if (!(await U.confirm(msg, "Se déconnecter", true))) return;
+    try {
+      if (n && navigator.onLine) await SYNC.synchroniser().catch(() => {});
+      clearInterval(SYNC._iv); clearTimeout(SYNC._deb);
+      if (S.cur) await S.fermer();
+      // la session en ligne reste attachée au compte : à la reconnexion (même hors ligne), la sauvegarde reprend toute seule
+      S.session = null; S.app.session = null; await S.saveApp();
+      try { APP.canal && APP.canal.postMessage({ type: "deconnexion", tab: APP.tabId }); } catch (e) {}
+    } catch (e) { console.error(e); }
+    history.replaceState(null, "", location.pathname + location.search);
+    APP.ecranConnexion(); U.toast("Vous êtes déconnecté.");
+  };
+
+  APP.assistantDossier = async () => {
+    const pays = window.SEED.pays.map(p => ({ v: p[0], t: p[1] + " (" + p[3] + ", " + p[2] + ")" })).sort((a, b) => a.t.localeCompare(b.t, "fr"));
+    const y = new Date().getFullYear();
+    let cree = null;
+    await U.modal({ title: "Nouveau dossier", sub: "Le plan comptable, les taxes et les états du pays sont chargés automatiquement", w: 680,
+      fields: [{ k: "nom", l: "Raison sociale", req: 1, w: "full" }, { k: "pays", l: "Pays", t: "sel", o: pays, v: "BJ" }, { k: "ref", l: "Référentiel comptable", t: "sel", o: [{ v: "", t: "Celui du pays" }, ...Object.keys(window.SEED.plans).map(r => ({ v: r, t: r }))] }, { k: "exoDebut", l: "Début d'exercice", t: "date", v: y + "-01-01" }, { k: "exoFin", l: "Fin d'exercice", t: "date", v: y + "-12-31" }, { k: "ifu", l: "Identifiant fiscal", w: "half" }, { k: "tel", l: "Téléphone" }, { k: "adresse", l: "Adresse", w: "full" }],
+      ok: "Créer le dossier",
+      onSave: async v => { if (v.exoFin <= v.exoDebut) return "La fin d'exercice doit être après le début."; if (E.days(v.exoDebut, v.exoFin) > 550) return "Un exercice ne peut pas dépasser 18 mois."; cree = await S.nouveauDossier({ ...v, ownerNom: S.session.nom, owner: { email: S.session.email, nom: S.session.nom } }); if (S.session.compte) { S.app.dossiers[cree.id].compte = S.session.email; await S.saveApp(); } return true; } });
+    return cree;
+  };
+
+  APP.ouvrirDossier = async (id, silencieux) => {
+    if (!S.estAMoi(S.app.dossiers[id])) { if (!silencieux) U.toast("Ce dossier n'appartient pas à votre compte.", "err"); return APP.ecranDossiers(); }
+    try { await S.ouvrir(id); } catch (e) { if (!silencieux) U.toast(e.message, "err"); return APP.ecranDossiers(); }
+    if (window.I18N && I18N.suivrePays(S.cur.pays)) return; // la langue du pays est différente : rechargement, le dossier se rouvre
+    document.body.className = "";
+    APP.migrerProprietaire();
+    APP.shell(); U.majDatalists();
+    if (!location.hash || location.hash === "#/" || location.hash.startsWith("#/login")) location.hash = "#/acc"; else APP.route();
+    S.sauvegardeAuto().catch(() => {});
+    if (window.SAUV) SAUV.demarrer();
+    SYNC.demarrer();
+    try { APP.canal && APP.canal.postMessage({ type: "ouvert", id, tab: APP.tabId }); } catch (e) {}
+  };
+
+  // ---------- coque ----------
+  APP.shell = () => {
+    const d = S.cur;
+    U.$("#root").innerHTML = `<div class="app"><aside>${APP.marque(false, "v" + APP.version)}<nav class="menu" id="menu"></nav><div class="foot" id="foot"></div></aside>
+      <div class="mvoile" data-act="fermermenu"></div>
+      <main><header><button class="burger" data-act="burger" title="Menu" aria-label="Ouvrir le menu">${U.ico("M4 6h16M4 12h16M4 18h16", 20)}</button><button class="dossier" data-act="dossiers" title="Changer de dossier">${U.ico("M3 7h7l2 2h9v11H3z", 16, "#64748b")}<div><small>Dossier</small><b id="hdNom"></b></div><span class="chev">▾</span></button>
+      <div class="exo" id="hdExo"></div><div class="search"><input id="gsearch" placeholder="Rechercher une pièce, un tiers, un compte, une facture…  (Ctrl+K)"></div>
+      <button class="sync" id="hdSync" data-act="sync"></button><div class="umenu"><button class="user" data-act="umenu" title="Mon compte"><div class="av" id="hdAv"></div><div><b id="hdUser"></b><small id="hdRole"></small></div><span class="chev">▾</span></button>
+      <div class="udrop" id="udrop" hidden><div class="udh"><b id="udNom"></b><small id="udMail"></small></div>
+      <button data-act="dossiers">${U.ico("M3 7h7l2 2h9v11H3z", 16)}<span>Changer de dossier</span></button>
+      <button data-act="sync">${U.ico("M4 4v6h6M20 20v-6h-6M5 15a7 7 0 0 0 12 3M19 9A7 7 0 0 0 7 6", 16)}<span id="udSync">Sauvegarde en ligne</span></button>
+      <button data-majm="1">${U.ico("M12 3v12M7 10l5 5 5-5M5 21h14", 16)}<span>Mettre à jour l'application</span></button>
+      <button data-act="logout" class="dan">${U.ico("M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l-5-5 5-5M5 12h12", 16)}<span>Se déconnecter</span></button></div></div></header>
+      <div id="banner"></div><section class="page" id="page"></section></main></div>`;
+    APP.majEntete();
+    U.$("#root").onclick = e => {
+      const gr = e.target.closest("[data-grp]"); if (gr) { APP._grpOuvert = APP._grpOuvert === gr.dataset.grp ? null : gr.dataset.grp; U.$$(".grp").forEach(el => el.classList.toggle("open", el.dataset.g === APP._grpOuvert)); return; }
+      if (e.target.closest("[data-act=burger]")) { document.body.classList.toggle("menu-ouvert"); return; }
+      if (e.target.closest("[data-act=fermermenu]")) { document.body.classList.remove("menu-ouvert"); return; }
+      const m = e.target.closest("[data-nav]"); if (m) { document.body.classList.remove("menu-ouvert"); location.hash = "#/" + m.dataset.nav; return; }
+      const dd = U.$("#udrop");
+      const b = e.target.closest("header [data-act]"); if (dd && (!b || b.dataset.act !== "umenu")) dd.hidden = true;
+      if (!b) return;
+      if (b.dataset.act === "umenu") { dd.hidden = !dd.hidden; return; }
+      if (b.dataset.act === "dossiers") APP.ecranDossiers();
+      if (b.dataset.act === "sync") { if (b.closest(".udrop") && !S.session.compte) return APP.creerCompteDepuisLocal(); location.hash = "#/syn"; }
+      if (b.dataset.act === "logout") APP.deconnecter();
+    };
+    U.$("#gsearch").addEventListener("keydown", e => { if (e.key === "Enter") APP.rechercher(e.target.value); });
+    document.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); const g = U.$("#gsearch"); g && g.focus(); } };
+  };
+  APP.majEntete = () => {
+    const d = S.cur; if (!d || !U.$("#hdNom")) return;
+    U.$("#hdNom").textContent = d.nom; U.$("#hdExo").textContent = "Exercice " + E.fdate(d.exoDebut) + " – " + E.fdate(d.exoFin) + (d.cloture && d.cloture >= d.exoFin ? " · clôturé" : "");
+    U.$("#hdUser").textContent = S.session.nom; U.$("#hdRole").textContent = APP.role(); U.$("#udNom").textContent = S.session.nom; U.$("#udMail").textContent = (S.session.compte ? S.session.email : "Sans compte") + " · " + APP.role(); U.$("#udSync").textContent = !S.session.compte ? "Créer un compte" : SYNC.actif() ? "Sauvegarde en ligne : activée" : "Sauvegarde en ligne : désactivée"; U.$("#hdAv").textContent = (S.session.nom || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
+    const nb = S.vals("pieces").filter(p => p.statut !== "valide").length;
+    const cnt = k => k === "bro" && nb ? `<b class="cnt">${nb}</b>` : "";
+    U.$("#menu").innerHTML = GROUPES.map(g => {
+      if (!g[3]) return APP.peut(g[0]) ? `<button class="mi" data-nav="${g[0]}" data-k="${g[0]}">${U.ico(g[2])}<span>${g[1]}</span></button>` : "";
+      const subs = g[3].filter(s => APP.peut(s[0])); if (!subs.length) return "";
+      return `<div class="grp" data-g="${g[0]}"><button class="mi gh" data-grp="${g[0]}">${U.ico(g[2])}<span>${g[1]}</span>${g[3].some(s => s[0] === "bro") ? cnt("bro") : ""}<i class="car">▸</i></button><div class="subs">${subs.map(s => `<button class="si" data-nav="${s[0]}" data-k="${s[0]}">${s[1]}${cnt(s[0])}</button>`).join("")}</div></div>`;
+    }).join("");
+    const et = LICENCE.etat();
+    U.$("#foot").innerHTML = `${U.esc(et.texte)}<br>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}`;
+    U.$("#banner").innerHTML = (et.type === "fin_essai" || et.type === "expiree") ? `<div class="banner warn">${U.esc(et.texte)}. Vos données restent consultables et exportables. <a href="#/par/licence">Activer une licence</a></div>` : APP.lectureSeule() ? `<div class="banner info">Accès en lecture seule (rôle Auditeur).</div>` : "";
+    APP.majSync(); APP.majMenu();
+  };
+  APP.majMenu = () => {
+    let k = (location.hash.split("/")[1] || "acc"); if (k === "sai") k = "ecr";
+    U.$$("[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === k));
+    const g = GROUPES.find(x => x[3] && x[3].some(s => s[0] === k));
+    if (g && APP._grpOuvert !== g[0] && APP._dernierePage !== k) APP._grpOuvert = g[0];
+    APP._dernierePage = k;
+    U.$$(".grp").forEach(el => { el.classList.toggle("open", el.dataset.g === APP._grpOuvert); el.classList.toggle("act", !!g && el.dataset.g === g[0]); });
+  };
+  APP.majSync = () => {
+    const el = U.$("#hdSync"); if (!el || !S.cur) return;
+    const m = S.app.dossiers[S.cur.id] || {}; const n = SYNC.enAttente();
+    if (!m.partage) { el.className = "sync loc"; el.innerHTML = `<i></i>Local · ${S.app.derniereSauvegarde ? "sauvegardé" : "non synchronisé"}`; return; }
+    if (!navigator.onLine) { el.className = "sync off"; el.innerHTML = `<i></i>Hors ligne · ${n} en attente`; return; }
+    el.className = "sync " + (SYNC.erreur ? "off" : "ok"); el.innerHTML = `<i></i>${SYNC.erreur ? "Erreur de synchro" : n ? n + " en attente" : "Synchronisé" + (m.derniereSynchro ? " à " + new Date(m.derniereSynchro).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "")}`;
+  };
+
+  // ---------- routeur ----------
+  APP.route = () => {
+    if (!S.cur) return;
+    const parts = location.hash.replace(/^#\//, "").split("/"); const k = parts[0] || "acc";
+    const p = window.PAGES[k];
+    APP.majMenu();
+    const host = U.$("#page"); if (!host) return;
+    if (!p) { host.innerHTML = `<div class="card empty-big">Page introuvable.</div>`; return; }
+    if (!APP.peut(k)) { host.innerHTML = `<div class="card empty-big">Votre rôle (${U.esc(APP.role())}) ne donne pas accès à cette page.</div>`; return; }
+    // chaque page repart d'une zone vierge : aucun gestionnaire d'événement d'une page précédente ne survit
+    host.onclick = host.ondblclick = host.oninput = host.onchange = host.onkeydown = null;
+    try { p.render(host, parts.slice(1)); } catch (e) { console.error(e); host.innerHTML = `<div class="card empty-big">Erreur d'affichage : ${U.esc(e.message)}</div>`; }
+    host.scrollTop = 0;
+  };
+  APP.refresh = () => { if (!S.cur) { if (APP._surLicence && U.$("#licpc")) APP.ecranLicence(); return; } APP.majEntete(); APP.route(); };
+  APP.entete = (titre, sous, droite = "") => `<div class="ph"><div><h1>${U.esc(titre)}</h1>${sous ? `<p>${sous}</p>` : ""}</div><div class="tbtns">${droite}</div></div>`;
+  APP.action = async (fn) => { try { const r = await fn(); return r; } catch (e) { console.error(e); U.toast(e.message, "err"); } };
+
+  // ---------- recherche globale ----------
+  APP.rechercher = q => {
+    q = (q || "").trim().toLowerCase(); if (!q) return; const d = S.cur; const res = [];
+    for (const p of S.vals("pieces")) if ((p.num || "").toLowerCase().includes(q) || (p.lib || "").toLowerCase().includes(q)) res.push(["Pièce", p.num, p.lib, "#/sai/" + p.id]);
+    for (const f of S.vals("factures")) if ((f.num || "").toLowerCase().includes(q) || (f.objet || "").toLowerCase().includes(q)) res.push([f.type === "V" ? "Vente" : "Achat", f.num, f.objet || "", "#/" + (f.type === "V" ? "ven" : "ach") + "/" + f.id]);
+    for (const t of S.vals("tiers")) if ((t.nom || "").toLowerCase().includes(q) || t.id.toLowerCase().includes(q)) res.push(["Tiers", t.id, t.nom, "#/tie/" + t.id]);
+    for (const c of Object.values(d.plan)) if (!c._del && (c.id.startsWith(q) || (q.length > 3 && c.lib.toLowerCase().includes(q)))) res.push(["Compte", c.id, c.lib, "#/gl/" + c.id]);
+    U.modal({ title: "Résultats pour « " + q + " »", w: 760, html: res.length ? `<table class="t"><tbody>${res.slice(0, 80).map(r => `<tr class="lnk" data-go="${r[3]}"><td>${U.pill(r[0])}</td><td class="mono">${U.esc(r[1])}</td><td>${U.esc(r[2])}</td></tr>`).join("")}</tbody></table>` : `<p class="mut">Aucun résultat.</p>`, btns: [["Fermer", "sec", "cancel"]],
+      onOpen: (md, close) => md.addEventListener("click", e => { const t = e.target.closest("[data-go]"); if (t) { close(null); location.hash = t.dataset.go; } }) });
+  };
+
+  // ---------- robustesse ----------
+  const journalErreur = (msg) => { try { S.app.erreurs = (S.app.erreurs || []).concat([{ t: new Date().toISOString(), msg: String(msg).slice(0, 400), page: location.hash }]).slice(-50); S.saveApp(); } catch (e) {} };
+  let derniereErr = 0;
+  const signaler = (msg) => { console.error(msg); journalErreur(msg); if (Date.now() - derniereErr > 1500) { derniereErr = Date.now(); U.toast("Une erreur est survenue, l'action a été interrompue : " + String(msg).replace(/^Error:\s*/, "").slice(0, 160), "err"); } };
+  window.addEventListener("error", e => { if (e && e.message && !/ResizeObserver/.test(e.message)) signaler(e.message); });
+  window.addEventListener("unhandledrejection", e => { const r = e.reason; signaler(r && r.message ? r.message : r); });
+  // même dossier ouvert dans plusieurs onglets : rechargement des changements de l'autre onglet
+  try {
+    APP.canal = new BroadcastChannel("nexacompta");
+    APP.canal.onmessage = async ev => {
+      const m = ev.data || {};
+      if (m.type === "deconnexion" && m.tab !== APP.tabId && S.session) { clearInterval(SYNC._iv); if (S.cur) await S.fermer(); S.session = null; S.app.session = null; history.replaceState(null, "", location.pathname); APP.ecranConnexion(); U.toast("Vous avez été déconnecté depuis un autre onglet."); return; }
+      if (!S.cur || m.id !== S.cur.id || m.tab === APP.tabId) return;
+      if (m.type === "ouvert") APP.canal.postMessage({ type: "deja", id: S.cur.id, tab: APP.tabId });
+      if (m.type === "deja") { const b = U.$("#banner"); if (b) b.innerHTML = `<div class="banner warn">Ce dossier est aussi ouvert dans un autre onglet ou une autre fenêtre. Les changements sont partagés automatiquement ; évitez de modifier la même pièce aux deux endroits.</div>`; }
+      if (m.type === "maj" && !S.dirty && !document.querySelector(".modal") && !location.hash.startsWith("#/sai")) { await S.ouvrir(S.cur.id); U.majDatalists(); APP.refresh(); }
+    };
+  } catch (e) {}
+  APP.tabId = Math.random().toString(36).slice(2);
+  const flush0 = S.flush; S.flush = async () => { const avait = S.dirty && S.cur; await flush0(); if (avait && APP.canal) try { APP.canal.postMessage({ type: "maj", id: S.cur.id, tab: APP.tabId }); } catch (e) {} };
+  // nouvelle version installée
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener && navigator.serviceWorker.addEventListener("controllerchange", () => { if (APP._swPret) U.toast("NexaCompta a été mis à jour. La nouvelle version sera utilisée à la prochaine ouverture."); APP._swPret = true; });
+
+  S.listeners.push(() => { clearTimeout(APP._mt); APP._mt = setTimeout(() => { APP.majSync(); }, 200); });
+  document.addEventListener("DOMContentLoaded", () => APP.boot().then(APP.finSplash, e => { APP.finSplash(); throw e; }).catch(e => { console.error(e); document.body.innerHTML = "<pre style='padding:30px'>Erreur au démarrage : " + U.esc(e.stack || e.message) + "</pre>"; }));
+})();

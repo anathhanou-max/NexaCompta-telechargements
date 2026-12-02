@@ -1,0 +1,207 @@
+/* NexaCompta — stockage local (IndexedDB), journal des modifications, numérotation */
+(function () {
+  const E = window.ENGINE;
+  const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
+  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions"];
+  let idb = null;
+  const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
+
+  // ---------- IndexedDB (repli mémoire si indisponible) ----------
+  const mem = { dossiers: {}, app: {}, oplog: {} };
+  function openDB() {
+    return new Promise(res => {
+      try {
+        const rq = indexedDB.open("nexacompta", 1);
+        rq.onupgradeneeded = () => { const db = rq.result; ["dossiers", "app", "oplog"].forEach(n => db.objectStoreNames.contains(n) || db.createObjectStore(n)); };
+        rq.onsuccess = () => res(rq.result);
+        rq.onerror = () => res(null);
+      } catch (e) { res(null); }
+    });
+  }
+  function tx(store, mode, fn) {
+    if (!idb) return Promise.resolve(fn(null));
+    return new Promise((res, rej) => { const t = idb.transaction(store, mode); const st = t.objectStore(store); let out; const r = fn(st); if (r && "onsuccess" in r) r.onsuccess = () => out = r.result; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); });
+  }
+  const get = (store, key) => idb ? tx(store, "readonly", st => st.get(key)) : Promise.resolve(mem[store][key]);
+  const put = (store, key, val) => idb ? tx(store, "readwrite", st => st.put(val, key)) : Promise.resolve(mem[store][key] = val);
+  const del = (store, key) => idb ? tx(store, "readwrite", st => st.delete(key)) : Promise.resolve(delete mem[store][key]);
+  const keys = store => idb ? tx(store, "readonly", st => st.getAllKeys()) : Promise.resolve(Object.keys(mem[store]));
+
+  S.init = async () => {
+    idb = await openDB();
+    S.persistant = !!idb;
+    S.app = (await get("app", "app")) || {};
+    if (!S.app.device) S.app.device = { id: E.uid(), nom: navigator.platform || "Poste" , creeLe: E.today() };
+    if (!S.app.premierLancement) S.app.premierLancement = E.today();
+    if (!S.app.dossiers) S.app.dossiers = {};
+    if (!S.app.sync) S.app.sync = { url: "", token: "", email: "" };
+    await S.saveApp();
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  };
+  S.saveApp = () => put("app", "app", S.app);
+
+  // ---------- dossiers ----------
+  // chaque compte ne voit que ses dossiers ; sans compte, on ne voit que les dossiers sans compte de ce poste
+  S.proprio = () => S.session && S.session.compte ? S.session.email : undefined;
+  S.estAMoi = m => !!m && (S.proprio() ? m.compte === S.proprio() : !m.compte);
+  S.listeDossiers = () => Object.values(S.app.dossiers).filter(S.estAMoi).sort((a, b) => (b.ouvertLe || "").localeCompare(a.ouvertLe || ""));
+  S.nouveauDossier = async (p) => {
+    const seed = window.SEED;
+    const paysRow = seed.pays.find(r => r[0] === p.pays) || seed.pays[0];
+    const ref = p.ref || paysRow[3];
+    const d = { id: E.uid(), nom: p.nom, sigle: p.sigle || "", pays: paysRow[0], ref, devise: p.devise || paysRow[2], exoDebut: p.exoDebut, exoFin: p.exoFin, ifu: p.ifu || "", rccm: "", adresse: p.adresse || "", tel: p.tel || "", email: p.email || "", cloture: "", liaison: E.liaisonDefaut(ref), bareme: E.baremeDefaut(paysRow[0]), notesFacture: "", mode: "entreprise", seq: {}, soldesReleve: {}, exercicesClos: [], _u: Date.now() };
+    d.decimales = E.dec(d);
+    COLS.forEach(c => d[c] = {});
+    for (const r of (seed.plans[ref] || seed.plans.SYSCOHADA)) d.plan[r[0]] = { id: r[0], lib: r[1], classe: r[2], sens: r[3], lettrable: !!r[4] || E.lettrableDefaut(ref, r[0]), perso: false }; d.lettrDefaut = 1;
+    for (const t of seed.taxes.filter(t => t[0] === d.pays)) { const id = t[1]; d.taxes[id] = { id, code: t[1], lib: t[2], taux: t[3], type: t[4], sens: t[5], compte: t[6], statut: "Actif", verif: t[7], source: t[8] }; }
+    const owner = p.owner || { email: S.app.sync.email || "local", nom: p.ownerNom || "Propriétaire" };
+    for (const j of E.journauxDefaut(d)) d.journaux[j.id] = { ...j, _u: Date.now() };
+    d.users[owner.email] = { id: owner.email, email: owner.email, nom: owner.nom, role: "Propriétaire", actif: true };
+    S.app.dossiers[d.id] = { id: d.id, nom: d.nom, pays: d.pays, ref: d.ref, devise: d.devise, exo: d.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: false, ...(S.proprio() ? { compte: S.proprio() } : {}) };
+    await put("dossiers", d.id, d); await put("oplog", d.id, []); await S.saveApp();
+    return d;
+  };
+  S.ouvrir = async (id) => {
+    const d = await get("dossiers", id); if (!d) throw new Error("Dossier introuvable");
+    COLS.forEach(c => d[c] = d[c] || {});
+    S.cur = d; S.oplog = (await get("oplog", id)) || [];
+    d.__rev = 0;
+    // comptes de tiers lettrables par défaut (une seule fois par dossier ; l'utilisateur peut ensuite décocher)
+    if (!d.baremePays) { const pb = E.baremeDefaut(d.pays); if (!((d.bareme || {}).tranches || []).length && (pb.tranches || []).length) d.bareme = pb; d.baremePays = 1; S.dirty = true; }
+    if (!d.baremeDefaut) { if (d.pays === "BJ" && !((d.bareme || {}).tranches || []).length) d.bareme = E.BAREME_BJ(); d.baremeDefaut = 1; S.dirty = true; }
+    if (!d.lettrDefaut) { for (const c of Object.values(d.plan)) if (c && !c._del && !c.lettrable && E.lettrableDefaut(d.ref, c.id)) { c.lettrable = true; c._u = Date.now(); logOp("plan", c); } d.lettrDefaut = 1; S.dirty = true; }
+    // dossiers créés avant la gestion des journaux : journaux par défaut + ceux déjà utilisés
+    if (!Object.keys(d.journaux).length) { for (const j of E.journauxDefaut(d)) { d.journaux[j.id] = { ...j, _u: Date.now() }; logOp("journaux", d.journaux[j.id]); } for (const p of Object.values(d.pieces)) if (p && !p._del && p.jrn && !d.journaux[p.jrn]) { d.journaux[p.jrn] = { id: p.jrn, code: p.jrn, lib: p.jrn, type: "Opérations diverses", compte: "", actif: true, _u: Date.now() }; logOp("journaux", d.journaux[p.jrn]); } S.dirty = true; }
+    const manq = (d.liaison || E.liaisonDefaut(d.ref)).filter(c => !E.compte(d, c));
+    for (const c of manq) { if (!S.creerSousCompte(c)) { d.plan[c] = { id: c, lib: (E.LIAISON_NOMS[(d.liaison || E.liaisonDefaut(d.ref)).indexOf(c)] || "Compte " + c), classe: +c[0] || 0, sens: "D", lettrable: false, perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); } }
+    if (manq.length) S.dirty = true;
+    if (S.app.dossiers[id]) { S.app.dossiers[id].ouvertLe = new Date().toISOString(); await S.saveApp(); }
+    S.app.dernierDossier = id; await S.saveApp();
+    return d;
+  };
+  S.fermer = async () => { await S.flush(); S.cur = null; };
+  S.supprimerDossier = async (id) => { await del("dossiers", id); await del("oplog", id); delete S.app.dossiers[id]; if (S.app.dernierDossier === id) S.app.dernierDossier = null; await S.saveApp(); };
+
+  // ---------- écriture des données ----------
+  const user = () => (S.session && S.session.email) || "local";
+  function logOp(col, rec) {
+    S.oplog.push({ col, id: rec.id, rec: JSON.parse(JSON.stringify(rec)), u: rec._u, dev: S.app.device.id });
+    if (S.oplog.length > 200000) S.oplog = S.oplog.slice(-200000);
+  }
+  S.put = (col, rec, opt = {}) => {
+    const d = S.cur; if (!d) throw new Error("Aucun dossier ouvert");
+    if (!rec.id) rec.id = E.uid();
+    const old = d[col][rec.id];
+    rec._u = Date.now(); rec._by = user(); rec._dev = S.app.device.id; if (!rec._c) rec._c = (old && old._c) || rec._u;
+    d[col][rec.id] = rec; logOp(col, rec);
+    if (!opt.silent) S.audit(old ? "Modification" : "Création", col, rec);
+    S.touch(); return rec;
+  };
+  // enregistrement en lot (reprise de données) : une seule notification et une seule trace d'audit
+  S.putMany = (col, recs, libAudit) => {
+    const d = S.cur; if (!d) throw new Error("Aucun dossier ouvert"); const t = Date.now();
+    if (col === "pieces") for (const rec of recs) S.verifierEcriture(rec, d.pieces[rec.id]);
+    for (const rec of recs) { if (!rec.id) rec.id = E.uid(); const old = d[col][rec.id]; rec._u = t; rec._by = user(); rec._dev = S.app.device.id; if (!rec._c) rec._c = (old && old._c) || t; d[col][rec.id] = rec; logOp(col, rec); }
+    if (recs.length) S.audit("Import", col, { id: "lot", lib: (libAudit || "Import") + " : " + recs.length }); S.touch(); return recs.length;
+  };
+  S.del = (col, id) => {
+    const d = S.cur; const old = d[col][id]; if (!old) return;
+    if (col === "pieces") S.verifierEcriture(null, old);
+    const rec = { id, _del: true, _u: Date.now(), _by: user(), _dev: S.app.device.id };
+    d[col][id] = rec; logOp(col, rec); S.audit("Suppression", col, old); S.touch();
+  };
+  S.setMeta = (fields) => {
+    const d = S.cur; Object.assign(d, fields); d._u = Date.now();
+    const rec = { id: "meta", _u: d._u }; META_KEYS.forEach(k => rec[k] = d[k]);
+    logOp("meta", rec); S.audit("Paramètres", "meta", { id: "meta" }); S.touch();
+    if (S.app.dossiers[d.id]) Object.assign(S.app.dossiers[d.id], { nom: d.nom, pays: d.pays, ref: d.ref, devise: d.devise, exo: d.exoDebut.slice(0, 4) }), S.saveApp();
+  };
+  // modification simultanée : l'enregistrement a-t-il été changé (par un autre poste ou utilisateur) depuis son ouverture ?
+  S.modifieDepuis = (col, id, u0) => { const r = S.cur && S.cur[col] && S.cur[col][id]; if (!r || !u0 || !r._u || r._u <= u0) return null; if (r._dev === S.app.device.id && r._by === user()) return null; return { par: r._by || "un autre poste", le: r._u, supprime: !!r._del }; };
+  S.audit = (action, col, rec) => {
+    const d = S.cur; d.journal = d.journal || [];
+    d.journal.push({ t: new Date().toISOString(), u: user(), a: action, col, id: rec.id, lib: rec.num || rec.nom || rec.lib || rec.code || rec.id });
+    if (d.journal.length > 5000) d.journal = d.journal.slice(-5000);
+  };
+  S.vals = col => Object.values(S.cur[col] || {}).filter(r => r && !r._del);
+  S.touch = () => { if (S.cur) S.cur.__rev = (S.cur.__rev || 0) + 1; S.dirty = true; clearTimeout(S._t); S._t = setTimeout(S.flush, 300); S.listeners.forEach(f => { try { f(); } catch (e) {} }); };
+  S.flush = async () => {
+    if (!S.cur || !S.dirty) return; S.dirty = false;
+    try { await put("dossiers", S.cur.id, S.cur); await put("oplog", S.cur.id, S.oplog); }
+    catch (e) { S.dirty = true; console.error(e); if (window.UI) UI.toast("Échec d'enregistrement local : " + e.message, "err"); }
+  };
+  window.addEventListener("beforeunload", () => { if (S.dirty) S.flush(); });
+
+  // ---------- numérotation ----------
+  S.prochainNumero = (cle, prefixe, largeur = 6) => {
+    const d = S.cur; const seq = Object.assign({}, d.seq || {});
+    const dev = S.app.dossiers[d.id] && S.app.dossiers[d.id].partage ? (S.app.dossiers[d.id].codePoste || "") : "";
+    const k = cle + (dev ? "-" + dev : "");
+    seq[k] = (seq[k] || 0) + 1; d.seq = seq; S.setMetaSilencieux();
+    return prefixe + (dev ? dev + "-" : "") + String(seq[k]).padStart(largeur, "0");
+  };
+  S.setMetaSilencieux = () => { const d = S.cur; const rec = { id: "meta", _u: Date.now() }; META_KEYS.forEach(k => rec[k] = d[k]); logOp("meta", rec); S.touch(); };
+
+  // ---------- comptes ----------
+  S.creerSousCompte = (c) => { const d = S.cur; if (E.compte(d, c) || !E.parentConnu(d, c)) return false; let par = null; for (let i = c.length - 1; i > 0 && !par; i--) par = E.compte(d, c.slice(0, i)); d.plan[c] = { id: c, lib: E.libCompte(d, c), classe: +c[0], sens: par ? par.sens : "D", lettrable: (par ? !!par.lettrable : false) || E.lettrableDefaut(d.ref, c), perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); return true; };
+  S.assurerComptes = (comptes) => { let n = 0; for (const c of comptes) if (S.creerSousCompte(String(c || "").trim())) n++; if (n) S.touch(); return n; };
+
+  // ---------- pièces comptables ----------
+  // garde commune : période verrouillée et comptes interdits (le serveur applique les mêmes règles)
+  S.verifierEcriture = (p, old) => { const d = S.cur; const v = E.verrou(d);
+    if (v && ((p && p.date && p.date <= v) || (old && old.date && old.date <= v))) throw new Error("Période verrouillée jusqu'au " + E.fdate(v) + " : écriture non modifiable.");
+    const ci = [p, old].filter(Boolean).flatMap(x => (x.lignes || []).map(l => l.compte)).filter(c => c && E.compteInterdit(d, c));
+    if (ci.length) throw new Error("Compte(s) interdit(s) pour votre accès : " + [...new Set(ci)].join(", ") + "."); };
+  S.enregistrerPiece = (p, statut) => {
+    const d = S.cur; const old = p.id && d.pieces[p.id];
+    S.verifierEcriture(p, old);
+    if (!p.num || (old && old.jrn !== p.jrn)) p.num = S.prochainNumero("P" + p.jrn, p.jrn + "-");
+    p.statut = statut || p.statut || "valide";
+    p.lignes = p.lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c)).map(l => ({ compte: String(l.compte || "").trim(), tiers: l.tiers || "", lib: l.lib || "", d: E.round(E.num(l.d), 6), c: E.round(E.num(l.c), 6), lettre: l.lettre || "", ...(l.proj ? { proj: l.proj, lb: l.lb || "" } : {}), ...(l.ana ? { ana: String(l.ana).trim().toUpperCase() } : {}) }));
+    return S.put("pieces", p);
+  };
+  S.posterAuto = (ecr, origine) => (S.assurerComptes(ecr.lignes.map(l => l.compte)), S.enregistrerPiece({ jrn: ecr.jrn, date: ecr.date, lib: ecr.lib, lignes: ecr.lignes, origine, ref: origine && origine.num }, "valide"));
+
+  // ---------- sauvegarde / restauration ----------
+  S.exporter = () => JSON.stringify({ format: "nexacompta", version: 1, exporteLe: new Date().toISOString(), essai: S.app.premierLancement, dossier: S.cur }, null, 0);
+  S.importer = async (txt) => {
+    const o = JSON.parse(txt); if (!o || o.format !== "nexacompta" || !o.dossier) throw new Error("Fichier de sauvegarde NexaCompta invalide.");
+    if (o.essai && window.ESSAI) await ESSAI.integrer(o.essai);
+    const d = o.dossier; const exists = !!S.app.dossiers[d.id];
+    if (exists) d.id = E.uid(), d.nom = d.nom + " (restauré)";
+    COLS.forEach(c => d[c] = d[c] || {});
+    await put("dossiers", d.id, d); await put("oplog", d.id, []);
+    S.app.dossiers[d.id] = { id: d.id, nom: d.nom, pays: d.pays, ref: d.ref, devise: d.devise, exo: (d.exoDebut || "").slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: false, ...(S.proprio() ? { compte: S.proprio() } : {}) };
+    await S.saveApp(); return d;
+  };
+  S.sauvegardeAuto = async () => {
+    if (!S.cur) return; const k = "bk_" + S.cur.id; const list = (await get("app", k)) || [];
+    const today = E.today(); if (list.length && list[list.length - 1].date === today) list.pop();
+    list.push({ date: today, t: new Date().toISOString(), data: S.exporter() }); while (list.length > 30) list.shift();
+    await put("app", k, list); S.app.derniereSauvegarde = new Date().toISOString(); await S.saveApp();
+  };
+  S.sauvegardes = async () => (await get("app", "bk_" + S.cur.id)) || [];
+  // petites valeurs persistantes (poignée du dossier de sauvegarde, marqueurs d'essai…)
+  S.lireCle = k => get("app", "cle_" + k);
+  S.ecrireCle = (k, v) => put("app", "cle_" + k, v);
+
+  // ---------- application des opérations distantes (synchro) ----------
+  S.appliquerDistant = (d, ops, enAttente) => {
+    const conflits = []; const pendants = new Map(); for (const o of (enAttente || S.oplog || [])) pendants.set(o.col + "/" + o.id, o);
+    for (const op of ops) {
+      if (op.dev === S.app.device.id) continue;
+      if (op.col === "meta") { if ((op.rec._u || 0) > (d._u || 0)) { META_KEYS.forEach(k => { if (k in op.rec) d[k] = op.rec[k]; }); d._u = op.rec._u; } continue; }
+      if (!d[op.col]) d[op.col] = {};
+      const loc = d[op.col][op.id]; const pend = pendants.get(op.col + "/" + op.id);
+      if (!loc || (op.rec._u || 0) >= (loc._u || 0)) {
+        if (pend && loc && !loc._del && !op.rec._del) conflits.push({ col: op.col, id: op.id, local: loc, distant: op.rec, gagnant: "distant" });
+        d[op.col][op.id] = op.rec;
+      } else if (pend) conflits.push({ col: op.col, id: op.id, local: loc, distant: op.rec, gagnant: "local" });
+    }
+    d.__rev = (d.__rev || 0) + 1;
+    return conflits;
+  };
+  S.COLS = COLS; S.META_KEYS = META_KEYS;
+  S.rawPut = put; S.rawGet = get;
+  window.STORE = S;
+})();

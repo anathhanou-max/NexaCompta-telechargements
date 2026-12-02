@@ -1,0 +1,19 @@
+/* NexaCompta — configuration du service en ligne.
+ * Seules l'URL du projet et la clé PUBLIQUE (publishable) vont ici : elles sont faites pour être
+ * publiées, la sécurité est assurée par les règles RLS et les fonctions de la base.
+ * Ne mettez JAMAIS ici la clé secrète (sb_secret_…), le mot de passe de la base ni un jeton d'accès.
+ * Pour utiliser votre propre serveur Node (server/server.js) au lieu de Supabase, videz supabaseUrl.
+ */
+window.NEXA_CONFIG = {
+  // dépôt GitHub PUBLIC où sont publiées les versions (installateurs Windows, APK) : c'est là que l'application cherche ses mises à jour
+  depotVersions: "anathhanou-max/NexaCompta-telechargements",
+  supabaseUrl: "https://selqzxmwjnaxdtvxatzd.supabase.co",
+  supabaseKey: "sb_publishable_VWjCWaCKBM0xr8iTHp7RmQ_wZ_h1Sqc",
+  // clé PUBLIQUE FedaPay (le paiement est créé côté serveur avec la clé secrète, stockée en secret Supabase)
+  fedapayPublicKey: "pk_live_T_tEO5xoP6RFtPkHfAGYZtjR",
+  // contact affiché pour les licences et les devis (laisser vide pour masquer)
+  contactEmail: "anath.hanou@gmail.com",
+  contactTel: "+229 01 63 15 78 94",
+  // pages publiques (GitHub Pages du dépôt des téléchargements)
+  confidentialite: "https://anathhanou-max.github.io/NexaCompta-telechargements/confidentialite.html",
+};

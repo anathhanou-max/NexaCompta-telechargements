@@ -1,0 +1,294 @@
+/* NexaCompta — pages de comptabilité générale */
+(function () {
+  const E = window.ENGINE, S = window.STORE, U = window.UI, A = window.APP, P = window.PAGES;
+  const d = () => S.cur;
+  // journaux du dossier (gérés dans Comptabilité › Journaux)
+  Object.defineProperty(P, "JRN", { configurable: true, get: () => Object.fromEntries(E.journaux(S.cur, true).map(j => [j.code, j.lib])) });
+  const periode = (k) => { const x = (P._per = P._per || {})[k]; return x || { d1: d().exoDebut, d2: E.today() > d().exoFin ? d().exoFin : (E.today() < d().exoDebut ? d().exoFin : E.today()) }; };
+  const setPeriode = (k, v) => { P._per[k] = v; };
+  const barPeriode = (k) => { const p = periode(k); return `<div class="per"><label>Du <input type="date" data-per="d1" value="${p.d1}"></label><label>au <input type="date" data-per="d2" value="${p.d2}"></label></div>`; };
+  const bindPeriode = (host, k, cb) => host.querySelectorAll("[data-per]").forEach(i => i.onchange = () => { const p = periode(k); p[i.dataset.per] = i.value; setPeriode(k, p); cb(); });
+  P.periode = periode; P.barPeriode = barPeriode; P.bindPeriode = bindPeriode;
+
+  // ================= TABLEAU DE BORD =================
+  P.acc = { render(host) {
+    const D = d(), p = periode("acc"); const I = E.indicateurs(D, p.d1, p.d2); const M = E.mensuel(D, p.d2);
+    const pieces = S.vals("pieces"); const bro = pieces.filter(x => x.statut !== "valide").length;
+    const deseq = pieces.filter(x => x.statut === "valide" && Math.abs(E.pieceTotaux(x).ecart) > 0.004).length;
+    const facRet = S.vals("factures").filter(f => f.type === "V" && E.facStatut(D, f) === "En retard").length;
+    const seuil = S.vals("articles").filter(a => E.num(a.seuil) > 0 && E.stockEtat(D, a.id).qte <= E.num(a.seuil)).length;
+    const fmtR = (v, t) => v == null || !isFinite(v) ? "—" : t === "%" ? E.fmt(v * 100, 1) + " %" : t === "x" ? E.fmt(v, 2) : t === "j" ? E.fmt(v, 0) + " j" : U.m(v);
+    const al = (ok, txt, n, alerte) => `<div class="al">${ok ? U.pill("OK") : `<span class="pill p${alerte ? "o" : "r"}">${n}</span>`} ${U.esc(txt)}</div>`;
+    if (window.SAUV) SAUV.bandeau().then(h => { const z = host.querySelector("#bsauv"); if (z) z.innerHTML = h; }).catch(() => {});
+    host.innerHTML = A.entete("Tableau de bord", "Période du " + U.d(p.d1) + " au " + U.d(p.d2), barPeriode("acc") + U.btn("Imprimer", "sec", "print")) + `<div id="bmaj">${window.MAJ ? MAJ.bandeau() : ""}</div><div id="binst">${window.INSTALL ? INSTALL.bandeau() : ""}</div><div id="bsauv"></div>${A.peut("qs") && !A.lectureSeule() ? `<a class="qsfab" href="#/qs" title="Saisie rapide d'une dépense ou d'une recette">+ Dépense / recette</a>` : ""}` +
+      `<div class="kpis"><div class="card kpi"><small>Produits</small><b class="g">${U.m(I.prod)}</b><span>classe 7</span></div><div class="card kpi"><small>Charges</small><b class="o">${U.m(I.ch)}</b><span>classe 6</span></div><div class="card kpi"><small>Résultat</small><b class="${I.res >= 0 ? "g" : "r"}">${U.m(I.res)}</b><span>produits − charges</span></div><div class="card kpi"><small>Trésorerie</small><b>${U.m(I.treso)}</b><span>comptes de classe 5</span></div></div>
+      <div class="g2"><div class="card"><div class="ch">Évolution mensuelle (${U.esc(D.devise)})</div>${U.bars(M.lab, M.p, M.c)}<div class="leg"><span><i style="background:#2563eb"></i>Produits</span><span><i style="background:#f59e0b"></i>Charges</span></div></div>
+      <div class="col"><div class="card"><div class="ch">Chiffres clés</div><dl><dt>Pièces comptables</dt><dd>${pieces.length}</dd><dt>Factures</dt><dd>${S.vals("factures").length}</dd><dt>Tiers</dt><dd>${S.vals("tiers").length}</dd><dt>Comptes du plan</dt><dd>${Object.values(D.plan).filter(x => !x._del).length}</dd><dt>Pays / référentiel</dt><dd>${U.esc(D.pays)} / ${U.esc(D.ref)}</dd></dl></div>
+      <div class="card"><div class="ch">Alertes</div>${al(!deseq, deseq ? "pièce(s) déséquilibrée(s)" : "Toutes les pièces sont équilibrées", deseq)}${al(!bro, bro ? "brouillon(s) à valider" : "Aucun brouillon en attente", bro, true)}${al(!facRet, facRet ? "facture(s) client en retard" : "Aucune facture client en retard", facRet)}${al(!seuil, seuil ? "article(s) sous le seuil" : "Aucun article sous le seuil", seuil, true)}</div></div></div>
+      <div class="card"><div class="ch">Indicateurs de performance (période choisie)</div><div class="ratios4">${I.ratios.map(g => `<div><h4>${U.esc(g[0])}</h4>${g[1].map(r => `<div class="rt"><span>${U.esc(r[0])}</span><b>${fmtR(r[1], r[2])}</b></div>`).join("")}</div>`).join("")}</div></div>`;
+    bindPeriode(host, "acc", () => P.acc.render(host));
+    host.querySelector("[data-act=print]").onclick = () => U.imprimer("Tableau de bord", `<p>Période du ${U.d(p.d1)} au ${U.d(p.d2)}</p><table><tr><td>Produits</td><td class="r">${U.m(I.prod)}</td></tr><tr><td>Charges</td><td class="r">${U.m(I.ch)}</td></tr><tr class="tot"><td>Résultat</td><td class="r">${U.m(I.res)}</td></tr><tr><td>Trésorerie</td><td class="r">${U.m(I.treso)}</td></tr></table>${I.ratios.map(g => `<h2>${g[0]}</h2><table>${g[1].map(r => `<tr><td>${r[0]}</td><td class="r">${fmtR(r[1], r[2])}</td></tr>`).join("")}</table>`).join("")}`);
+  } };
+
+  // ================= ÉCRITURES =================
+  P.ecr = { render(host) {
+    const D = d(); const L = E.lignes(D).filter(l => !E.compteInterdit(D, l.compte));
+    const rows = L.map((l, i) => ({ id: l.pid + ":" + l.i, pid: l.pid, date: l.date, jrn: l.jrn, num: l.num, compte: l.compte, lib: l.lib, tiers: l.tiers, d: l.d, c: l.c, orig: l.piece.origine ? 1 : 0 }));
+    host.innerHTML = A.entete("Écritures comptables", `${S.vals("pieces").filter(p => p.statut === "valide").length} pièces validées · ${rows.length} lignes`, [U.btn("+ Nouvelle écriture", "pri", "new"), U.btn("Ouvrir", "sec", "open"), U.btn("Contre-passer", "sec", "rev"), U.btn("Supprimer", "dan", "del"), U.btn("Importer (CSV)", "sec", "imp"), U.btn("Reprise Hypersoft", "sec", "hyp")].join("")) + `<div id="tb"></div>`;
+    const JR = P.JRN; const jr = [...new Set(rows.map(r => r.jrn))].sort();
+    const T = U.table(host.querySelector("#tb"), { titre: "ecritures", rows, sort: 0, dir: -1, chips: [{ t: "Tous" }, ...jr.map(j => ({ t: j + " · " + (JR[j] || j), f: r => r.jrn === j }))],
+      cols: [{ k: "date", t: "Date", f: r => U.d(r.date), csv: r => U.d(r.date) }, { k: "jrn", t: "Jrn" }, { k: "num", t: "Pièce", mono: 1 }, { k: "compte", t: "Compte", mono: 1 }, { k: "lib", t: "Libellé" }, { k: "tiers", t: "Tiers" }, { k: "d", t: "Débit", al: "r", f: r => U.mz(r.d) }, { k: "c", t: "Crédit", al: "r", f: r => U.mz(r.c) }],
+      foot: rs => ["", "", "", "", "Total", "", U.m(rs.reduce((s, r) => s + r.d, 0)), U.m(rs.reduce((s, r) => s + r.c, 0))],
+      note: "double-clic = ouvrir la pièce", onOpen: id => location.hash = "#/sai/" + id.split(":")[0] });
+    const pid = () => { const s = T.one(); if (!s) { U.toast("Sélectionnez une ligne.", "err"); return null; } return s.split(":")[0]; };
+    host.querySelector(".tbtns").onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "new") location.hash = "#/sai";
+      if (a === "open") { const p = pid(); if (p) location.hash = "#/sai/" + p; }
+      if (a === "rev") { const p = pid(); if (!p) return; const pc = D.pieces[p]; const dt = await U.modal({ title: "Contre-passer la pièce " + pc.num, sub: "Crée une pièce inverse (débit ↔ crédit)", fields: [{ k: "date", l: "Date de la contre-passation", t: "date", v: E.today() > D.exoFin ? D.exoFin : E.today(), req: 1 }], ok: "Contre-passer", w: 480 }); if (!dt) return;
+        const np = { jrn: E.journal(D, pc.jrn) && E.journal(D, pc.jrn).actif !== false && pc.jrn !== "AN" ? pc.jrn : E.jrnDefaut(D, "od"), date: dt.date, lib: "Contre-passation " + pc.num, lignes: pc.lignes.map(l => ({ ...l, d: l.c, c: l.d })) }; const err = E.verifierPiece(D, np); if (err.length) throw new Error(err[0]); const r = S.enregistrerPiece(np, "valide"); U.toast("Pièce " + r.num + " créée."); A.refresh(); }
+      if (a === "del") { const p = pid(); if (!p) return; const pc = D.pieces[p]; if (pc.origine) throw new Error("Pièce générée automatiquement (" + pc.origine.type + " " + (pc.origine.num || "") + ") : utilisez « Décomptabiliser » dans le module d'origine."); if (E.verrou(D) && pc.date <= E.verrou(D)) throw new Error("Pièce d'une période clôturée."); if (!(await U.confirm("Supprimer la pièce " + pc.num + " ? Préférez la contre-passation pour garder une trace.", "Supprimer", true))) return; S.del("pieces", p); U.toast("Pièce supprimée."); A.refresh(); }
+      if (a === "imp") P.ecr.importer();
+      if (a === "hyp") return P.repriseHypersoft();
+    });
+  },
+  async importer() {
+    const D = d(); const f = await U.lireFichier(".csv,.txt"); if (!f) return;
+    const lines = f.texte.replace(/^﻿/, "").split(/\r?\n/).filter(x => x.trim()); const sep = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ";" : ",";
+    const rows = lines.slice(1).map(l => l.split(sep).map(x => x.replace(/^"|"$/g, "").trim()));
+    // format attendu : Date;Journal;Pièce;Compte;Libellé;Débit;Crédit
+    const groups = {}; for (const r of rows) { const k = r[1] + "|" + r[2]; (groups[k] = groups[k] || []).push(r); }
+    let ok = 0, ko = []; for (const k in groups) { const g = groups[k]; const p = { jrn: (g[0][1] || "OD").toUpperCase(), date: E.pdate(g[0][0]), lib: g[0][4], ref: g[0][2], lignes: g.map(r => ({ compte: r[3], lib: r[4], d: E.num(r[5]), c: E.num(r[6]) })) }; const err = E.verifierPiece(D, p); if (err.length) ko.push(g[0][2] + " : " + err[0]); else { S.enregistrerPiece(p, "brouillon"); ok++; } }
+    U.alert("Import des écritures", `<p>${ok} pièce(s) importée(s) en brouillon.</p>${ko.length ? `<p class="err">${ko.length} pièce(s) rejetée(s) :</p><ul>${ko.slice(0, 20).map(x => `<li>${U.esc(x)}</li>`).join("")}</ul>` : ""}<p class="mut sm">Format attendu : Date;Journal;Pièce;Compte;Libellé;Débit;Crédit (une ligne par écriture, avec en-tête).</p>`); A.refresh();
+  } };
+
+  // ================= SAISIE =================
+  P.sai = { render(host, args) {
+    const D = d(); const id = args[0]; const old = id ? D.pieces[id] : null;
+    if (id && (!old || old._del)) { host.innerHTML = `<div class="card empty-big">Pièce introuvable.</div>`; return; }
+    const auto = old && old.origine; const clos = old && E.verrou(D) && old.date <= E.verrou(D);
+    const ro = auto || clos || A.lectureSeule();
+    const p = old ? JSON.parse(JSON.stringify(old)) : { jrn: (P._dernierJrn && E.journal(D, P._dernierJrn) ? P._dernierJrn : E.jrnDefaut(D, "od")), date: E.today() > D.exoFin ? D.exoFin : E.today() < D.exoDebut ? D.exoDebut : E.today(), lib: "", ref: "", lignes: [] };
+    if (!ro) { const cible = Math.max(4, p.lignes.length + 1); while (p.lignes.length < cible) p.lignes.push({ compte: "", tiers: "", lib: "", d: "", c: "" }); }
+    const avecProj = E.projets(D).length > 0 || p.lignes.some(l => l.proj);
+    const avecAna = (E.sections && E.sections(D).length > 0) || p.lignes.some(l => l.ana);
+    const titre = old ? (ro ? "Pièce " + old.num : "Modifier la pièce " + old.num) : "Nouvelle écriture";
+    host.innerHTML = A.entete(titre, old ? (P.JRN[old.jrn] || old.jrn) + " · " + (old.statut === "valide" ? "validée" : "brouillon") + (auto ? " · générée par " + old.origine.type + " " + (old.origine.num || "") : "") : "Saisie au clavier : Entrée = champ suivant, les libellés de compte s'affichent seuls", "") +
+      `${auto ? `<div class="banner info">Cette pièce a été générée automatiquement. Pour la modifier, décomptabilisez le document d'origine.</div>` : ""}${clos ? `<div class="banner warn">Pièce d'une période clôturée : lecture seule.</div>` : ""}
+      <div class="card form"><div class="fg">${U.field({ k: "date", l: "Date", t: "date", v: p.date, w: "q", ro })}${U.field({ k: "jrn", l: "Journal", t: "sel", o: E.journaux(D).filter(j => j.type !== "À-nouveaux" || p.jrn === j.code).concat(E.journal(D, p.jrn) && E.journal(D, p.jrn).actif === false ? [E.journal(D, p.jrn)] : []).map(j => ({ v: j.code, t: j.code + " – " + j.lib })), v: p.jrn, w: "q", ro })}${U.field({ k: "num", l: "N° de pièce", v: p.num || "(automatique)", w: "q", ro: true })}${U.field({ k: "ref", l: "Référence externe", v: p.ref || "", w: "q", ro })}${U.field({ k: "lib", l: "Libellé général (repris sur les lignes sans libellé)", v: p.lib, w: avecProj && !ro ? "half" : "full", ro })}${avecProj && !ro ? U.field({ k: "projDef", l: "Projet des dépenses non imputées", t: "sel", o: [{ v: "", t: "— Aucun —" }, ...E.projets(D).map(x => ({ v: x.id, t: x.id + " · " + x.nom }))], v: "", w: "half" }) : ""}</div></div>
+      <div class="card tcard"><table class="t ed" id="grid"><thead><tr><th>#</th><th style="width:120px">Compte</th><th>Intitulé du compte</th><th style="width:110px">Tiers</th><th>Libellé de la ligne</th>${avecAna ? `<th style="width:100px" title="Section analytique (charges et produits)">Section</th>` : ""}${avecProj ? `<th style="width:130px" title="Projet, ou projet/ligne budgétaire">Projet</th>` : ""}<th class="r" style="width:140px">Débit</th><th class="r" style="width:140px">Crédit</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="eq" id="eq"></div></div>
+      <div class="actions">${U.btn("← Retour", "sec", "back")}<span class="grow"></span>${ro ? U.btn("Imprimer", "sec", "print") : (U.btn("+ Ligne", "ghost", "add") + U.btn("Équilibrer", "ghost", "bal") + U.btn("Enregistrer en brouillon", "sec", "draft") + (A.peutValider() ? U.btn("Enregistrer et nouvelle", "sec", "savenew") + U.btn("Valider la pièce", "pri", "save") : ""))}</div>`;
+    const tb = host.querySelector("#grid tbody");
+    const draw = () => {
+      tb.innerHTML = p.lignes.map((l, i) => `<tr data-i="${i}"><td class="mut">${i + 1}</td><td><input class="cell mono" data-f="compte" list="dl-comptes" value="${U.esc(l.compte)}" ${ro ? "readonly" : ""} autocomplete="off"></td><td class="mut lc">${U.esc(E.libCompte(D, l.compte) || (l.compte ? "⚠ compte inconnu" : ""))}</td><td><input class="cell" data-f="tiers" list="dl-tiers" value="${U.esc(l.tiers || "")}" ${ro ? "readonly" : ""} autocomplete="off"></td><td><input class="cell w" data-f="lib" value="${U.esc(l.lib || "")}" ${ro ? "readonly" : ""}></td>${avecAna ? `<td><input class="cell mono" data-f="ana" list="dl-sections" value="${U.esc(l.ana || "")}" ${ro ? "readonly" : ""} autocomplete="off" placeholder="—"></td>` : ""}${avecProj ? `<td><input class="cell mono" data-f="imp" list="dl-projets" value="${U.esc(l.proj ? l.proj + (l.lb ? "/" + l.lb : "") : "")}" ${ro ? "readonly" : ""} autocomplete="off" placeholder="—"></td>` : ""}<td><input class="cell r" data-f="d" inputmode="decimal" value="${l.d === "" || !E.num(l.d) ? "" : U.esc(String(l.d))}" ${ro ? "readonly" : ""}></td><td><input class="cell r" data-f="c" inputmode="decimal" value="${l.c === "" || !E.num(l.c) ? "" : U.esc(String(l.c))}" ${ro ? "readonly" : ""}></td><td>${ro ? "" : `<button class="xbtn" data-rm="${i}" title="Retirer">✕</button>`}</td></tr>`).join("");
+      majEq();
+    };
+    const majEq = () => { const t = E.pieceTotaux(p); host.querySelector("#eq").innerHTML = `${Math.abs(t.ecart) < 0.005 && t.td ? U.pill("Équilibré") : U.pill("Écart")} Débit ${U.m(t.td)} · Crédit ${U.m(t.tc)} · Écart ${U.m(t.ecart)}`; };
+    draw();
+    tb.addEventListener("input", e => { const tr = e.target.closest("tr"); const i = +tr.dataset.i, f = e.target.dataset.f; if (f === "imp") { const [pj, lb] = e.target.value.trim().toUpperCase().split("/"); p.lignes[i].proj = pj || ""; p.lignes[i].lb = lb || ""; return; } p.lignes[i][f] = e.target.value; if (f === "compte") { const cv = e.target.value.trim(); tr.querySelector(".lc").textContent = E.compte(D, cv) ? E.compte(D, cv).lib : E.parentConnu(D, cv) ? "Nouveau sous-compte de : " + E.libCompte(D, cv) : (cv ? "⚠ compte inconnu" : ""); } if (f === "d" && E.num(e.target.value)) { p.lignes[i].c = ""; tr.querySelector("[data-f=c]").value = ""; } if (f === "c" && E.num(e.target.value)) { p.lignes[i].d = ""; tr.querySelector("[data-f=d]").value = ""; } majEq(); });
+    tb.addEventListener("keydown", e => { if (e.key !== "Enter" || !e.target.matches("input")) return; e.preventDefault(); const ins = U.$$("input", tb); const k = ins.indexOf(e.target); if (k === ins.length - 1 && !ro) { p.lignes.push({ compte: "", tiers: "", lib: "", d: "", c: "" }); draw(); U.$$("input", tb)[k + 1].focus(); } else if (ins[k + 1]) ins[k + 1].focus(); });
+    tb.addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (b) { p.lignes.splice(+b.dataset.rm, 1); if (!p.lignes.length) p.lignes.push({ compte: "", d: "", c: "" }); draw(); } });
+    const lire = () => { const v = U.formVals(host.querySelector(".form")); p.date = v.date; p.jrn = v.jrn; p.lib = v.lib; p.ref = v.ref; P._dernierJrn = v.jrn;
+      if (v.projDef) E.imputer(D, p, v.projDef);
+      p.lignes.forEach((l, k) => { if (!l.ana) return; l.ana = String(l.ana).trim().toUpperCase(); if (!l.ana) return;
+        if (!(D.sections || {})[l.ana] || D.sections[l.ana]._del) throw new Error("Ligne " + (k + 1) + " : section analytique « " + l.ana + " » inconnue.");
+        if (!E.estAnalytique(l.compte)) throw new Error("Ligne " + (k + 1) + " : une section ne se met que sur un compte de charges ou de produits (classes 6, 7, 8)."); });
+      p.lignes.forEach((l, k) => { if (!l.proj) { l.lb = ""; return; } const pr = E.projet(D, l.proj);
+        if (!pr) throw new Error("Ligne " + (k + 1) + " : projet « " + l.proj + " » inconnu.");
+        if (!E.estDepense(l.compte)) throw new Error("Ligne " + (k + 1) + " : seules les dépenses (classes 2, 6 et charges HAO) s'imputent à un projet.");
+        if (l.lb && !(pr.lignes || []).some(x => x.code === l.lb)) throw new Error("Ligne " + (k + 1) + " : ligne budgétaire « " + l.lb + " » inconnue dans le projet " + pr.id + ".");
+        if (!l.lb) l.lb = E.ligneBudget(D, l.proj, l.compte); });
+      return p; };
+    host.querySelector(".actions").onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "back") { history.length > 1 ? history.back() : location.hash = "#/ecr"; return; }
+      if (a === "add") { p.lignes.push({ compte: "", tiers: "", lib: "", d: "", c: "" }); draw(); return; }
+      if (a === "bal") { const t = E.pieceTotaux(p); const last = [...p.lignes].reverse().find(l => !l.compte && !E.num(l.d) && !E.num(l.c)) || (p.lignes.push({ compte: "", d: "", c: "" }), p.lignes[p.lignes.length - 1]); if (t.ecart > 0) last.c = E.round(t.ecart, 6); else last.d = E.round(-t.ecart, 6); draw(); return; }
+      if (a === "print") { const t = E.pieceTotaux(p); U.imprimer("Pièce " + p.num, `<p>${U.esc(P.JRN[p.jrn] || p.jrn)} · ${U.d(p.date)} · ${U.esc(p.lib || "")}</p><table><thead><tr><th>Compte</th><th>Intitulé</th><th>Tiers</th><th>Libellé</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>${p.lignes.map(l => `<tr><td>${U.esc(l.compte)}</td><td>${U.esc(E.libCompte(D, l.compte))}</td><td>${U.esc(l.tiers || "")}</td><td>${U.esc(l.lib || p.lib)}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}<tr class="tot"><td colspan="4">Total</td><td class="r">${U.m(t.td)}</td><td class="r">${U.m(t.tc)}</td></tr></tbody></table>`); return; }
+      lire();
+      if (old && !(await A.controlerConflit("pieces", old.id, old._u, "La pièce " + old.num))) return;
+      const statut = a === "draft" ? "brouillon" : "valide";
+      const aCreer = [...new Set(p.lignes.map(l => String(l.compte || "").trim()).filter(c => E.parentConnu(D, c)))];
+      if (aCreer.length) { if (!(await U.confirm("Compte(s) absent(s) du plan : " + aCreer.map(c => c + " (sous-compte de « " + E.libCompte(D, c) + " »)").join(", ") + ". Les créer ?", "Créer et continuer"))) return; S.assurerComptes(aCreer); U.majDatalists(); }
+      const err = E.verifierPiece(D, p);
+      if (statut === "valide" && err.length) throw new Error(err.join(" "));
+      if (statut === "brouillon") { if (!E.validIso(p.date || "")) throw new Error("Date invalide."); if (!p.lignes.some(l => l.compte)) throw new Error("Saisissez au moins une ligne."); }
+      const r = S.enregistrerPiece(p, statut); U.majDatalists();
+      U.toast((statut === "valide" ? "Pièce validée : " : "Brouillon enregistré : ") + r.num);
+      if (a === "savenew") { location.hash = "#/sai"; if (!id) A.route(); } else location.hash = statut === "valide" ? "#/ecr" : "#/bro";
+    });
+    const first = host.querySelector("[data-f=compte]"); if (first && !ro) setTimeout(() => (old ? first : host.querySelector("[name=lib]")).focus(), 50);
+  } };
+
+  // ================= BROUILLONS =================
+  P.bro = { render(host) {
+    const D = d(); const rows = S.vals("pieces").filter(p => p.statut !== "valide").map(p => { const t = E.pieceTotaux(p); return { id: p.id, num: p.num, date: p.date, jrn: p.jrn, lib: p.lib, by: p._by, td: t.td, tc: t.tc, st: Math.abs(t.ecart) > 0.004 ? "Écart" : "À valider" }; });
+    host.innerHTML = A.entete("Brouillons", "Pièces saisies en attente de validation", [A.peutValider() ? U.btn("Valider la sélection", "pri", "val") + U.btn("Tout valider", "sec", "all") : "", U.btn("Ouvrir", "sec", "open"), U.btn("Supprimer", "dan", "del")].join("")) + `<div id="tb"></div>`;
+    const T = U.table(host.querySelector("#tb"), { titre: "brouillons", rows, multi: true, cols: [{ k: "num", t: "N°", mono: 1 }, { k: "date", t: "Date", f: r => U.d(r.date) }, { k: "jrn", t: "Journal" }, { k: "lib", t: "Libellé" }, { k: "by", t: "Saisi par" }, { k: "td", t: "Débit", al: "r", f: r => U.m(r.td) }, { k: "tc", t: "Crédit", al: "r", f: r => U.m(r.tc) }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }], onOpen: id => location.hash = "#/sai/" + id, empty: "Aucun brouillon en attente." });
+    host.querySelector(".tbtns").onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      const ids = a === "all" ? rows.map(r => r.id) : T.sel();
+      if (!ids.length && a !== "all") throw new Error("Sélectionnez au moins un brouillon.");
+      if (a === "open") return location.hash = "#/sai/" + ids[0];
+      if (a === "del") { if (!(await U.confirm(ids.length + " brouillon(s) seront supprimés.", "Supprimer", true))) return; ids.forEach(i => S.del("pieces", i)); A.refresh(); return; }
+      let ok = 0, ko = []; for (const i of ids) { const p = D.pieces[i]; const err = E.verifierPiece(D, p); if (err.length) ko.push(p.num + " : " + err[0]); else { S.put("pieces", { ...p, statut: "valide" }); ok++; } }
+      U.toast(ok + " pièce(s) validée(s)" + (ko.length ? ", " + ko.length + " refusée(s)" : "")); if (ko.length) U.alert("Pièces non validées", `<ul>${ko.map(x => `<li>${U.esc(x)}</li>`).join("")}</ul>`); A.refresh();
+    });
+  } };
+
+  // ================= GRAND LIVRE =================
+  P.gl = { render(host, args) {
+    const D = d(); const p = periode("gl"); P._gl = P._gl || { compte: "411", prefix: true };
+    if (args[0]) P._gl = { compte: args[0], prefix: args[0].length < 6 };
+    const st = P._gl; const G = E.grandLivre(D, c => (st.prefix ? c.startsWith(st.compte) : c === st.compte) && !E.compteInterdit(D, c), p.d1, p.d2);
+    host.innerHTML = A.entete("Grand livre", U.esc(st.compte) + " · " + U.esc(E.libCompte(D, st.compte) || "") + (st.prefix ? " (et sous-comptes)" : ""), barPeriode("gl") + U.btn("Imprimer", "sec", "print")) +
+      `<div class="tbar2"><label class="lab">Compte</label><input id="glc" class="inl mono" list="dl-comptes" value="${U.esc(st.compte)}"><label class="chk"><input type="checkbox" id="glp" ${st.prefix ? "checked" : ""}> Sous-comptes inclus</label>${U.btn("Afficher", "pri", "go")}${U.btn("Lettrage automatique", "pri", "auto")}${U.btn("Lettrer la sélection", "sec", "let")}${U.btn("Délettrer", "sec", "unlet")}</div><div id="tb"></div>`;
+    const rows = G.lignes.map(l => ({ id: l.pid + ":" + l.i, ...l }));
+    const T = U.table(host.querySelector("#tb"), { titre: "grand_livre_" + st.compte, rows, multi: true, search: true,
+      cols: [{ k: "date", t: "Date", f: r => U.d(r.date) }, { k: "jrn", t: "Jrn" }, { k: "num", t: "Pièce", mono: 1 }, { k: "compte", t: "Compte", mono: 1 }, { k: "lib", t: "Libellé" }, { k: "lettre", t: "Lettrage", al: "c" }, { k: "d", t: "Débit", al: "r", f: r => U.mz(r.d) }, { k: "c", t: "Crédit", al: "r", f: r => U.mz(r.c) }, { k: "solde", t: "Solde", al: "r", f: r => U.m(r.solde) }],
+      note: "Solde initial " + U.m(G.soldeInitial) + " · Total débit " + U.m(G.td) + " · crédit " + U.m(G.tc) + " · Solde final " + U.m(G.soldeFinal), onOpen: id => location.hash = "#/sai/" + id.split(":")[0], empty: "Aucune écriture pour ce compte sur la période." });
+    const go = () => { P._gl = { compte: host.querySelector("#glc").value.trim(), prefix: host.querySelector("#glp").checked }; P.gl.render(host, []); };
+    host.querySelector("#glc").onkeydown = e => { if (e.key === "Enter") go(); };
+    bindPeriode(host, "gl", () => P.gl.render(host, []));
+    host.onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "go") go();
+      if (a === "print") U.imprimer("Grand livre " + st.compte, `<p>${U.esc(E.libCompte(D, st.compte))} · du ${U.d(p.d1)} au ${U.d(p.d2)}</p><table><thead><tr><th>Date</th><th>Jrn</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th>Let.</th><th class="r">Débit</th><th class="r">Crédit</th><th class="r">Solde</th></tr></thead><tbody><tr><td colspan="8">Solde initial</td><td class="r">${U.m(G.soldeInitial)}</td></tr>${G.lignes.map(l => `<tr><td>${U.d(l.date)}</td><td>${l.jrn}</td><td>${U.esc(l.num)}</td><td>${l.compte}</td><td>${U.esc(l.lib)}</td><td>${l.lettre}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td><td class="r">${U.m(l.solde)}</td></tr>`).join("")}<tr class="tot"><td colspan="6">Totaux</td><td class="r">${U.m(G.td)}</td><td class="r">${U.m(G.tc)}</td><td class="r">${U.m(G.soldeFinal)}</td></tr></tbody></table>`, { paysage: true });
+      if (a === "auto") { if (await P.lettrageAuto(D, c => (st.prefix ? c.startsWith(st.compte) : c === st.compte), p.d2)) P.gl.render(host, []); return; }
+      if (a === "let" || a === "unlet") {
+        const ids = T.sel(); if (!ids.length) throw new Error("Sélectionnez les lignes à lettrer (cases à cocher).");
+        const sel = ids.map(x => { const [pid, i] = x.split(":"); return { pid, i: +i }; });
+        if (a === "let") { let s = 0; for (const x of sel) { const l = D.pieces[x.pid].lignes[x.i]; s += E.num(l.d) - E.num(l.c); } if (Math.abs(s) > 0.005) throw new Error("Les lignes sélectionnées ne s'équilibrent pas (écart " + U.m(s) + ")."); }
+        const code = a === "let" ? P.prochaineLettre(D) : "";
+        const byP = {}; sel.forEach(x => (byP[x.pid] = byP[x.pid] || []).push(x.i));
+        for (const pid in byP) { const pc = JSON.parse(JSON.stringify(D.pieces[pid])); byP[pid].forEach(i => pc.lignes[i].lettre = code); S.put("pieces", pc, { silent: true }); }
+        U.toast(a === "let" ? "Lettrage " + code + " appliqué." : "Lettrage retiré."); P.gl.render(host, []);
+      }
+    });
+  } };
+  // propositions de lettrage automatique : l'utilisateur décoche ce qu'il refuse, puis applique
+  P.lettrageAuto = async (D, filtre, d2) => {
+    const lettrable = c => { const k = E.compte(D, c); return !!(k && k.lettrable); };
+    const G = E.lettrageAuto(D, { filtre: c => lettrable(c) && (!filtre || filtre(c)), d2 });
+    if (!G.length) { U.alert("Lettrage automatique", "<p>Aucune proposition : les lignes non lettrées de ces comptes ne se compensent pas (vérifiez que le compte est bien « lettrable » dans le plan comptable et que les tiers sont renseignés).</p>"); return false; }
+    const nb = G.reduce((a, g) => a + g.lignes.length, 0);
+    const html = `<p class="mut sm">${G.length} groupe(s) · ${nb} ligne(s). Décochez les propositions à ne pas appliquer.</p><div class="lauto">${G.map((g, k) => `<label class="lag"><input type="checkbox" data-g="${k}" checked><div><div class="lah"><b class="mono">${U.esc(g.compte)}</b> ${U.esc(g.tiers ? (D.tiers && D.tiers[g.tiers] ? D.tiers[g.tiers].nom : g.tiers) : "")} <span class="chip">${U.esc(g.regle)}</span><span class="grow"></span><b>${U.m(g.montant)}</b></div>
+      ${g.lignes.map(l => `<div class="lal"><span>${U.d(l.date)}</span><span class="mono">${U.esc(l.num || "")}</span><span class="ell">${U.esc(l.lib || "")}</span><span class="r">${l.m > 0 ? U.m(l.m) : ""}</span><span class="r">${l.m < 0 ? U.m(-l.m) : ""}</span></div>`).join("")}</div></label>`).join("")}</div>`;
+    const v = await U.modal({ title: "Lettrage automatique", html, w: 820, ok: "Appliquer le lettrage", left: U.btn("Tout décocher", "sec", "none"),
+      onAction: (act, md) => { if (act === "none") md.querySelectorAll("[data-g]").forEach(x => x.checked = false); },
+      onSave: (_v, _a, md) => [...md.querySelectorAll("[data-g]:checked")].map(x => +x.dataset.g) });
+    if (!v || !v.length) return false;
+    const used = new Set(); for (const p of S.vals("pieces")) for (const l of p.lignes) if (l.lettre) used.add(l.lettre);
+    const code = k => { let s = ""; k++; while (k > 0) { k--; s = String.fromCharCode(65 + k % 26) + s; k = Math.floor(k / 26); } return s; }; let n = 0;
+    const maj = {};
+    for (const k of v) { while (used.has(code(n))) n++; const c = code(n); used.add(c); for (const l of G[k].lignes) { const pc = maj[l.pid] = maj[l.pid] || JSON.parse(JSON.stringify(D.pieces[l.pid])); pc.lignes[l.i].lettre = c; } }
+    for (const pid in maj) S.put("pieces", maj[pid], { silent: true });
+    U.toast(v.length + " lettrage(s) appliqué(s)."); return true;
+  };
+  P.prochaineLettre = D => { const used = new Set(); for (const p of S.vals("pieces")) for (const l of p.lignes) if (l.lettre) used.add(l.lettre); let n = 0; const code = k => { let s = ""; k++; while (k > 0) { k--; s = String.fromCharCode(65 + k % 26) + s; k = Math.floor(k / 26); } return s; }; while (used.has(code(n))) n++; return code(n); };
+
+  // ================= BALANCE =================
+  P.bal = { render(host) {
+    const D = d(); const p = periode("bal"); const rows = E.balance(D, p.d1, p.d2).filter(r => !E.compteInterdit(D, r.compte)).map(r => ({ id: r.compte, ...r }));
+    const T0 = rows.reduce((a, r) => ({ ouv: a.ouv + r.ouv, d: a.d + r.d, c: a.c + r.c, sd: a.sd + r.sd, sc: a.sc + r.sc }), { ouv: 0, d: 0, c: 0, sd: 0, sc: 0 });
+    const eq = Math.abs(T0.sd - T0.sc) < 0.01;
+    host.innerHTML = A.entete("Balance générale", "Du " + U.d(p.d1) + " au " + U.d(p.d2) + " · " + (eq ? "équilibrée" : "déséquilibrée"), barPeriode("bal") + U.btn("Balance âgée clients", "sec", "ag411") + U.btn("Balance âgée fournisseurs", "sec", "ag401") + U.btn("Imprimer", "sec", "print")) + `<div id="tb"></div>`;
+    U.table(host.querySelector("#tb"), { titre: "balance", rows, chips: [{ t: "Toutes" }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => ({ t: "Classe " + k, f: r => r.compte[0] === String(k) }))],
+      cols: [{ k: "compte", t: "Compte", mono: 1 }, { k: "lib", t: "Intitulé" }, { k: "ouv", t: "Solde d'ouverture", al: "r", f: r => U.mz(r.ouv) }, { k: "d", t: "Débit période", al: "r", f: r => U.mz(r.d) }, { k: "c", t: "Crédit période", al: "r", f: r => U.mz(r.c) }, { k: "sd", t: "Solde débiteur", al: "r", f: r => U.mz(r.sd) }, { k: "sc", t: "Solde créditeur", al: "r", f: r => U.mz(r.sc) }],
+      foot: rs => { const t = rs.reduce((a, r) => ({ ouv: a.ouv + r.ouv, d: a.d + r.d, c: a.c + r.c, sd: a.sd + r.sd, sc: a.sc + r.sc }), { ouv: 0, d: 0, c: 0, sd: 0, sc: 0 }); return ["", "Total", U.m(t.ouv), U.m(t.d), U.m(t.c), U.m(t.sd), U.m(t.sc)]; },
+      note: eq ? "Balance équilibrée · double-clic = grand livre" : "⚠ Total débit ≠ total crédit", onOpen: c => location.hash = "#/gl/" + c, pageSize: 200 });
+    bindPeriode(host, "bal", () => P.bal.render(host));
+    host.querySelector(".tbtns").onclick = e => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "print") U.imprimer("Balance générale", `<p>Du ${U.d(p.d1)} au ${U.d(p.d2)}</p><table><thead><tr><th>Compte</th><th>Intitulé</th><th class="r">Ouverture</th><th class="r">Débit</th><th class="r">Crédit</th><th class="r">Solde D</th><th class="r">Solde C</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.compte}</td><td>${U.esc(r.lib)}</td><td class="r">${U.mz(r.ouv)}</td><td class="r">${U.mz(r.d)}</td><td class="r">${U.mz(r.c)}</td><td class="r">${U.mz(r.sd)}</td><td class="r">${U.mz(r.sc)}</td></tr>`).join("")}<tr class="tot"><td colspan="2">Total</td><td class="r">${U.m(T0.ouv)}</td><td class="r">${U.m(T0.d)}</td><td class="r">${U.m(T0.c)}</td><td class="r">${U.m(T0.sd)}</td><td class="r">${U.m(T0.sc)}</td></tr></tbody></table>`, { paysage: true });
+      if (a === "ag411" || a === "ag401") P.bal.agee(a.slice(2));
+    };
+  },
+  agee(pref) {
+    const D = d(); const auj = E.today(); const map = {};
+    for (const f of S.vals("factures")) { if ((pref === "411") !== (f.type === "V") || f.nature === "DV" || f.statut !== "Comptabilisée") continue; const r = E.facReste(D, f) * (f.nature === "AV" ? -1 : 1); if (Math.abs(r) < 0.005) continue; const j = E.days(f.echeance || f.date, auj); const t = map[f.tiers] = map[f.tiers] || { nom: (D.tiers[f.tiers] || {}).nom || f.tiers, b: [0, 0, 0, 0, 0] }; t.b[j <= 0 ? 0 : j <= 30 ? 1 : j <= 60 ? 2 : j <= 90 ? 3 : 4] += r; }
+    const rows = Object.values(map); const tot = [0, 0, 0, 0, 0]; rows.forEach(r => r.b.forEach((v, i) => tot[i] += v));
+    const html = `<table class="t"><thead><tr><th>Tiers</th><th class="r">Non échu</th><th class="r">1-30 j</th><th class="r">31-60 j</th><th class="r">61-90 j</th><th class="r">+90 j</th><th class="r">Total</th></tr></thead><tbody>${rows.map(r => `<tr><td>${U.esc(r.nom)}</td>${r.b.map(v => `<td class="r">${U.mz(v)}</td>`).join("")}<td class="r"><b>${U.m(r.b.reduce((a, b) => a + b, 0))}</b></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune facture ouverte.</td></tr>`}<tr class="tot"><td>Total</td>${tot.map(v => `<td class="r">${U.m(v)}</td>`).join("")}<td class="r">${U.m(tot.reduce((a, b) => a + b, 0))}</td></tr></tbody></table>`;
+    U.modal({ title: "Balance âgée " + (pref === "411" ? "clients" : "fournisseurs"), sub: "Restes dus des factures comptabilisées, par ancienneté au " + U.d(auj), w: 900, html, btns: [["Imprimer", "sec", "print"], ["Fermer", "pri", "cancel"]], onAction: a => a === "print" && U.imprimer("Balance âgée " + (pref === "411" ? "clients" : "fournisseurs"), html.replace('class="t"', "")) });
+  } };
+
+  // ================= ÉTATS FINANCIERS =================
+  P.eta = { render(host) {
+    const D = d(); P._eta = P._eta || "BILAN_ACTIF"; const kind = P._eta; const p = periode("eta");
+    const smtOk = window.SMT && SMT.eligible(D); const refE = smtOk && P._etaSmt ? "SMT" : D.ref;
+    const dispo = E.etatsDisponibles(refE);
+    const R = E.etat(D, kind, p.d2, refE); const ecart = E.ecartBilan(D, p.d2, refE);
+    const titres = { BILAN_ACTIF: "Bilan – Actif", BILAN_PASSIF: "Bilan – Passif", RESULTAT: "Compte de résultat" };
+    const actif = kind === "BILAN_ACTIF";
+    host.innerHTML = A.entete("États financiers · " + D.ref, "Arrêtés au " + U.d(p.d2), `<div class="per"><label>Au <input type="date" data-per="d2" value="${p.d2}"></label></div>` + U.btn("Imprimer / PDF", "sec", "print") + U.btn("Exporter (CSV)", "sec", "csv")) +
+      (smtOk ? `<div class="chips"><button class="${refE !== "SMT" ? "on" : ""}" data-smt="0">Système normal</button><button class="${refE === "SMT" ? "on" : ""}" data-smt="1">Système minimal de trésorerie (SMT)</button></div>${refE === "SMT" ? `<p class="mut sm">SMT : réservé aux très petites entités dont le chiffre d'affaires annuel ne dépasse pas les seuils de l'AUDCIF (art. 13 : 60 M F CFA pour le négoce, 40 M pour l'artisanat, 30 M pour les services).</p>` : ""}` : "") +
+      `<div class="chips big">${dispo.map(k => `<button class="${k === kind ? "on" : ""}" data-k="${k}">${titres[k] || k}</button>`).join("")}</div>
+      ${!dispo.length ? `<div class="card empty-big">Aucun modèle d'états pour le référentiel ${U.esc(D.ref)}.</div>` : `<div class="card tcard"><table class="t"><thead><tr><th style="width:60px">Réf.</th><th>Libellé</th>${actif ? `<th class="r">Brut</th><th class="r">Amort. / dépréc.</th><th class="r">Net</th>` : `<th class="r">Montant (${U.esc(D.devise)})</th>`}</tr></thead><tbody>
+      ${R.rows.map(r => `<tr class="${r.style !== "Ligne" ? "bold" : ""}"><td class="mono">${U.esc(r.code)}</td><td style="padding-left:${10 + r.ind * 18}px">${U.esc(r.lib)}</td>${actif ? `<td class="r">${U.mz(r.brut)}</td><td class="r">${U.mz(r.am)}</td><td class="r">${U.mz(r.net)}</td>` : `<td class="r">${U.mz(r.net)}</td>`}</tr>`).join("")}</tbody></table></div>
+      <div class="okline ${Math.abs(ecart) < 0.01 ? "" : "bad"}">${Math.abs(ecart) < 0.01 ? U.pill("Équilibré") + " Bilan équilibré (total actif = total passif)" : U.pill("Écart") + " Bilan non équilibré : écart actif − passif = " + U.m(ecart) + " (vérifiez les écritures et le plan)"} · Résultat de l'exercice : <b>${U.m(R.resultat)}</b></div>`}`;
+    bindPeriode(host, "eta", () => P.eta.render(host));
+    host.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { P._eta = b.dataset.k; P.eta.render(host); });
+    host.querySelectorAll("[data-smt]").forEach(b => b.onclick = () => { P._etaSmt = b.dataset.smt === "1"; P.eta.render(host); });
+    host.querySelector(".tbtns").onclick = e => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "csv") U.csv("etat_" + kind, [["Réf.", "Libellé", "Brut", "Amort.", "Net"], ...R.rows.map(r => [r.code, r.lib, E.round(r.brut, 2), E.round(r.am, 2), E.round(r.net, 2)])]);
+      if (a === "print") { const all = dispo.map(k => { const X = E.etat(D, k, p.d2, refE); const ac = k === "BILAN_ACTIF"; return `<h2>${titres[k]}</h2><table><thead><tr><th>Réf.</th><th>Libellé</th>${ac ? `<th class="r">Brut</th><th class="r">Amort.</th><th class="r">Net</th>` : `<th class="r">Montant</th>`}</tr></thead><tbody>${X.rows.map(r => `<tr class="${r.style !== "Ligne" ? "bold" : ""}"><td>${r.code}</td><td style="padding-left:${6 + r.ind * 12}px">${U.esc(r.lib)}</td>${ac ? `<td class="r">${U.mz(r.brut)}</td><td class="r">${U.mz(r.am)}</td><td class="r">${U.mz(r.net)}</td>` : `<td class="r">${U.mz(r.net)}</td>`}</tr>`).join("")}</tbody></table>`; }).join('<div style="page-break-after:always"></div>'); U.imprimer("États financiers " + D.ref, all, { sous: "Exercice " + U.d(D.exoDebut) + " – " + U.d(p.d2) }); }
+    };
+  } };
+
+  // ================= CLÔTURE =================
+  P.clo = { render(host) {
+    const D = d(); const ctl = E.controlesCloture(D); const ran = P._ran || (P._ran = { detail: "piece" }); const C = E.ecrituresCloture(D, ran.detail); const okAll = ctl.every(c => c[0]) && C.equilibre;
+    const suiv = { d1: E.addDays(D.exoFin, 1), d2: E.addDays(E.addDays(D.exoFin, 1), E.days(D.exoDebut, D.exoFin)) };
+    host.innerHTML = A.entete("Clôture de l'exercice", "Exercice du " + U.d(D.exoDebut) + " au " + U.d(D.exoFin) + (D.cloture ? " · dernière clôture au " + U.d(D.cloture) : ""), "") +
+      `<div class="g2e"><div class="card"><div class="ch">1. Contrôles avant clôture</div>${ctl.map(c => `<div class="al">${c[0] ? U.pill("OK") : U.pill("Écart")} ${U.esc(c[1])}</div>`).join("")}<p class="mut sm" style="margin-top:10px">Pensez aussi aux écritures d'inventaire : dotations aux amortissements (Immobilisations), variation de stock, provisions, charges et produits constatés d'avance.</p>
+      <div class="ch" style="margin-top:16px">2. Résultat</div><dl><dt>Résultat de l'exercice</dt><dd class="${C.resultat >= 0 ? "g" : "r"}">${U.m(C.resultat)} (${C.resultat >= 0 ? "bénéfice" : "perte"})</dd><dt>Lignes d'à-nouveaux</dt><dd>${C.anLignes.length} · ${C.equilibre ? "équilibrées" : '<span class="neg">déséquilibrées</span>'}</dd></dl>
+      <div class="f"><label>Détail des comptes de tiers dans les à-nouveaux</label><select id="randet">${[["piece", "Pièce par pièce (factures non soldées)"], ["tiers", "Solde par tiers"], ["compte", "Solde par compte"]].map(([k, t]) => `<option value="${k}" ${k === ran.detail ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <p class="sm"><a href="#/ran">Voir le détail des écritures de report à nouveau qui seront passées →</a></p></div>
+      <div class="card"><div class="ch">3. Clôturer et ouvrir l'exercice suivant</div><p class="mut">La clôture verrouille les écritures jusqu'au ${U.d(D.exoFin)}, crée la pièce d'à-nouveaux (journal AN) au ${U.d(suiv.d1)} et fait passer le dossier sur le nouvel exercice. Une sauvegarde automatique est faite juste avant.</p>
+      <dl><dt>Nouvel exercice</dt><dd>${U.d(suiv.d1)} – ${U.d(suiv.d2)}</dd></dl><div class="btl">${D.exercicesClos && D.exercicesClos.length && !(D.arrete && D.arrete >= D.exercicesClos[D.exercicesClos.length - 1].fin) ? U.btn("Annuler la dernière clôture", "dan", "undo") : ""}${A.peutValider() ? U.btn("Clôturer l'exercice", okAll ? "pri" : "sec", "go") : ""}</div>${!okAll ? `<p class="err sm">Des contrôles ne sont pas satisfaits : la clôture reste possible mais déconseillée.</p>` : ""}</div></div>`;
+    // validation des écritures (verrouillage d'une période) et arrêté définitif
+    const dern = (D.exercicesClos || []).slice(-1)[0]; const proprio = ["Propriétaire", "Administrateur"].includes(A.role());
+    host.insertAdjacentHTML("beforeend", `<div class="card" style="margin-top:16px"><div class="ch">4. Validation des écritures et arrêté définitif</div>
+      <p class="mut">Verrouiller une période interdit toute création, modification ou suppression d'écriture datée jusqu'à cette date (le lettrage reste possible) ; le serveur applique la même règle. L'arrêté définitif d'un exercice clôturé est irréversible.</p>
+      <dl><dt>Écritures verrouillées jusqu'au</dt><dd>${E.verrou(D) ? U.d(E.verrou(D)) : "aucune période"}</dd><dt>Arrêté définitif</dt><dd>${D.arrete ? "exercice clos au " + U.d(D.arrete) : "non"}</dd></dl>
+      ${A.peutValider() ? `<div class="btl"><label class="lab">Verrouiller jusqu'au</label><input type="date" id="vdate" class="inl" value="${U.esc(D.verrou && D.verrou >= D.exoDebut ? D.verrou : D.exoDebut)}" min="${U.esc(D.exoDebut)}" max="${U.esc(D.exoFin)}">${U.btn("Valider et verrouiller", "pri", "verr")}${proprio && D.verrou && D.verrou > (D.arrete || D.cloture || "") ? U.btn("Déverrouiller", "sec", "dever") : ""}${proprio && dern && !(D.arrete >= dern.fin) ? U.btn("Arrêté définitif de l'exercice " + dern.fin.slice(0, 4), "dan", "arr") : ""}</div>` : ""}</div>`);
+    host.querySelector("#randet").onchange = e => { ran.detail = e.target.value; A.route(); };
+    host.onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "go") {
+        if (!C.equilibre) throw new Error("Les à-nouveaux calculés ne sont pas équilibrés (débit " + U.m(C.td) + ", crédit " + U.m(C.tc) + ") : corrigez les pièces déséquilibrées avant de clôturer.");
+        if (!(await U.confirm(`Clôturer l'exercice ${U.d(D.exoDebut)} – ${U.d(D.exoFin)} ? Les écritures de cette période ne pourront plus être modifiées.`, "Clôturer", true))) return;
+        await S.sauvegardeAuto();
+        const ancien = { debut: D.exoDebut, fin: D.exoFin, resultat: C.resultat, le: new Date().toISOString() };
+        const clos = (D.exercicesClos || []).concat([ancien]);
+        S.setMeta({ cloture: D.exoFin, exoDebut: suiv.d1, exoFin: suiv.d2, exercicesClos: clos });
+        S.assurerComptes(C.anLignes.map(l => l.compte));
+        if (C.anLignes.length) { const pc = S.enregistrerPiece({ jrn: "AN", date: suiv.d1, lib: "À-nouveaux au " + U.d(suiv.d1), lignes: C.anLignes, origine: { type: "Clôture", num: ancien.fin } }, "valide"); clos[clos.length - 1].pieceAN = pc.id; clos[clos.length - 1].detailAN = ran.detail; S.setMeta({ exercicesClos: clos }); }
+        // contre-passations prévues au 1er jour du nouvel exercice (écarts de conversion…)
+        const ext = (D.extournes || []).filter(x => x.date >= suiv.d1 && x.date <= suiv.d2);
+        if (ext.length) { const ids = []; for (const x of ext) { S.assurerComptes(x.lignes.map(l => l.compte)); ids.push(S.enregistrerPiece({ jrn: x.jrn, date: x.date, lib: x.lib, lignes: x.lignes, origine: x.origine || { type: "Contre-passation" } }, "valide").id); }
+          clos[clos.length - 1].extournes = ext; clos[clos.length - 1].piecesExtournes = ids; S.setMeta({ exercicesClos: clos, extournes: (D.extournes || []).filter(x => !ext.includes(x)) }); }
+        U.toast("Exercice clôturé. Nouvel exercice ouvert."); A.refresh();
+      }
+      if (a === "verr") {
+        const dt = host.querySelector("#vdate").value; if (!E.validIso(dt) || dt < D.exoDebut || dt > D.exoFin) throw new Error("Choisissez une date dans l'exercice ouvert.");
+        const R = E.verifEquilibres(D); const bl = R.filter(r => !r.ok && r.niveau === "bloquant"); if (bl.length) throw new Error("Vérification des équilibres : " + bl.map(r => r.titre).join(" ; ") + ". Corrigez avant de verrouiller.");
+        const br = Object.values(D.pieces).filter(p => p && !p._del && p.statut !== "valide" && p.date <= dt); if (br.length) throw new Error(br.length + " brouillon(s) daté(s) jusqu'au " + U.d(dt) + " : validez-les ou supprimez-les avant de verrouiller.");
+        if (!(await U.confirm("Verrouiller toutes les écritures jusqu'au " + U.d(dt) + " ? Elles ne pourront plus être modifiées.", "Verrouiller", true))) return;
+        S.setMeta({ verrou: dt }); U.toast("Écritures verrouillées jusqu'au " + U.d(dt) + "."); return A.refresh(); }
+      if (a === "dever") { if (!(await U.confirm("Déverrouiller les écritures ? Elles redeviendront modifiables (sauf exercices clôturés).", "Déverrouiller", true))) return; S.setMeta({ verrou: "" }); U.toast("Période déverrouillée."); return A.refresh(); }
+      if (a === "arr") { const dern = D.exercicesClos[D.exercicesClos.length - 1];
+        if (!(await U.confirm("Arrêté définitif de l'exercice " + U.d(dern.debut) + " – " + U.d(dern.fin) + " : la clôture ne pourra plus jamais être annulée. Confirmer ?", "Arrêter définitivement", true))) return;
+        await S.sauvegardeAuto(); S.setMeta({ arrete: dern.fin }); U.toast("Exercice arrêté définitivement."); return A.refresh(); }
+      if (a === "undo") {
+        const clos = D.exercicesClos.slice(); const last = clos.pop();
+        if (D.arrete && D.arrete >= last.fin) throw new Error("Cet exercice a fait l'objet d'un arrêté définitif : sa clôture ne peut plus être annulée.");
+        if (!(await U.confirm(`Annuler la clôture de l'exercice ${U.d(last.debut)} – ${U.d(last.fin)} ? La pièce d'à-nouveaux sera supprimée.`, "Annuler la clôture", true))) return;
+        if (last.pieceAN && D.pieces[last.pieceAN]) S.del("pieces", last.pieceAN);
+        for (const id of last.piecesExtournes || []) if (D.pieces[id]) S.del("pieces", id);
+        if (last.extournes && last.extournes.length) S.setMeta({ extournes: (D.extournes || []).concat(last.extournes) });
+        S.setMeta({ exoDebut: last.debut, exoFin: last.fin, cloture: clos.length ? clos[clos.length - 1].fin : "", exercicesClos: clos }); U.toast("Clôture annulée."); A.refresh();
+      }
+    });
+  } };
+})();

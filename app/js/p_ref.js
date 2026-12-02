@@ -1,0 +1,277 @@
+/* NexaCompta — référentiels et administration : tiers, plan, fiscalité, paramètres, synchronisation */
+(function () {
+  const E = window.ENGINE, S = window.STORE, U = window.UI, A = window.APP, P = window.PAGES;
+  const d = () => S.cur;
+
+  // ================= TIERS =================
+  const TYPES = ["Client", "Fournisseur", "Salarié", "Organisme", "Autre"];
+  P.tie = { render(host, args) {
+    const D = d(); const soldes = {}; for (const l of E.lignes(D)) if (l.tiers) soldes[l.tiers] = (soldes[l.tiers] || 0) + l.d - l.c;
+    const rows = S.vals("tiers").map(t => ({ ...t, solde: soldes[t.id] || 0 }));
+    const nif = U.paysInfo(D.pays)[5];
+    host.innerHTML = A.entete("Tiers", "Clients, fournisseurs, salariés et organismes", [U.btn("+ Nouveau tiers", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Relevé de compte", "sec", "rel"), U.btn("Importer (CSV)", "sec", "imp"), U.btn("Supprimer", "dan", "del")].join("")) + `<div id="tb"></div>`;
+    const T = U.table(host.querySelector("#tb"), { titre: "tiers", rows, sel: args[0], chips: [{ t: "Tous" }, ...TYPES.map(t => ({ t: t + "s", f: r => r.type === t }))],
+      cols: [{ k: "id", t: "Code", mono: 1 }, { k: "nom", t: "Nom" }, { k: "type", t: "Type" }, { k: "compte", t: "Compte", mono: 1 }, { k: "nif", t: nif }, { k: "tel", t: "Téléphone" }, { k: "email", t: "E-mail" }, { k: "delai", t: "Délai", al: "r", f: r => r.delai ? r.delai + " j" : "" }, { k: "solde", t: "Solde", al: "r", f: r => U.mz(r.solde) }], onOpen: id => P.tiersForm(id) });
+    host.querySelector(".tbtns").onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "new") return P.tiersForm(); if (a === "imp") return P.tie.importer();
+      const id = T.one(); if (!id) throw new Error("Sélectionnez un tiers.");
+      if (a === "edit") return P.tiersForm(id);
+      if (a === "rel") { const t = D.tiers[id]; const L = E.lignes(D).filter(l => l.tiers === id); let s = 0; U.imprimer("Relevé de compte", `<p><b>${U.esc(t.nom)}</b> (${U.esc(id)}) · compte ${U.esc(t.compte || "")}</p><table><thead><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th class="r">Débit</th><th class="r">Crédit</th><th class="r">Solde</th></tr></thead><tbody>${L.map(l => { s += l.d - l.c; return `<tr><td>${U.d(l.date)}</td><td>${U.esc(l.num)}</td><td>${U.esc(l.lib)}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td><td class="r">${U.m(s)}</td></tr>`; }).join("")}<tr class="tot"><td colspan="5">Solde</td><td class="r">${U.m(s)}</td></tr></tbody></table>`); }
+      if (a === "del") { if (E.lignes(D, { brouillons: true }).some(l => l.tiers === id) || S.vals("factures").some(f => f.tiers === id)) throw new Error("Tiers utilisé dans des écritures ou factures : impossible de le supprimer."); if (await U.confirm("Supprimer le tiers " + D.tiers[id].nom + " ?", "Supprimer", true)) { S.del("tiers", id); U.majDatalists(); A.route(); } }
+    });
+  },
+  async importer() {
+    const D = d(); const f = await U.lireFichier(".csv,.txt"); if (!f) return;
+    const lines = f.texte.replace(/^﻿/, "").split(/\r?\n/).filter(x => x.trim()); const sep = lines[0].includes(";") ? ";" : ",";
+    let n = 0; for (const l of lines.slice(1)) { const c = l.split(sep).map(x => x.replace(/^"|"$/g, "").trim()); if (!c[1]) continue; const type = TYPES.find(t => t.toLowerCase() === (c[2] || "").toLowerCase()) || "Client"; const id = c[0] || P.nouveauCodeTiers(c[1]); S.put("tiers", { id, nom: c[1], type, compte: c[3] || E.liaison(D, type === "Fournisseur" ? 4 : 1), nif: c[4] || "", tel: c[5] || "", email: c[6] || "", adresse: c[7] || "", delai: E.num(c[8]) || 30 }, { silent: true }); n++; }
+    U.alert("Import des tiers", `<p>${n} tiers importé(s).</p><p class="mut sm">Format : Code;Nom;Type;Compte;Identifiant fiscal;Téléphone;E-mail;Adresse;Délai</p>`); U.majDatalists(); A.route();
+  } };
+  P.nouveauCodeTiers = nom => { const D = d(); let base = (nom || "TIERS").normalize("NFD").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6) || "TIERS"; let c = base, i = 1; while (D.tiers[c] && !D.tiers[c]._del) c = base + (++i); return c; };
+  P.tiersForm = async (id) => {
+    const D = d(); const old = id ? D.tiers[id] : null; const nif = U.paysInfo(D.pays)[5];
+    const t = old ? { ...old } : { id: "", nom: "", type: "Client", compte: E.liaison(D, 1), nif: "", tel: "", email: "", adresse: "", delai: 30, plafond: "" };
+    await U.modal({ title: old ? "Tiers " + old.id : "Nouveau tiers", sub: "Client, fournisseur, salarié ou organisme", w: 720,
+      fields: [{ k: "id", l: "Code", v: t.id, ph: "Automatique si vide", ro: !!old }, { k: "type", l: "Type", t: "sel", o: TYPES, v: t.type }, { k: "nom", l: "Nom / raison sociale", v: t.nom, req: 1, w: "full" }, { k: "compte", l: "Compte collectif", t: "compte", v: t.compte, req: 1 }, { k: "nif", l: nif + " (identifiant fiscal)", v: t.nif }, { k: "tel", l: "Téléphone", v: t.tel }, { k: "email", l: "E-mail", v: t.email }, { k: "adresse", l: "Adresse", v: t.adresse, w: "full" }, { k: "delai", l: "Délai de paiement (jours)", t: "num", v: t.delai }, { k: "plafond", l: "Plafond de crédit", t: "num", v: t.plafond }],
+      onOpen: md => md.querySelector("[name=type]").addEventListener("change", e => { const c = { Client: 1, Fournisseur: 4, Salarié: 11, Organisme: 10 }[e.target.value]; if (c) md.querySelector("[name=compte]").value = E.liaison(D, c); }),
+      onSave: v => { if (!(E.compteValide(D, v.compte) || S.creerSousCompte(v.compte))) return "Compte collectif inconnu : " + v.compte; if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) return "E-mail invalide."; const code = old ? old.id : (v.id ? v.id.toUpperCase().replace(/\s+/g, "") : P.nouveauCodeTiers(v.nom)); if (!old && D.tiers[code] && !D.tiers[code]._del) return "Ce code existe déjà."; if (!old && S.vals("tiers").some(x => x.nom.toLowerCase() === v.nom.toLowerCase())) U.toast("Attention : un autre tiers porte déjà ce nom."); S.put("tiers", { ...t, ...v, id: code, delai: E.num(v.delai), plafond: E.num(v.plafond) }); U.majDatalists(); setTimeout(A.route, 10); return true; } });
+  };
+
+  // Plan comptable : voir p_v2.js
+
+  // ================= FISCALITÉ =================
+  // ---------- profil fiscal du pays et paramètres des déclarations ----------
+  const FP = () => window.FISCAL_PAYS, FI = () => window.FISCAL;
+  const pct = x => E.fmt(+x || 0, 2).replace(/,00$/, "") + " %";
+  const profilHtml = D => {
+    const pr = FP().profil(D.pays); if (!pr) return `<div class="banner warn">Aucun profil fiscal pour ce pays : saisissez les taxes, le barème de paie et les échéances vous-même.</div>`;
+    const pa = pr.paie, so = pa.social; const st = { cgi: "info", cleiss: "info", taux2026: "info", verifier: "warn" }[pr.statut];
+    const li = (l, v) => v ? `<dt>${l}</dt><dd>${v}</dd>` : "";
+    return `<div class="card form pfp"><div class="tbar2"><div class="grow"><b>Profil fiscal : ${U.esc(pr.nom)}</b> <span class="mut sm">(${U.esc(pr.zone)} · ${U.esc(pr.devise)})</span><br><span class="mut sm">${U.esc(pr.maj)}</span></div>${U.btn("Appliquer le profil au dossier", "sec", "applyprof")}</div>
+      <div class="banner ${st}" style="margin:8px 0">${U.esc(FP().LIB_STATUT[pr.statut])}. ${pr.statut !== "cgi" ? "Contrôlez les barèmes et taux sociaux avec le code général des impôts et la loi de finances en vigueur avant de déclarer." : "Les éventuelles modifications de la loi de finances de l'année restent à reporter."}</div>
+      <dl class="dlg">${li(U.esc(pr.tva.lib), pct(pr.tva.taux) + (pr.tva.reduits.length ? " · réduits " + pr.tva.reduits.map(pct).join(", ") : "") + (pr.tva.note ? `<br><small class="mut">${U.esc(pr.tva.note)}</small>` : ""))}
+        ${li(U.esc(pr.is.lib), pct(pr.is.taux) + (pr.is.note ? `<br><small class="mut">${U.esc(pr.is.note)}</small>` : ""))}
+        ${pr.minimum ? li(U.esc(pr.minimum.lib), pct(pr.minimum.taux) + (pr.minimum.note ? `<br><small class="mut">${U.esc(pr.minimum.note)}</small>` : "")) : ""}
+        ${li("Dividendes (" + U.esc(pr.dividendes.lib) + ")", pct(pr.dividendes.taux))}
+        ${pr.retenueAchats ? li(U.esc(pr.retenueAchats.lib), pr.retenueAchats.taux.map(pct).join(" / ") + (pr.retenueAchats.note ? `<br><small class="mut">${U.esc(pr.retenueAchats.note)}</small>` : "")) : ""}
+        ${li("Impôt sur salaires (" + U.esc(pa.impot) + ")", U.esc(pa.source || ""))}
+        ${li("Cotisations sociales (" + U.esc(so.org) + ")", "salarié " + pct(so.sal) + " · employeur " + pct(so.pat) + (so.plafond ? " · plafond " + U.m(so.plafond) : "") + `<br><small class="mut">${U.esc(so.detail)}${so.statut === "cleiss" ? " · CLEISS " + (so.annee || "") : " · à vérifier"}</small>`)}
+        ${li("Échéances", "TVA le " + pr.echeances.TVA + " · impôt sur salaires le " + pr.echeances.ITS + " · cotisations le " + pr.echeances.CNSS + " du mois suivant")}</dl></div>`;
+  };
+  const paramHtml = D => {
+    const p = FI().params(D); const pr = FP().profil(D.pays);
+    const emp = Array.isArray((D.fiscal || {}).employeur) ? D.fiscal.employeur : ((pr && pr.paie.employeur) || []);
+    const ret = E.retenuesSalariales(D);
+    return `<div class="card form" id="fparam"><div class="ch">Déclarations mensuelles (Fiscalité › Déclarations fiscales)</div><div class="fg">
+        ${U.field({ k: "echeanceTVA", l: "Échéance TVA (jour du mois suivant)", t: "num", v: p.echeanceTVA, w: "q" })}${U.field({ k: "echeanceITS", l: "Échéance impôt sur salaires (jour)", t: "num", v: p.echeanceITS, w: "q" })}${U.field({ k: "echeanceCNSS", l: "Échéance cotisations sociales (jour)", t: "num", v: p.echeanceCNSS, w: "q" })}
+        ${D.pays === "BJ" ? U.field({ k: "ortbMars", l: "ORTB de mars (F)", t: "num", v: p.ortbMars, w: "q" }) + U.field({ k: "ortbJuin", l: "ORTB de juin (F)", t: "num", v: p.ortbJuin, w: "q" }) + U.field({ k: "seuilOrtb", l: "Pas d'ORTB de juin sous (F)", t: "num", v: p.seuilOrtb, w: "q" }) : ""}
+        ${U.field({ k: "irvm", l: "Retenue sur dividendes (%)", t: "num", v: (D.fiscal || {}).irvm ?? (pr ? pr.dividendes.taux : 0), w: "q", h: "Proposée à l'affectation du résultat" })}</div>
+      <div class="ch2">Taxes patronales sur salaires</div><div class="tscroll"><table class="t ed"><thead><tr><th>Actif</th><th>Code</th><th>Libellé</th><th class="r">Taux %</th><th>Assiette</th><th>Compte de charge</th><th>Compte de dette</th></tr></thead><tbody id="tpat">
+        ${emp.map((x, i) => `<tr data-i="${i}"><td><input type="checkbox" data-f="actif" ${x.actif === false ? "" : "checked"}></td><td><input class="cell mono" data-f="code" value="${U.esc(x.code)}"></td><td><input class="cell w" data-f="lib" value="${U.esc(x.lib)}"></td><td><input class="cell r" data-f="taux" value="${U.esc(x.code === "VPS" ? p.vps : x.taux)}"></td><td><select class="cell" data-f="base"><option value="brut" ${x.base !== "base" ? "selected" : ""}>Salaire brut</option><option value="base" ${x.base === "base" ? "selected" : ""}>Base imposable</option></select></td><td><input class="cell mono" data-f="compteCharge" list="dl-comptes" value="${U.esc(x.code === "VPS" ? p.chargeVPS : x.compteCharge || "6413")}"></td><td><input class="cell mono" data-f="compteDette" list="dl-comptes" value="${U.esc(x.code === "VPS" ? p.compteVPS : x.compteDette || "4421")}"></td></tr>`).join("") || `<tr><td colspan="7" class="mut c">Aucune taxe patronale sur salaires.</td></tr>`}</tbody></table></div>
+      <div class="btl">${U.btn("+ Taxe patronale", "ghost sm", "addpat")}</div>
+      <div class="ch2">Retenues fiscales sur salaire (en plus de l'impôt sur salaires)</div><table class="t ed"><thead><tr><th>Actif</th><th>Code</th><th>Libellé</th><th>Calcul</th></tr></thead><tbody id="tret">
+        ${ret.map((x, i) => `<tr data-i="${i}"><td><input type="checkbox" data-f="actif" ${x.actif === false ? "" : "checked"}></td><td class="mono">${U.esc(x.code)}</td><td>${U.esc(x.lib)}</td><td>${x.type === "ortb" ? "1 000 F en mars, 3 000 F en juin" : x.type === "forfait" ? "Barème forfaitaire " + (x.periodicite === "Annuel" ? "annuel" : "mensuel") + " (" + (x.tranches || []).length + " tranches)" : `<input class="cell r" data-f="taux" value="${U.esc(x.taux)}" style="width:80px"> % du ${x.assiette === "base" ? "revenu imposable" : "brut"}`}</td></tr>`).join("") || `<tr><td colspan="4" class="mut c">Aucune.</td></tr>`}</tbody></table>
+      <div class="btl">${U.btn("Enregistrer", "pri", "savefisc")}</div></div>`;
+  };
+  const bindParam = (host, D) => {
+    const pr = FP().profil(D.pays); const box = host.querySelector("#fparam");
+    let emp = JSON.parse(JSON.stringify(Array.isArray((D.fiscal || {}).employeur) ? D.fiscal.employeur : ((pr && pr.paie.employeur) || [])));
+    const lireEmp = () => box.querySelectorAll("#tpat tr[data-i]").forEach(tr => { const x = emp[+tr.dataset.i]; tr.querySelectorAll("[data-f]").forEach(inp => x[inp.dataset.f] = inp.type === "checkbox" ? inp.checked : inp.value.trim()); });
+    host.querySelector(".pfp [data-act=applyprof]")?.addEventListener("click", () => A.action(async () => {
+      if (!(await U.confirm("Appliquer le profil fiscal de " + pr.nom + " ? Le barème de paie, les taxes patronales, les retenues sur salaire et les échéances du dossier seront remplacés par ceux du profil (les taux des fiches employés ne changent pas).", "Appliquer"))) return;
+      const f = { ...(D.fiscal || {}) }; for (const k of ["employeur", "retenues", "echeanceTVA", "echeanceITS", "echeanceCNSS", "vps", "irvm"]) delete f[k];
+      S.setMeta({ fiscal: f, bareme: E.baremeDefaut(D.pays) }); U.toast("Profil fiscal appliqué."); A.route();
+    }));
+    box.onclick = e => A.action(() => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "addpat") { lireEmp(); emp.push({ code: "TX" + (emp.length + 1), lib: "", taux: 0, base: "brut", compteCharge: "6413", compteDette: "4421", actif: true }); const f = { ...(D.fiscal || {}), employeur: emp }; S.setMeta({ fiscal: f }); A.route(); return; }
+      if (a !== "savefisc") return;
+      lireEmp(); const v = U.formVals(box); const n = {};
+      for (const k of ["echeanceTVA", "echeanceITS", "echeanceCNSS"]) { n[k] = E.num(v[k]); if (n[k] < 1 || n[k] > 31) throw new Error("Jour d'échéance entre 1 et 31."); }
+      if (D.pays === "BJ") for (const k of ["ortbMars", "ortbJuin", "seuilOrtb"]) { n[k] = E.num(v[k]); if (n[k] < 0) throw new Error("Valeurs positives uniquement."); }
+      n.irvm = E.num(v.irvm); if (n.irvm < 0 || n.irvm > 100) throw new Error("Taux de retenue sur dividendes invalide.");
+      const codes = new Set();
+      for (const x of emp) { x.code = String(x.code || "").toUpperCase(); x.taux = E.num(x.taux); if (!/^[A-Z0-9_-]{2,8}$/.test(x.code)) throw new Error("Code de taxe invalide : « " + x.code + " »."); if (codes.has(x.code)) throw new Error("Code en double : " + x.code); codes.add(x.code); if (!x.lib) throw new Error("Libellé manquant pour " + x.code); if (x.taux < 0 || x.taux > 100) throw new Error("Taux invalide pour " + x.code);
+        for (const k of ["compteCharge", "compteDette"]) if (!E.compte(D, x[k]) && !E.parentConnu(D, x[k])) throw new Error("Compte inconnu pour " + x.code + " : " + x[k]); S.assurerComptes([x.compteCharge, x.compteDette]); }
+      const vp = emp.find(x => x.code === "VPS"); if (vp) { n.vps = vp.taux; n.chargeVPS = vp.compteCharge; n.compteVPS = vp.compteDette; }
+      const ret = JSON.parse(JSON.stringify(E.retenuesSalariales(D))); box.querySelectorAll("#tret tr[data-i]").forEach(tr => { const x = ret[+tr.dataset.i]; tr.querySelectorAll("[data-f]").forEach(inp => { if (inp.type === "checkbox") x.actif = inp.checked; else { const t = E.num(inp.value); if (t < 0 || t > 100) throw new Error("Taux invalide pour " + x.code); x.taux = t; } }); });
+      S.setMeta({ fiscal: { ...(D.fiscal || {}), ...n, employeur: emp, retenues: ret } }); U.toast("Paramètres enregistrés.");
+    });
+  };
+
+  P.fis = { render(host) {
+    const D = d(); const pi = U.paysInfo(D.pays);
+    const rows = Object.values(D.taxes).filter(t => !t._del).map(t => ({ ...t, tx: E.round(t.taux * 100, 4) }));
+    host.innerHTML = A.entete("Fiscalité du pays", "Taux utilisés par les factures, la paie et les déclarations", [U.btn("+ Nouvelle taxe", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Activer / désactiver", "sec", "tog"), U.btn("Déclaration de TVA", "sec", "decl"), U.btn("Supprimer", "dan", "del")].join("")) +
+      `<div class="kpis"><div class="card kpi"><small>Pays</small><b>${U.esc(pi[1])}</b><span>code ${U.esc(D.pays)}</span></div><div class="card kpi"><small>Référentiel</small><b>${U.esc(D.ref)}</b><span>plan et états financiers</span></div><div class="card kpi"><small>Devise</small><b>${U.esc(D.devise)}</b><span>monnaie de tenue</span></div><div class="card kpi"><small>Régime de TVA</small><b class="sm">${U.esc(pi[4])}</b><span>identifiant : ${U.esc(pi[5])}</span></div></div>
+      ${profilHtml(D)}<div id="tb"></div>${paramHtml(D)}`;
+    bindParam(host, D);
+    const T = U.table(host.querySelector("#tb"), { titre: "taxes", rows, cols: [{ k: "code", t: "Code", mono: 1 }, { k: "lib", t: "Libellé" }, { k: "tx", t: "Taux", al: "r", f: r => r.tx + " %" }, { k: "type", t: "Type" }, { k: "sens", t: "Application" }, { k: "compte", t: "Compte", mono: 1 }, { k: "source", t: "Source", f: r => `<span class="mut sm" title="${U.esc(r.source)}">${U.esc((r.source || "").slice(0, 50))}${(r.source || "").length > 50 ? "…" : ""}</span>` }, { k: "statut", t: "Statut", al: "c", f: r => U.pill(r.statut || "Actif") }], onOpen: id => P.taxeForm(id) });
+    host.querySelector(".tbtns").onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; if (a === "new") return P.taxeForm(); if (a === "decl") return P.fis.declTVA();
+      const id = T.one(); if (!id) throw new Error("Sélectionnez une taxe.");
+      if (a === "edit") return P.taxeForm(id);
+      if (a === "tog") { const t = D.taxes[id]; S.put("taxes", { ...t, statut: t.statut === "Inactif" ? "Actif" : "Inactif" }); A.route(); }
+      if (a === "del" && await U.confirm("Supprimer la taxe " + D.taxes[id].code + " ?", "Supprimer", true)) { S.del("taxes", id); A.route(); }
+    });
+  },
+  async declTVA() {
+    const D = d(); const m = E.today().slice(0, 7); const v = await U.modal({ title: "Déclaration de TVA", sub: "Récapitulatif calculé depuis les écritures", fields: [{ k: "d1", l: "Du", t: "date", v: m + "-01" }, { k: "d2", l: "Au", t: "date", v: E.today() }], w: 520, ok: "Calculer" }); if (!v) return;
+    const col = E.liaison(D, 3).slice(0, 3), ded = E.liaison(D, 6).slice(0, 3);
+    const c = -E.totaux(D, [col], v.d1, v.d2).s, dd = E.totaux(D, [ded], v.d1, v.d2).s, ca = -E.totaux(D, ["70"], v.d1, v.d2).s;
+    const html = `<table class="t"><tbody><tr><td>Chiffre d'affaires HT (70)</td><td class="r">${U.m(ca)}</td></tr><tr><td>TVA collectée (${col})</td><td class="r">${U.m(c)}</td></tr><tr><td>TVA déductible (${ded})</td><td class="r">${U.m(dd)}</td></tr><tr class="tot"><td>${c - dd >= 0 ? "TVA nette à payer" : "Crédit de TVA"}</td><td class="r">${U.m(Math.abs(c - dd))}</td></tr></tbody></table><p class="mut sm">Montants comptabilisés du ${U.d(v.d1)} au ${U.d(v.d2)}. À reporter sur le formulaire officiel de votre administration fiscale.</p>`;
+    U.modal({ title: "TVA du " + U.d(v.d1) + " au " + U.d(v.d2), html, w: 560, btns: [["Imprimer", "sec", "print"], ["Fermer", "pri", "cancel"]], onAction: a => a === "print" && U.imprimer("Récapitulatif de TVA", html.replace('class="t"', ""), { sous: U.d(v.d1) + " – " + U.d(v.d2) }) });
+  } };
+  P.taxeForm = async (id) => {
+    const D = d(); const old = id ? D.taxes[id] : null;
+    await U.modal({ title: old ? "Taxe " + old.code : "Nouvelle taxe", sub: U.paysInfo(D.pays)[1], w: 640, fields: [{ k: "code", l: "Code de la taxe", v: old ? old.code : "", req: 1, ro: !!old, h: "ex. TVA18V" }, { k: "type", l: "Type", t: "sel", o: ["TVA", "AIB", "IS", "IR", "Social", "Autre"], v: old ? old.type : "TVA" }, { k: "lib", l: "Libellé", v: old ? old.lib : "", req: 1, w: "full" }, { k: "taux", l: "Taux en %", t: "num", v: old ? E.round(old.taux * 100, 4) : "", req: 1 }, { k: "sens", l: "Application", t: "sel", o: ["Vente", "Achat", "AchatImmo", "Resultat", "Salaire", "Autre"], v: old ? old.sens : "Vente" }, { k: "compte", l: "Compte comptable associé", t: "compte", v: old ? old.compte : "" }, { k: "source", l: "Source / référence (article, date)", v: old ? old.source : "", w: "full" }],
+      onSave: v => { const tx = E.num(v.taux); if (tx < 0 || tx > 100) return "Taux entre 0 et 100."; if (v.compte && !(E.compteValide(D, v.compte) || S.creerSousCompte(v.compte))) return "Compte inconnu."; if (!old && D.taxes[v.code] && !D.taxes[v.code]._del) return "Ce code existe déjà."; S.put("taxes", { ...(old || {}), id: old ? old.id : v.code, code: v.code, lib: v.lib, taux: tx / 100, type: v.type, sens: v.sens, compte: v.compte, source: v.source, statut: old ? old.statut : "Actif", verif: "Saisi" }); setTimeout(A.route, 10); return true; } });
+  };
+
+  // ================= PARAMÈTRES =================
+  const TABS = [["soc", "Société"], ["lia", "Comptes de liaison"], ["usr", "Utilisateurs"], ["lic", "Licence"], ["sav", "Sauvegardes"], ["aud", "Journal d'audit"]];
+  P.par = { render(host, args) {
+    const D = d(); const tab = args[0] === "licence" ? "lic" : (args[0] || P._parTab || "soc"); P._parTab = tab;
+    host.innerHTML = A.entete("Paramètres", "Dossier " + U.esc(D.nom), "") + `<div class="tabs">${TABS.map(t => `<button class="${t[0] === tab ? "on" : ""}" data-tab="${t[0]}">${t[1]}</button>`).join("")}</div><div id="pc"></div>`;
+    host.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { location.hash = "#/par/" + b.dataset.tab; });
+    const pc = host.querySelector("#pc"); P.par[tab](pc);
+  },
+  soc(pc) {
+    const D = d(); const pays = window.SEED.pays.map(p => ({ v: p[0], t: p[1] })).sort((a, b) => a.t.localeCompare(b.t, "fr"));
+    pc.innerHTML = `<div class="card form"><div class="ch">Société</div><div class="fg">${[{ k: "nom", l: "Raison sociale", v: D.nom, req: 1 }, { k: "sigle", l: "Sigle", v: D.sigle }, { k: "ifu", l: U.paysInfo(D.pays)[5] + " (identifiant fiscal)", v: D.ifu }, { k: "rccm", l: "RCCM / registre", v: D.rccm }, { k: "adresse", l: "Adresse", v: D.adresse, w: "full" }, { k: "tel", l: "Téléphone", v: D.tel }, { k: "email", l: "E-mail", v: D.email }, { k: "pays", l: "Pays (fiscalité)", t: "sel", o: pays, v: D.pays, ro: true }, { k: "ref", l: "Référentiel", v: D.ref, ro: true }, { k: "devise", l: "Devise de tenue", v: D.devise, ro: true }, { k: "decimales", l: "Décimales des montants", t: "sel", o: ["0", "2"], v: String(E.dec(D)) }, { k: "notesFacture", l: "Mentions imprimées par défaut sur les factures", t: "area", v: D.notesFacture, w: "full" }].map(U.field).join("")}</div>
+      <div class="ch">Exercice</div><div class="fg">${U.field({ k: "exoDebut", l: "Début", t: "date", v: D.exoDebut, ro: !!S.vals("pieces").length })}${U.field({ k: "exoFin", l: "Fin", t: "date", v: D.exoFin })}</div><p class="mut sm">Le pays, le référentiel et la devise sont fixés à la création du dossier. Pour changer d'exercice, utilisez la page Clôture.</p>
+      <div class="actions"><span class="grow"></span>${U.btn("Enregistrer", "pri", "save")}</div></div>`;
+    pc.querySelector("[data-act=save]").onclick = () => A.action(() => { const v = U.formVals(pc); if (!v.nom) throw new Error("Raison sociale obligatoire."); if (v.exoFin <= v.exoDebut) throw new Error("Fin d'exercice invalide."); S.setMeta({ nom: v.nom, sigle: v.sigle, ifu: v.ifu, rccm: v.rccm, adresse: v.adresse, tel: v.tel, email: v.email, decimales: +v.decimales, notesFacture: v.notesFacture, exoDebut: v.exoDebut || D.exoDebut, exoFin: v.exoFin }); U.toast("Paramètres enregistrés."); A.majEntete(); });
+  },
+  lia(pc) {
+    const D = d(); const def = E.liaisonDefaut(D.ref);
+    pc.innerHTML = `<div class="card form"><p class="mut">Comptes utilisés pour générer automatiquement les écritures (factures, règlements, paie, amortissements, stock). Valeurs par défaut du référentiel ${U.esc(D.ref)}.</p><div class="fg">${E.LIAISON_NOMS.map((n, i) => U.field({ k: "l" + i, l: n, t: "compte", v: (D.liaison || [])[i] || def[i] })).join("")}</div><div class="actions"><button class="b ghost" data-act="def">Rétablir les valeurs par défaut</button><span class="grow"></span>${U.btn("Enregistrer", "pri", "save")}</div></div>`;
+    pc.onclick = e => A.action(() => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; if (a === "def") { S.setMeta({ liaison: def.slice() }); U.toast("Valeurs par défaut rétablies."); P.par.lia(pc); return; } const v = U.formVals(pc); const L = E.LIAISON_NOMS.map((_, i) => v["l" + i]); const bad = L.filter(c => !(E.compteValide(D, c) || S.creerSousCompte(c))); if (bad.length) throw new Error("Comptes inconnus : " + bad.join(", ")); S.setMeta({ liaison: L }); U.toast("Comptes de liaison enregistrés."); });
+  },
+  usr(pc) {
+    const D = d(); const rows = S.vals("users");
+    pc.innerHTML = `<div class="tbtns left">${U.btn("+ Ajouter un utilisateur", "pri", "new")}${U.btn("Modifier le rôle et les accès", "sec", "edit")}${U.btn("Retirer", "dan", "del")}</div><div id="tu"></div><div class="card"><div class="ch">Rôles</div><table class="t"><tbody>${[["Propriétaire / Administrateur", "Tout, dont paramètres, utilisateurs et clôture"], ["Comptable", "Saisie, validation, états, banque, clôture"], ["Aide-comptable", "Saisie en brouillon, factures, règlements, stock (pas de validation)"], ["Caissier", "Ventes, règlements, banque et caisse"], ["Gestionnaire paie", "Paie uniquement"], ["Auditeur", "Lecture seule de tout le dossier"]].map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td></tr>`).join("")}</tbody></table><p class="mut sm">Les utilisateurs se connectent avec leur compte en ligne (même e-mail). Le dossier doit être synchronisé pour être partagé.</p></div>`;
+    const T = U.table(pc.querySelector("#tu"), { titre: "utilisateurs", rows, search: false, cols: [{ k: "nom", t: "Nom" }, { k: "email", t: "E-mail" }, { k: "role", t: "Rôle" }, { k: "ci", t: "Comptes interdits", f: r => U.esc((r.comptesInterdits || []).join(", ")) }, { k: "actif", t: "Statut", al: "c", f: r => U.pill(r.actif === false ? "Inactif" : "Actif") }] });
+    pc.querySelector(".tbtns").onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; if (!["Propriétaire", "Administrateur"].includes(A.role())) throw new Error("Réservé au propriétaire ou à l'administrateur.");
+      const id = T.one(); const old = id ? D.users[id] : null;
+      if (a === "del") { if (!old) throw new Error("Sélectionnez un utilisateur."); if (old.role === "Propriétaire") throw new Error("Le propriétaire ne peut pas être retiré."); if (await U.confirm("Retirer " + old.email + " du dossier ?", "Retirer", true)) { S.del("users", id); P.par.usr(pc); } return; }
+      if (a === "edit" && !old) throw new Error("Sélectionnez un utilisateur.");
+      const u = a === "edit" ? old : { email: "", nom: "", role: "Comptable", actif: true };
+      await U.modal({ title: a === "edit" ? "Utilisateur " + u.email : "Ajouter un utilisateur", w: 600, fields: [{ k: "email", l: "E-mail (identifiant de connexion)", v: u.email, req: 1, ro: a === "edit", w: "full" }, { k: "nom", l: "Nom affiché", v: u.nom }, { k: "role", l: "Rôle", t: "sel", o: A.ROLES.filter(r => r !== "Propriétaire" || u.role === "Propriétaire"), v: u.role }, { k: "actif", l: "Actif", t: "chk", v: u.actif !== false }, { k: "interdits", l: "Comptes interdits (préfixes séparés par des virgules, ex. 66, 42, 4211)", v: (u.comptesInterdits || []).join(", "), w: "full", ro: u.role === "Propriétaire" }],
+        onSave: v => { const em = (v.email || "").toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) && em !== "local") return "E-mail invalide."; const ci = String(v.interdits || "").split(/[,;\s]+/).map(x => x.trim()).filter(Boolean); if (ci.some(x => !/^[0-9][0-9A-Za-z]*$/.test(x))) return "Préfixes de comptes invalides : chiffres attendus (ex. 66, 4211)."; S.put("users", { ...u, id: em, email: em, nom: v.nom || em, role: v.role, actif: v.actif, comptesInterdits: ["Propriétaire", "Administrateur"].includes(v.role) ? [] : ci }); setTimeout(() => P.par.usr(pc), 10); return true; } });
+    });
+  },
+  // offres et achat FedaPay (PC, navigateur, APK direct)
+  offres() {
+    return `<div class="ch" style="margin-top:14px">Offres (licence d'un an)</div><table class="t"><tbody>${[["Solo", "1 poste, 1 dossier", 15000], ["Pro", "3 postes, paie, stock", 35000], ["Cabinet", "10 postes, dossiers illimités", null], ["Projets", "Module Projets et bailleurs, 3 postes", 50000]].map(o => `<tr><td><b>${o[0]}</b></td><td>${o[1]}</td><td class="r">${o[2] ? `<b>${U.prix(o[2])}</b>${U.deviseCourante() !== "XOF" && U.deviseCourante() !== "XAF" ? `<br><small class="mut">${E.fmt(o[2])} F CFA</small>` : ""}` : "Sur devis"}</td><td class="r">${o[2] && SYNC.achatPossible() ? `<button class="b pri sm" data-buy="${o[0]}">Acheter</button>` : o[2] ? "" : P.contactLien("Devis NexaCompta Cabinet", "Demander un devis")}</td></tr>`).join("")}</tbody></table>
+      <p class="mut sm" style="margin-top:8px">Paiement sécurisé par FedaPay : Mobile Money (MTN, Moov…) ou carte bancaire. Il suffit d'une connexion Internet, même si vous travaillez sans compte ou hors ligne. La licence s'active automatiquement sur ce poste dès que le paiement est confirmé.</p>${navigator.onLine ? "" : `<div class="banner warn" style="margin-top:8px">Ce poste n'est pas connecté à Internet : connectez-le pour acheter ou activer une licence.</div>`}`;
+  },
+  // version Google Play : aucun achat ni lien vers un autre moyen de paiement (règlement Google Play) ; on active une licence existante
+  licPlay() {
+    return `<div class="ch" style="margin-top:14px">Licence</div><p class="mut sm">Vous avez déjà une licence NexaCompta ? Activez-la avec l'e-mail et la clé reçus, ou connectez-vous à votre compte : la licence est valable sur tous vos appareils.</p>${navigator.onLine ? "" : `<div class="banner warn" style="margin-top:8px">Cet appareil n'est pas connecté à Internet : connectez-le pour activer une licence.</div>`}`;
+  },
+  lic(pc) {
+    const et = LICENCE.etat(); const lic = S.app.licence;
+    pc.innerHTML = `<div class="g2e"><div class="card"><div class="ch">État de la licence</div><div class="banner ${et.type === "active" ? "ok" : et.type === "essai" ? "info" : "warn"}">${U.esc(et.texte)}</div>${lic ? `<dl><dt>E-mail</dt><dd>${U.esc(lic.payload.email)}</dd><dt>Offre</dt><dd>${U.esc(lic.payload.offre)}</dd><dt>Postes</dt><dd>${lic.payload.postes}</dd><dt>Expire le</dt><dd>${U.d(lic.payload.exp)}</dd><dt>Ce poste</dt><dd>${U.esc(S.app.device.id)}</dd><dt>Dernière vérification</dt><dd>${lic.verifieLe ? new Date(lic.verifieLe).toLocaleString("fr-FR") : "—"}</dd></dl>` : `<p class="mut">Version d'essai : toutes les fonctions pendant 1 mois (30 jours), mention « ESSAI » sur les documents imprimés. Ensuite, les données restent consultables et exportables, mais la saisie est bloquée jusqu'à l'activation.</p>`}
+      ${MAJ.play() ? P.par.licPlay() : P.par.offres()}
+      <div class="ch" style="margin-top:14px">Langue</div><div class="langsel" data-noi18n style="position:static;margin-bottom:6px"><button data-lang="auto" class="${I18N.mode() === "auto" ? "on" : ""}">${I18N.langue() === "en" ? "Automatic" : "Automatique"} (${I18N.NOMS[I18N.languePays(S.cur ? S.cur.pays : "")] || "Français"})</button><button data-lang="fr" class="${I18N.mode() === "fr" ? "on" : ""}">Français</button><button data-lang="en" class="${I18N.mode() === "en" ? "on" : ""}">English</button></div><p class="mut sm">Automatique : l'interface prend la langue officielle du pays du dossier ouvert.</p>
+      <div class="ch" style="margin-top:14px">Version de l'application</div><p>NexaCompta <b>${U.esc(APP.version)}</b>${" · le bouton ci-dessous installe la dernière version publiée, sans désinstaller : vos dossiers sont conservés"}.</p><button class="b pri" data-majm="1">Mettre à jour l'application</button>
+      ${P.contactBloc()}
+      ${S.app.achatEnCours ? `<div class="banner info" style="margin-top:8px">Paiement ${U.esc(S.app.achatEnCours.offre)} en attente de confirmation. <a href="#" data-act="check">Vérifier maintenant</a>${S.app.achatEnCours.url ? ` · <a href="${U.esc(S.app.achatEnCours.url)}" target="_blank" rel="noopener">Rouvrir la page de paiement</a>` : ""}</div>` : ""}
+      ${S.app.derniereCle ? `<p class="mut sm">Votre clé : <b class="mono">${U.esc(S.app.derniereCle)}</b> (conservez-la pour un autre poste).</p>` : ""}</div>
+      <div class="card form"><div class="ch">Activer une licence</div><p class="mut">Saisissez l'e-mail utilisé lors de l'achat et la clé reçue. L'activation se fait une fois en ligne ; ensuite le logiciel fonctionne hors ligne et revalide la licence quand il est connecté.</p><div class="fg">${SYNC.cloud() ? "" : U.field({ k: "url", l: "Serveur de licences", v: S.app.licenceUrl || SYNC.urlDefaut(), w: "full", ph: "https://…" })}${U.field({ k: "email", l: "E-mail de l'achat", v: S.app.sync.email || "", w: "full" })}${U.field({ k: "cle", l: "Clé de licence", ph: "NEXA-XXXX-XXXX-XXXX", w: "full" })}</div><div class="actions"><span class="grow"></span>${lic ? U.btn("Revalider maintenant", "sec", "reval") : ""}${U.btn("Activer", "pri", "act")}</div><div class="merr" id="lerr"></div></div></div>`;
+    pc.onclick = e => A.action(async () => {
+      const buy = e.target.closest("[data-buy]"); if (buy) { e.preventDefault(); return P.par.acheter(buy.dataset.buy, pc); }
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; e.preventDefault();
+      if (a === "majv") { const dd = await MAJ.verifier(true); if (dd) return MAJ.installer(); U.toast("Vous avez la dernière version (" + APP.version + ")."); return; }
+      if (a === "check") { const j = await SYNC.verifierAchat(); U.toast(j && j.statut === "approved" ? "Paiement confirmé : licence activée." : j && j.statut !== "pending" ? "Paiement " + j.statut + "." : "Paiement pas encore confirmé."); return P.par.lic(pc); }
+      const v = U.formVals(pc); const err = pc.querySelector("#lerr"); err.textContent = "";
+      try { if (a === "act") { if ((!SYNC.cloud() && !v.url) || !v.email || !v.cle) throw new Error("Renseignez l'e-mail et la clé" + (SYNC.cloud() ? "." : " ainsi que le serveur.")); await SYNC.activerLicence((v.url || "").replace(/\/$/, ""), v.email, v.cle); } else await SYNC.revaliderLicence(); U.toast("Licence vérifiée."); A.refresh(); } catch (ex) { err.textContent = ex.message; } });
+  },
+  async acheter(offre, pc) {
+    const prix = { Solo: 15000, Pro: 35000, Projets: 50000 }[offre];
+    const v = await U.modal({ title: "Acheter la licence " + offre, sub: U.prixDetail(prix) + " · licence d'un an · paiement FedaPay en F CFA", w: 520, ok: "Payer " + E.fmt(prix) + " F CFA",
+      fields: [{ k: "email", l: "E-mail du titulaire de la licence", v: S.app.sync.email || "", req: 1, w: "full", h: "La licence est rattachée à cet e-mail : il sert à l'activer sur vos autres postes." }],
+      onSave: v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email) ? true : "E-mail invalide." });
+    if (!v) return;
+    // navigateur : on ouvre l'onglet tout de suite (sinon le bloqueur de fenêtres l'empêche) ; application installée : navigateur du système
+    const natif = window.NATIF && NATIF.installee();
+    let win = natif ? null : window.open("about:blank", "_blank");
+    let j; try { j = await SYNC.acheter(offre, v.email); } catch (ex) { if (win) win.close(); throw ex; }
+    if (j.url) { if (win) win.location.href = j.url; else if (natif) { try { win = await NATIF.ouvrirExterne(j.url); } catch (e) { win = null; } } }
+    let fini = false;
+    const suivi = U.modal({ title: "Paiement en cours", w: 520, html: `<p>Finalisez le paiement de <b>${E.fmt(j.montant)} F CFA</b>${U.deviseCourante() !== "XOF" && U.deviseCourante() !== "XAF" ? " (" + U.prix(j.montant) + ")" : ""} dans la page FedaPay qui vient de s'ouvrir (Mobile Money ou carte).</p><p class="mut sm">Cette fenêtre se met à jour toute seule dès que le paiement est confirmé.</p>${!win && j.url ? `<p><a href="${U.esc(j.url)}" target="_blank" rel="noopener" class="b pri">Ouvrir la page de paiement</a></p>` : ""}<p id="payst" class="mut"></p>`, btns: [["Fermer", "sec", "cancel"], ["J'ai payé, vérifier", "pri", "verif"]],
+      onAction: async (a, md, close) => { if (a === "verif") { const r = await SYNC.verifierAchat().catch(ex => ({ statut: ex.message })); if (r && r.statut === "approved") { fini = true; close(null); } else md.querySelector("#payst").textContent = "Statut : " + (r ? r.statut : "?"); } } });
+    for (let i = 0; i < 225 && !fini && document.querySelector(".modal #payst"); i++) {
+      await new Promise(r => setTimeout(r, 4000));
+      try { const r = await SYNC.verifierAchat(); if (!r) break; const st = document.querySelector("#payst"); if (st) st.textContent = "Statut : " + ({ pending: "en attente du paiement…", approved: "confirmé", declined: "refusé", canceled: "annulé" }[r.statut] || r.statut); if (r.statut !== "pending") { fini = r.statut === "approved"; const x = document.querySelector(".modal [data-act=cancel]"); x && x.click(); break; } } catch (e) {}
+    }
+    await suivi;
+    if (LICENCE.estActive() && !S.app.achatEnCours) U.toast("Merci ! Licence " + offre + " activée sur ce poste.");
+    A.refresh();
+  },
+  async sav(pc) {
+    const L = await S.sauvegardes(); const SV = window.SAUV; const dx = SV.derniere(); const ban = await SV.bandeau();
+    const re = SV.mode() === "dossier" && await SV.reautoriser().catch(() => false);
+    pc.innerHTML = ban + `<div class="card form" style="margin-bottom:14px"><div class="ch">Copie automatique hors de l'application</div>
+      <p>Chaque jour, une copie complète du dossier est écrite dans <b>${U.esc(SV.libelle())}</b> (15 conservées). Elle reste disponible même si le navigateur est vidé ou l'application désinstallée.</p>
+      <p class="mut sm">Dernière copie : ${dx ? U.d(dx.date) + " (" + U.esc(dx.lieu) + ")" : "aucune"}.${SV.mode() === "manuel" ? " Ce navigateur ne permet pas la copie automatique : téléchargez une sauvegarde chaque semaine, ou activez la sauvegarde en ligne." : ""}</p>
+      <div class="btl">${SV.mode() === "a-choisir" || SV.mode() === "dossier" ? U.btn(SV.mode() === "dossier" ? (re ? "Autoriser à nouveau" : "Changer de dossier") : "Choisir le dossier de sauvegarde", "sec", "sv-dossier") : ""}${["android", "windows", "dossier"].includes(SV.mode()) ? U.btn("Faire une copie maintenant", "sec", "svnow") : ""}${U.btn("Télécharger une sauvegarde", "sec", "sv-tel")}</div></div>
+      <div class="g2e"><div class="card"><div class="ch">Exporter le dossier</div><p class="mut">Fichier complet du dossier (toutes les données), à conserver sur une clé USB ou un disque. Il permet de restaurer le dossier sur n'importe quel ordinateur.</p><div class="btl">${U.btn("Télécharger la sauvegarde (.json)", "pri", "exp")}${U.btn("Exporter les écritures (CSV)", "sec", "csv")}${U.btn("Exporter le FEC (format fichier des écritures)", "sec", "fec")}</div></div>
+      <div class="card"><div class="ch">Sauvegardes automatiques sur ce poste</div><p class="mut sm">Une sauvegarde par jour d'ouverture, 30 conservées.</p><table class="t"><tbody>${L.slice().reverse().map((b, i) => `<tr><td>${U.d(b.date)}</td><td class="mut">${new Date(b.t).toLocaleTimeString("fr-FR")}</td><td class="r"><button class="b sm sec" data-rest="${L.length - 1 - i}">Restaurer comme nouveau dossier</button></td></tr>`).join("") || `<tr><td class="empty">Aucune sauvegarde.</td></tr>`}</tbody></table></div></div>`;
+    pc.onclick = e => A.action(async () => {
+      const r = e.target.closest("[data-rest]"); if (r) { const b = L[+r.dataset.rest]; const nd = await S.importer(b.data); U.toast("Restauré dans le dossier « " + nd.nom + " »."); return; }
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; const D = d();
+      if (a === "svnow") { const ok = await window.SAUV.auto(true); U.toast(ok ? "Copie écrite dans " + window.SAUV.libelle() + "." : "Copie impossible : vérifiez l'autorisation du dossier.", ok ? "" : "err"); return A.route(); }
+      if (a === "exp") { U.download("NexaCompta_" + D.nom.replace(/[^\w]+/g, "_") + "_" + E.today() + ".json", S.exporter(), "application/json"); await S.sauvegardeAuto(); }
+      if (a === "csv") U.csv("ecritures_" + E.today(), [["Date", "Journal", "Pièce", "Compte", "Intitulé", "Tiers", "Libellé", "Débit", "Crédit", "Lettrage"], ...E.lignes(D).map(l => [U.d(l.date), l.jrn, l.num, l.compte, E.libCompte(D, l.compte), l.tiers, l.lib, E.round(l.d, 2), E.round(l.c, 2), l.lettre])]);
+      if (a === "fec") { const rows = [["JournalCode", "JournalLib", "EcritureNum", "EcritureDate", "CompteNum", "CompteLib", "CompAuxNum", "CompAuxLib", "PieceRef", "PieceDate", "EcritureLib", "Debit", "Credit", "EcritureLet", "DateLet", "ValidDate", "Montantdevise", "Idevise"]]; const f = n => E.fmt(n, 2).replace(/ /g, ""); for (const l of E.lignes(D)) rows.push([l.jrn, P.JRN[l.jrn] || l.jrn, l.num, l.date.replace(/-/g, ""), l.compte, E.libCompte(D, l.compte), l.tiers, l.tiers ? (D.tiers[l.tiers] || {}).nom || "" : "", l.piece.ref || l.num, l.date.replace(/-/g, ""), l.lib, f(l.d), f(l.c), l.lettre, "", l.date.replace(/-/g, ""), "", ""]); U.download("FEC_" + (D.ifu || "dossier") + "_" + D.exoFin.replace(/-/g, "") + ".txt", rows.map(r => r.join("|")).join("\r\n"), "text/plain;charset=utf-8"); }
+    });
+  },
+  aud(pc) {
+    const D = d(); const rows = (D.journal || []).slice().reverse().map((j, i) => ({ id: i, ...j }));
+    pc.innerHTML = `<div id="ta"></div>`;
+    U.table(pc.querySelector("#ta"), { titre: "journal_audit", rows, cols: [{ k: "t", t: "Date et heure", f: r => new Date(r.t).toLocaleString("fr-FR") }, { k: "u", t: "Utilisateur" }, { k: "a", t: "Action" }, { k: "col", t: "Objet" }, { k: "lib", t: "Référence" }], empty: "Aucune action enregistrée." });
+  } };
+  P.par.licence = () => { if (S.cur) location.hash = "#/par/lic"; else A.ecranLicence(); };
+  // contact licences (js/config.js)
+  const CT = () => window.NEXA_CONFIG || {};
+  P.contactLien = (sujet, txt) => CT().contactEmail ? `<a href="mailto:${U.esc(CT().contactEmail)}?subject=${encodeURIComponent(sujet)}">${txt}</a>` : CT().contactTel ? `<a href="https://wa.me/${CT().contactTel.replace(/\D/g, "")}" target="_blank" rel="noopener">${txt}</a>` : `<span class="mut">Nous contacter</span>`;
+  P.contactBloc = () => { const c = CT(); if (!c.contactEmail && !c.contactTel) return ""; const tel = (c.contactTel || "").replace(/[^\d+]/g, ""); return `<div class="contact"><div class="ch">${MAJ.play() ? "Besoin d'aide ?" : "Une question sur votre licence ?"}</div><div class="ctl">${c.contactEmail ? `<a href="mailto:${U.esc(c.contactEmail)}?subject=${encodeURIComponent("Licence NexaCompta")}">${U.ico("M4 6h16v12H4zM4 7l8 6 8-6", 16)}<span>${U.esc(c.contactEmail)}</span></a>` : ""}${c.contactTel ? `<a href="tel:${U.esc(tel)}">${U.ico("M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", 16)}<span>${U.esc(c.contactTel)}</span></a><a href="https://wa.me/${tel.replace(/\D/g, "")}?text=${encodeURIComponent(MAJ.play() ? "Bonjour, j'ai besoin d'aide sur NexaCompta." : "Bonjour, je souhaite des informations sur la licence NexaCompta.")}" target="_blank" rel="noopener">${U.ico("M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z", 16)}<span>WhatsApp</span></a>` : ""}</div>${c.confidentialite ? `<p class="mut sm" style="margin-top:8px"><a href="${U.esc(c.confidentialite)}" target="_blank" rel="noopener">Politique de confidentialité</a></p>` : ""}</div>`; };
+
+  // ================= SYNCHRONISATION =================
+  P.syn = { render(host) {
+    const D = d(); const m = S.app.dossiers[D.id] || {}; const n = SYNC.enAttente(); const cfg = S.app.sync;
+    host.innerHTML = A.entete("Synchronisation et sauvegardes", "Vos données vivent sur cet appareil et se recopient sur le serveur dès que la connexion est disponible", "") +
+      `<div class="kpis"><div class="card kpi"><small>État</small><b class="${navigator.onLine ? "g" : "o"}">${navigator.onLine ? "En ligne" : "Hors ligne"}</b><span>${m.partage ? "dossier synchronisé" : "dossier local uniquement"}</span></div><div class="card kpi"><small>Modifications en attente</small><b>${n}</b><span>envoyées au retour du réseau</span></div><div class="card kpi"><small>Dernière synchronisation</small><b class="sm">${m.derniereSynchro ? new Date(m.derniereSynchro).toLocaleString("fr-FR") : "—"}</b><span>${U.esc(SYNC.connecte() ? SYNC.nomService() : "non connecté")}</span></div><div class="card kpi"><small>Dernière sauvegarde locale</small><b class="sm">${S.app.derniereSauvegarde ? new Date(S.app.derniereSauvegarde).toLocaleString("fr-FR") : "—"}</b><span>30 conservées</span></div></div>
+      <div class="g2e"><div class="card form"><div class="ch">Sauvegarde en ligne</div>${!S.session.compte ? `<p class="mut">Vous utilisez NexaCompta sans compte : vos dossiers restent uniquement sur ce poste. Créez un compte pour les sauvegarder en ligne et les retrouver sur vos autres postes.</p><div class="btl">${U.btn("Créer un compte", "pri", "creer")}</div>`
+        : SYNC.actif() ? `<p>${U.pill("Actif")} Compte <b>${U.esc(cfg.email)}</b> · ${U.esc(SYNC.nomService())}.</p><p class="mut sm">Chaque modification est envoyée automatiquement dès que le poste a Internet. Connectez-vous avec le même compte sur un autre poste pour y retrouver ce dossier.</p><div class="btl">${m.partage ? U.btn("Synchroniser maintenant", "pri", "now") : U.btn("Mettre ce dossier en ligne", "pri", "share")}${U.btn("Désactiver sur ce poste", "ghost", "off")}</div>`
+        : `<p>${U.pill("Inactif")} Compte <b>${U.esc(S.session.email)}</b>.</p><p class="mut sm">Sans sauvegarde en ligne, les dossiers de ce poste ne sont pas copiés sur vos autres postes.</p><div class="btl">${U.btn("Activer la sauvegarde en ligne", "pri", "on")}</div>`}
+        ${S.session.compte && SYNC.cloud() && cfg.token ? `<p class="mut sm" style="margin-top:12px"><a href="#" data-act="supcompte" class="supcompte">Supprimer mon compte en ligne…</a></p>` : ""}
+        <div class="merr" id="serr">${U.esc(SYNC.erreur || "")}</div></div>
+      <div class="card"><div class="ch">Conflits récents</div>${(SYNC.conflits || []).length ? `<table class="t"><thead><tr><th>Objet</th><th>Version gardée</th><th></th></tr></thead><tbody>${SYNC.conflits.map((c, i) => `<tr><td>${U.esc(c.col)} · ${U.esc(c.distant.num || c.distant.nom || c.id)}</td><td>${c.gagnant === "distant" ? "en ligne (" + U.esc(c.distant._by || "") + ")" : "cet appareil"}</td><td class="r"><button class="b sm sec" data-keep="${i}">Garder ${c.gagnant === "distant" ? "la mienne" : "l'autre"}</button></td></tr>`).join("")}</tbody></table>` : `<p class="mut">Aucun conflit. Quand la même donnée est modifiée sur deux appareils, la version la plus récente est gardée et l'autre est proposée ici.</p>`}
+      <div class="ch" style="margin-top:14px">Ce poste</div><dl><dt>Identifiant</dt><dd class="mono">${U.esc(S.app.device.id)}</dd><dt>Stockage local</dt><dd>${S.persistant ? "IndexedDB (persistant)" : "mémoire (non persistant)"}</dd></dl></div></div>`;
+    host.onclick = e => A.action(async () => {
+      const k = e.target.closest("[data-keep]"); if (k) { const c = SYNC.conflits[+k.dataset.keep]; const rec = c.gagnant === "distant" ? c.local : c.distant; S.put(c.col, { ...rec }); SYNC.conflits.splice(+k.dataset.keep, 1); U.toast("Version remplacée."); A.route(); return; }
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; const v = U.formVals(host); const err = host.querySelector("#serr"); err.textContent = "";
+      try {
+        if (a === "creer") return A.creerCompteDepuisLocal();
+        if (a === "supcompte") {
+          const em = (cfg.email || S.session.email || "").toLowerCase(); let fait = null;
+          await U.modal({ title: "Supprimer mon compte en ligne", w: 560, btns: [["Annuler", "sec", "cancel"], ["Supprimer définitivement", "dan solid", "ok"]],
+            html: `<p>Seront supprimés <b>définitivement</b> : votre compte en ligne <b>${U.esc(em)}</b> (e-mail et mot de passe), les dossiers en ligne dont vous êtes propriétaire (y compris pour les personnes avec qui vous les partagez) et vos accès aux dossiers des autres.</p><p>Restent <b>sur cet appareil</b>, en local : vos dossiers et vos sauvegardes. Vos licences achetées restent valables avec leur clé.</p>`,
+            fields: [{ k: "conf", l: "Pour confirmer, saisissez l'e-mail du compte", req: 1, w: "full" }],
+            onSave: async v => { if ((v.conf || "").trim().toLowerCase() !== em) return "L'e-mail saisi ne correspond pas au compte."; try { fait = await SYNC.supprimerCompte(v.conf); return true; } catch (ex) { return ex.message; } } });
+          if (fait) { U.toast("Compte en ligne supprimé. Vos dossiers restent sur cet appareil."); A.refresh(); }
+          return;
+        }
+        if (a === "on") return A.activerSauvegarde();
+        if (a === "off") { if (!(await U.confirm("Désactiver la sauvegarde en ligne sur ce poste ? Vos dossiers restent ici, mais ne seront plus copiés sur vos autres postes.", "Désactiver", true))) return; await SYNC.desactiverEnLigne(); U.toast("Sauvegarde en ligne désactivée sur ce poste."); }
+        if (a === "share") { await SYNC.partager(); U.toast("Dossier mis en ligne."); }
+        if (a === "now") { await SYNC.synchroniser(true); U.toast("Synchronisation terminée."); }
+        A.refresh();
+      } catch (ex) { err.textContent = ex.message; }
+    });
+  } };
+})();

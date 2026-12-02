@@ -1,0 +1,192 @@
+/* NexaCompta — composants d'interface */
+(function () {
+  const E = window.ENGINE;
+  const U = {};
+  U.esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  U.m = n => E.fmt(n, E.dec(STORE.cur || { devise: "XOF" }));
+  // prix fixés en F CFA (licences) affichés dans la devise du pays : parités fixes (XOF, XAF, KMF, DJF) ou cours indicatifs
+  const PAR_EUR = { XOF: 655.957, XAF: 655.957, KMF: 491.96775, EUR: 1, USD: 1.11, DJF: 1.11 * 177.721, CAD: 1.6, MAD: 10.8, GNF: 9700, MGA: 5100, CDF: 3150, CHF: 0.93, GBP: 0.85, NGN: 1650, GHS: 13.5, RWF: 1600, MUR: 52 };
+  const SYMB = { XOF: "F CFA", XAF: "F CFA", KMF: "F KMF", EUR: "€", USD: "$", DJF: "DJF", CAD: "$ CA", MAD: "DH", GNF: "GNF", MGA: "Ar", CDF: "FC", CHF: "CHF", GBP: "£" };
+  U.paysCourant = () => (STORE.cur && STORE.cur.pays) || (() => { try { return localStorage.getItem("nexacompta.paysLangue"); } catch (e) { return null; } })() || "BJ";
+  U.deviseCourante = () => (STORE.cur && STORE.cur.devise) || ((window.SEED.pays.find(p => p[0] === U.paysCourant()) || [])[2]) || "XOF";
+  U.convertirXOF = (xof, dev) => { dev = dev || U.deviseCourante(); const t = PAR_EUR[dev]; if (!t) return null; const v = xof / 655.957 * t; const dec = E.decDevise(dev); const pas = dec ? 1 : v >= 10000 ? 100 : v >= 1000 ? 10 : 1; return dec ? Math.round(v) : Math.round(v / pas) * pas; };
+  U.prix = (xof, dev) => { dev = dev || U.deviseCourante(); const fx = E.fmt(xof, 0) + " F CFA"; if (dev === "XOF" || dev === "XAF") return fx; const v = U.convertirXOF(xof, dev); if (v == null) return fx;
+    const fixe = ["KMF", "EUR", "DJF"].includes(dev); return (fixe ? "" : "≈ ") + E.fmt(v, 0) + " " + (SYMB[dev] || dev); };
+  // prix local + rappel du montant payé en F CFA
+  U.prixDetail = (xof, dev) => { dev = dev || U.deviseCourante(); const p = U.prix(xof, dev); return dev === "XOF" || dev === "XAF" ? p : p + " (" + E.fmt(xof, 0) + " F CFA)"; };
+  U.mz = n => (Math.abs(E.num(n)) < 0.005 ? "" : U.m(n));
+  U.d = E.fdate;
+  U.$ = (sel, root = document) => root.querySelector(sel);
+  U.$$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  U.ico = (d, size = 18, c = "currentColor") => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+  const PILL = { "Payée": "g", "Validée": "g", "Validé": "g", "valide": "g", "Comptabilisée": "g", "OK": "g", "Pointé": "g", "Actif": "g", "Disponible": "g", "Soldé": "g", "Équilibré": "g", "Accepté": "g", "Partielle": "o", "À valider": "o", "brouillon": "n", "Brouillon": "n", "Sous le seuil": "o", "Non pointé": "o", "Envoyé": "b", "Non réglée": "r", "En retard": "r", "Écart": "r", "Rupture": "r", "Cédée": "n", "Inactif": "n", "Expiré": "n", "Refusé": "r", "Conflit": "r", "Transformé": "b" };
+  const PILL_TXT = { valide: "Validée", brouillon: "Brouillon" };
+  U.pill = s => `<span class="pill p${PILL[s] || "n"}">${U.esc(PILL_TXT[s] || s)}</span>`;
+  U.btn = (t, k = "sec", act = "", extra = "") => `<button class="b ${k}" ${act ? `data-act="${act}"` : ""} ${extra}>${t}</button>`;
+
+  // ---------- toast ----------
+  U.toast = (msg, kind = "ok") => {
+    if (U.silence && kind !== "err") return;
+    let box = U.$("#toasts"); if (!box) { box = document.createElement("div"); box.id = "toasts"; document.body.appendChild(box); }
+    const t = document.createElement("div"); t.className = "toast " + kind; t.textContent = msg; box.appendChild(t);
+    setTimeout(() => t.classList.add("out"), kind === "err" ? 6000 : 3200); setTimeout(() => t.remove(), kind === "err" ? 6600 : 3800);
+  };
+
+  // ---------- modales ----------
+  let zModal = 100;
+  U.modal = (o) => new Promise(resolve => {
+    const ov = document.createElement("div"); ov.className = "ov"; ov.style.zIndex = ++zModal;
+    const md = document.createElement("div"); md.className = "modal"; md.style.width = (o.w || 640) + "px"; md.style.zIndex = ++zModal;
+    md.innerHTML = `<div class="mh"><div><h2>${U.esc(o.title)}</h2>${o.sub ? `<p>${U.esc(o.sub)}</p>` : ""}</div><button class="x" data-x>✕</button></div>
+      <div class="mb">${o.html || ""}${o.fields ? `<div class="fg">${o.fields.map(U.field).join("")}</div>` : ""}${o.after || ""}<div class="merr"></div></div>
+      <div class="mf">${o.left || ""}<span class="grow"></span>${(o.btns || [["Annuler", "sec", "cancel"], [o.ok || "Enregistrer", "pri", "ok"]]).map(b => U.btn(b[0], b[1], b[2])).join("")}</div>`;
+    document.body.appendChild(ov); document.body.appendChild(md);
+    let dirty = false; md.addEventListener("input", () => dirty = true);
+    if (o.onChange) { const ch = e => { const n = e.target && e.target.name; if (n) o.onChange(n, e.target.type === "checkbox" ? e.target.checked : e.target.value, md); }; md.addEventListener("input", ch); md.addEventListener("change", ch); setTimeout(() => o.onChange("", "", md), 0); }
+    const close = v => { ov.remove(); md.remove(); document.removeEventListener("keydown", key); resolve(v); };
+    const err = md.querySelector(".merr");
+    const tryOk = async (act) => {
+      const vals = U.formVals(md);
+      if (o.fields) for (const f of o.fields) if (f.req && (vals[f.k] === "" || vals[f.k] == null) && f.t !== "chk") { err.textContent = "Champ obligatoire : " + f.l; const el = md.querySelector(`[name="${f.k}"]`); el && el.focus(); return; }
+      if (o.onSave) { let r; try { r = await o.onSave(vals, act, md); } catch (e) { r = e.message; } if (typeof r === "string") { err.textContent = r; return; } if (r === false) return; close(r === true || r === undefined ? vals : r); }
+      else close(vals);
+    };
+    const key = e => { if (e.key === "Escape" && md.style.zIndex == zModal) { e.preventDefault(); md.querySelector("[data-act=cancel],[data-x]").click(); } if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && md.style.zIndex == zModal) { e.preventDefault(); tryOk("ok"); } };
+    document.addEventListener("keydown", key);
+    md.addEventListener("click", async e => {
+      if (o.onClick && e.target.closest("[data-rm]")) { o.onClick(e, md); return; }
+      const b = e.target.closest("[data-act],[data-x]"); if (!b) return;
+      const act = b.dataset.act || "cancel";
+      if (act === "cancel" || b.hasAttribute("data-x")) { if (dirty && o.confirmClose !== false && o.fields && !(await U.confirm("Fermer sans enregistrer les modifications ?"))) return; close(null); return; }
+      if (o.onAction && act !== "ok" && !act.startsWith("ok")) { await o.onAction(act, md, close); return; }
+      tryOk(act);
+    });
+    if (o.onOpen) o.onOpen(md, close);
+    setTimeout(() => { const f = md.querySelector(".mb input:not([readonly]):not([type=checkbox]),.mb select,.mb textarea"); f && f.focus(); }, 30);
+  });
+  U.confirm = (msg, okTxt = "Confirmer", danger = false) => U.modal({ title: "Confirmation", html: `<p class="cmsg">${U.esc(msg)}</p>`, w: 460, btns: [["Annuler", "sec", "cancel"], [okTxt, danger ? "dan solid" : "pri", "ok"]], confirmClose: false }).then(v => v !== null);
+  U.alert = (title, html) => U.modal({ title, html, w: 560, btns: [["Fermer", "pri", "ok"]] });
+
+  // ---------- champs ----------
+  U.field = f => {
+    const w = f.w || "half", v = f.v == null ? "" : f.v, n = `name="${f.k}"`, ro = f.ro ? "readonly" : "";
+    let inner;
+    if (f.t === "sel") inner = `<select ${n} ${f.ro ? "disabled" : ""}>${(f.o || []).map(o => { const ov = typeof o === "object" ? o.v : o, ot = typeof o === "object" ? o.t : o; return `<option value="${U.esc(ov)}" ${String(ov) === String(v) ? "selected" : ""}>${U.esc(ot)}</option>`; }).join("")}</select>`;
+    else if (f.t === "date") inner = `<input type="date" ${n} value="${U.esc(v)}" ${ro}>`;
+    else if (f.t === "num") inner = `<input type="text" inputmode="decimal" class="r" ${n} value="${U.esc(v)}" ${ro} placeholder="${U.esc(f.ph || "")}">`;
+    else if (f.t === "area") inner = `<textarea ${n} rows="${f.rows || 3}" ${ro}>${U.esc(v)}</textarea>`;
+    else if (f.t === "chk") inner = `<label class="chk"><input type="checkbox" ${n} ${v ? "checked" : ""}> ${U.esc(f.l)}</label>`;
+    else if (f.t === "seg") inner = `<div class="seg">${f.o.map(o => `<label><input type="radio" ${n} value="${U.esc(o)}" ${o === v ? "checked" : ""}><span>${U.esc(o)}</span></label>`).join("")}</div>`;
+    else if (f.t === "compte") inner = `<input type="text" ${n} value="${U.esc(v)}" list="dl-comptes" class="mono" autocomplete="off" ${ro} placeholder="${U.esc(f.ph || "N° ou intitulé")}">`;
+    else if (f.t === "html") inner = f.html;
+    else inner = `<input type="${f.t === "pwd" ? "password" : f.t === "email" ? "email" : "text"}" ${n} value="${U.esc(v)}" ${ro} placeholder="${U.esc(f.ph || "")}" ${f.list ? `list="${f.list}"` : ""} autocomplete="off">`;
+    return `<div class="f ${w}">${f.t === "chk" ? "" : `<label>${U.esc(f.l)}${f.req ? ' <em>*</em>' : ""}</label>`}${inner}${f.h ? `<small>${U.esc(f.h)}</small>` : ""}</div>`;
+  };
+  U.formVals = root => {
+    const o = {};
+    root.querySelectorAll("input[name],select[name],textarea[name]").forEach(el => {
+      if (el.type === "checkbox") o[el.name] = el.checked;
+      else if (el.type === "radio") { if (el.checked) o[el.name] = el.value; else if (!(el.name in o)) o[el.name] = ""; }
+      else o[el.name] = el.value.trim();
+    });
+    return o;
+  };
+
+  // ---------- tableau ----------
+  // cfg: {cols:[{k,t,al,f(row)->html, s(row)->sortValue, w}], rows, key, sel, onSel, onOpen, multi, search, chips:[{t,f}], pageSize, foot(rowsFiltered)->[cells], empty}
+  U.table = (host, cfg) => {
+    const st = { q: cfg.q || "", chip: cfg.chip || 0, sort: cfg.sort ?? null, dir: cfg.dir || 1, page: 1, size: cfg.pageSize || 50, sel: new Set(cfg.sel ? [cfg.sel] : []) };
+    const get = (r, c) => c.s ? c.s(r) : (c.k ? r[c.k] : "");
+    const filtered = () => {
+      let rows = cfg.rows;
+      if (cfg.chips && cfg.chips[st.chip] && cfg.chips[st.chip].f) rows = rows.filter(cfg.chips[st.chip].f);
+      if (st.q) { const q = st.q.toLowerCase(); rows = rows.filter(r => cfg.cols.some(c => String(get(r, c) ?? "").toLowerCase().includes(q) || (c.f && String(c.f(r)).replace(/<[^>]+>/g, "").toLowerCase().includes(q)))); }
+      if (st.sort != null) { const c = cfg.cols[st.sort]; rows = rows.slice().sort((a, b) => { const x = get(a, c), y = get(b, c); return (typeof x === "number" && typeof y === "number" ? x - y : String(x ?? "").localeCompare(String(y ?? ""), "fr", { numeric: true })) * st.dir; }); }
+      return rows;
+    };
+    const render = () => {
+      const rows = filtered(); const pages = Math.max(1, Math.ceil(rows.length / st.size)); if (st.page > pages) st.page = pages;
+      const slice = rows.slice((st.page - 1) * st.size, st.page * st.size);
+      const A = c => c.al === "r" ? "r" : c.al === "c" ? "c" : "";
+      let h = "";
+      if (cfg.search !== false || cfg.chips) h += `<div class="tbar">${cfg.chips ? `<div class="chips">${cfg.chips.map((c, i) => `<button class="${i === st.chip ? "on" : ""}" data-chip="${i}">${U.esc(c.t)}</button>`).join("")}</div>` : ""}<span class="grow"></span>${cfg.search !== false ? `<input class="fsearch" placeholder="Rechercher…" value="${U.esc(st.q)}" data-q>` : ""}${U.btn("⭳ Excel (CSV)", "ghost", "", "data-csv")}</div>`;
+      h += `<div class="card tcard"><div class="tscroll"><table class="t"><thead><tr>${cfg.multi ? `<th class="ck"><input type="checkbox" data-all></th>` : ""}${cfg.cols.map((c, i) => `<th class="${A(c)}" data-sort="${i}" ${c.w ? `style="width:${c.w}"` : ""}>${U.esc(c.t)}${st.sort === i ? (st.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>`;
+      if (!slice.length) h += `<tr><td class="empty" colspan="${cfg.cols.length + (cfg.multi ? 1 : 0)}">${U.esc(cfg.empty || "Aucune donnée.")}</td></tr>`;
+      for (const r of slice) { const id = r[cfg.key || "id"]; h += `<tr data-id="${U.esc(id)}" class="${st.sel.has(String(id)) ? "sel" : ""} ${r._cls || ""}">${cfg.multi ? `<td class="ck"><input type="checkbox" ${st.sel.has(String(id)) ? "checked" : ""} data-ck></td>` : ""}${cfg.cols.map(c => `<td class="${A(c)} ${c.mono ? "mono" : ""}">${c.f ? c.f(r) : U.esc(get(r, c) ?? "")}</td>`).join("")}</tr>`; }
+      if (cfg.foot && rows.length) h += `<tr class="tot">${cfg.multi ? "<td></td>" : ""}${cfg.foot(rows).map((x, i) => `<td class="${A(cfg.cols[i] || {})}">${x}</td>`).join("")}</tr>`;
+      h += `</tbody></table></div>`;
+      h += `<div class="pager"><span>${rows.length} ligne(s)${cfg.note ? " · " + cfg.note : ""}</span><span class="grow"></span>${pages > 1 ? `<button class="pg" data-pg="${st.page - 1}" ${st.page <= 1 ? "disabled" : ""}>‹</button><span class="pgi">Page ${st.page} / ${pages}</span><button class="pg" data-pg="${st.page + 1}" ${st.page >= pages ? "disabled" : ""}>›</button>` : ""}<select data-size>${[50, 100, 200, 500].map(n => `<option ${n === st.size ? "selected" : ""}>${n}</option>`).join("")}</select><span>/ page</span></div></div>`;
+      host.innerHTML = h;
+      const q = host.querySelector("[data-q]"); if (q && cfg._focusQ) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    };
+    host.onclick = e => {
+      const t = e.target;
+      if (t.closest("[data-chip]")) { st.chip = +t.closest("[data-chip]").dataset.chip; st.page = 1; render(); return; }
+      if (t.closest("th[data-sort]")) { const i = +t.closest("th").dataset.sort; if (st.sort === i) st.dir = -st.dir; else { st.sort = i; st.dir = 1; } render(); return; }
+      if (t.closest("[data-pg]")) { st.page = +t.closest("[data-pg]").dataset.pg; render(); return; }
+      if (t.closest("[data-csv]")) { U.csv(cfg.titre || "export", [cfg.cols.map(c => c.t), ...filtered().map(r => cfg.cols.map(c => c.csv ? c.csv(r) : c.f ? String(c.f(r)).replace(/<[^>]+>/g, "") : get(r, c)))]); return; }
+      if (t.matches("[data-all]")) { const rows = filtered(); st.sel = t.checked ? new Set(rows.map(r => String(r[cfg.key || "id"]))) : new Set(); render(); cfg.onSel && cfg.onSel([...st.sel]); return; }
+      const tr = t.closest("tr[data-id]"); if (!tr) return;
+      const id = tr.dataset.id;
+      if (cfg.multi && (t.matches("[data-ck]") || e.ctrlKey || e.metaKey)) { st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id); }
+      else st.sel = new Set([id]);
+      U.$$("tr[data-id]", host).forEach(x => { x.classList.toggle("sel", st.sel.has(x.dataset.id)); const c = x.querySelector("[data-ck]"); if (c) c.checked = st.sel.has(x.dataset.id); });
+      cfg.onSel && cfg.onSel([...st.sel]);
+    };
+    host.ondblclick = e => { const tr = e.target.closest("tr[data-id]"); if (tr && cfg.onOpen) cfg.onOpen(tr.dataset.id); };
+    host.oninput = e => { if (e.target.matches("[data-q]")) { st.q = e.target.value; st.page = 1; cfg._focusQ = true; render(); cfg._focusQ = false; } };
+    host.onchange = e => { if (e.target.matches("[data-size]")) { st.size = +e.target.value; st.page = 1; render(); } };
+    render();
+    return { sel: () => [...st.sel], one: () => [...st.sel][0], render, set rows(r) { cfg.rows = r; render(); }, st };
+  };
+
+  // ---------- exports ----------
+  U.enregistrerBlob = (blob, name) => window.NATIF ? NATIF.enregistrer(blob, name).catch(e => U.toast(e.message || String(e), "err")) : (() => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); })();
+  U.download = (name, content, type = "text/plain") => U.enregistrerBlob(content instanceof Blob ? content : new Blob([content], { type }), name);
+  U.csv = (name, rows) => { const s = rows.map(r => r.map(v => { v = v == null ? "" : String(v).replace(/ /g, " "); return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(";")).join("\r\n"); U.download(name.replace(/[^\w\-]+/g, "_") + ".csv", "﻿" + s, "text/csv;charset=utf-8"); };
+  U.lireFichierBin = (accept) => new Promise(res => { const i = document.createElement("input"); i.type = "file"; i.accept = accept || ""; i.onchange = () => { const f = i.files[0]; if (!f) return res(null); const r = new FileReader(); r.onload = () => res({ nom: f.name, buf: r.result }); r.readAsArrayBuffer(f); }; i.click(); });
+  U.lireFichier = (accept) => new Promise(res => { const i = document.createElement("input"); i.type = "file"; i.accept = accept || ""; i.onchange = () => { const f = i.files[0]; if (!f) return res(null); const r = new FileReader(); r.onload = () => res({ nom: f.name, texte: r.result }); r.readAsText(f, "utf-8"); }; i.click(); });
+
+  // ---------- impression / PDF ----------
+  U.imprimer = (titre, corps, opt = {}) => {
+    const d = STORE.cur || {}; const essai = window.LICENCE && !LICENCE.estActive();
+    const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${U.esc(titre)}</title><style>
+      @page{size:A4 ${opt.paysage ? "landscape" : "portrait"};margin:14mm}body{font-family:"Segoe UI",Arial,sans-serif;font-size:11px;color:#111}h1{font-size:18px;margin:0}h2{font-size:14px;margin:14px 0 6px}
+      .hd{display:flex;justify-content:space-between;border-bottom:2px solid #0b1f3a;padding-bottom:8px;margin-bottom:12px}.hd small{color:#555;display:block}
+      table{width:100%;border-collapse:collapse;margin-top:6px}th{background:#eef2f7;text-align:left;padding:5px 6px;border-bottom:1px solid #999;font-size:10px;text-transform:uppercase}td{padding:4px 6px;border-bottom:1px solid #ddd}.r{text-align:right}.c{text-align:center}
+      tr.tot td,tr.bold td{font-weight:700;background:#f5f7fa}.mut{color:#666}.box{border:1px solid #ccc;padding:8px;border-radius:4px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+      .wm{position:fixed;top:40%;left:10%;font-size:110px;color:rgba(220,38,38,.12);transform:rotate(-30deg);font-weight:800}.ft{margin-top:24px;color:#666;font-size:9px;border-top:1px solid #ddd;padding-top:6px}
+      </style></head><body>${essai ? '<div class="wm">ESSAI</div>' : ""}<div class="hd"><div><h1>${U.esc(d.nom || "")}</h1><small>${U.esc([d.adresse, d.tel, d.email].filter(Boolean).join(" · "))}</small><small>${d.ifu ? U.esc(paysInfo(d.pays)[5] + " : " + d.ifu) : ""} ${d.rccm ? " · RCCM : " + U.esc(d.rccm) : ""}</small></div><div style="text-align:right"><h1>${U.esc(titre)}</h1><small>${U.esc(opt.sous || "")}</small><small>Édité le ${E.fdate(E.today())}</small></div></div>${corps}<div class="ft">Document produit par NexaCompta</div></body></html>`;
+    if (window.NATIF && NATIF.estNatif()) { U.enregistrerBlob(new Blob([html], { type: "text/html" }), titre.replace(/[^\w\u00C0-\u017F -]+/g, "_") + ".html"); return; }
+    const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 2000); }, 250);
+  };
+  const paysInfo = c => (window.SEED.pays.find(p => p[0] === c) || ["", "", "", "", "", "NIF"]);
+  U.paysInfo = paysInfo;
+
+  // ---------- graphique ----------
+  U.bars = (lab, a, b, h = 220) => {
+    const max = Math.max(1, ...a, ...b); const W = 640, bw = W / lab.length; const sc = v => (h - 10) * Math.max(0, v) / max;
+    let s = `<svg viewBox="0 0 ${W + 50} ${h + 30}" width="100%" height="${h + 30}">`;
+    for (let i = 0; i <= 4; i++) { const y = 10 + (h - 10) * i / 4; s += `<line x1="50" x2="${W + 50}" y1="${y}" y2="${y}" stroke="#eef1f5"/><text x="44" y="${y + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${E.fmt(max * (4 - i) / 4 / 1000, 0)}k</text>`; }
+    lab.forEach((l, i) => { const x = 50 + i * bw + bw * 0.16, w = bw * 0.32; s += `<rect x="${x}" y="${h - sc(a[i])}" width="${w}" height="${sc(a[i])}" rx="3" fill="#2563eb"><title>${l} produits : ${E.fmt(a[i])}</title></rect><rect x="${x + w + 3}" y="${h - sc(b[i])}" width="${w}" height="${sc(b[i])}" rx="3" fill="#f59e0b"><title>${l} charges : ${E.fmt(b[i])}</title></rect><text x="${x + w}" y="${h + 18}" text-anchor="middle" font-size="11" fill="#64748b">${l}</text>`; });
+    return s + "</svg>";
+  };
+
+  // ---------- liste des comptes (autocomplétion) ----------
+  U.majDatalists = () => {
+    const d = STORE.cur; if (!d) return;
+    let dl = U.$("#dl-comptes"); if (!dl) { dl = document.createElement("datalist"); dl.id = "dl-comptes"; document.body.appendChild(dl); }
+    dl.innerHTML = Object.values(d.plan).filter(p => !p._del && p.actif !== false && p.id.length >= 3).map(p => `<option value="${U.esc(p.id)}">${U.esc(p.lib)}</option>`).join("");
+    let dt = U.$("#dl-tiers"); if (!dt) { dt = document.createElement("datalist"); dt.id = "dl-tiers"; document.body.appendChild(dt); }
+    dt.innerHTML = STORE.vals("tiers").map(t => `<option value="${U.esc(t.id)}">${U.esc(t.nom)}</option>`).join("");
+    let ds = U.$("#dl-sections"); if (!ds) { ds = document.createElement("datalist"); ds.id = "dl-sections"; document.body.appendChild(ds); }
+    ds.innerHTML = (ENGINE.sections ? ENGINE.sections(d) : []).map(s => `<option value="${U.esc(s.id)}">${U.esc(s.lib)}</option>`).join("");
+    let db = U.$("#dl-bailleurs"); if (!db) { db = document.createElement("datalist"); db.id = "dl-bailleurs"; document.body.appendChild(db); }
+    db.innerHTML = (window.BAILLEURS ? BAILLEURS.liste : []).map(b => `<option value="${U.esc(b.nom)}">${U.esc(b.sigle + " · " + (BAILLEURS.MODELES[b.modele] || ""))}</option>`).join("");
+    let dp = U.$("#dl-projets"); if (!dp) { dp = document.createElement("datalist"); dp.id = "dl-projets"; document.body.appendChild(dp); }
+    dp.innerHTML = ENGINE.projets(d).map(p => `<option value="${U.esc(p.id)}">${U.esc(p.nom)} · ligne selon le compte</option>` + (p.lignes || []).map(l => `<option value="${U.esc(p.id + "/" + l.code)}">${U.esc(p.nom + " · " + l.lib)}</option>`).join("")).join("");
+  };
+  window.UI = U;
+})();

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 300"><defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#123A6E"/><stop offset="0.55" stop-color="#0B2547"/><stop offset="1" stop-color="#071830"/>
+    </linearGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3DDBB0"/><stop offset="1" stop-color="#14A89A"/>
+    </linearGradient>
+    <linearGradient id="col" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D5E2F4"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+<g transform="translate(20 20) scale(0.5078)">
+  <rect width="512" height="512" rx="118" fill="url(#bg)"/>
+  <rect width="512" height="256" rx="118" fill="url(#shine)"/>
+  <!-- colonne débit -->
+  <rect x="126" y="168" width="70" height="214" rx="16" fill="url(#col)"/>
+  <!-- colonne crédit, plus haute : la croissance -->
+  <rect x="316" y="118" width="70" height="264" rx="16" fill="url(#col)"/>
+  <!-- diagonale d'équilibre entre les deux colonnes -->
+  <path d="M196 168 L196 262 L316 382 L316 288 Z" fill="url(#acc)"/>
+</g>
+<text x="330" y="168" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="118" font-weight="800" letter-spacing="-3" fill="#FFFFFF">Nexa<tspan font-weight="400" fill="#5EE0B5">Compta</tspan></text>
+<text x="336" y="232" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="600" letter-spacing="7" fill="#9FB3CF">COMPTABILITÉ &amp; GESTION</text></svg>

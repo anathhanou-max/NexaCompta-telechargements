@@ -1,12 +1,176 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NexaCompta — comptabilité et gestion, avec ou sans Internet</title><meta name="description" content="Logiciel de comptabilité SYSCOHADA, PCG, IFRS : saisie, états financiers, TVA, paie, stock. Fonctionne hors ligne sur Android, Windows et navigateur.">
-<link rel="icon" href="logo.png"><link rel="stylesheet" href="style.css"></head>
-<body><header><a href="./"><img src="logo.png" alt="">NexaCompta</a></header><main>
-<h1>Comptabilité et gestion, avec ou sans Internet</h1>
-<p>Saisie, grand livre, balance, états financiers SYSCOHADA, PCG, IFRS et CGNC, TVA et impôts locaux, factures, paie, stock, projets et bailleurs. Vos données restent sur votre appareil ; la sauvegarde en ligne est facultative.</p>
-<div class="carte"><h2 style="margin-top:0">Télécharger</h2>
-<a class="btn" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest">Windows et Android (dernière version)</a>
-<p class="maj">Bientôt sur Google Play et le Microsoft Store.</p></div>
-<p><a href="confidentialite.html">Politique de confidentialité</a> · <a href="suppression-compte.html">Supprimer votre compte</a> · <a href="mailto:anath.hanou@gmail.com">Contact</a></p>
-</main><footer>© HANOU Anath Esaï · NexaCompta</footer></body></html>
+<html lang="fr" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Télécharger NexaCompta — comptabilité et gestion, avec ou sans Internet</title>
+<meta name="description" content="Téléchargez NexaCompta pour Windows et Android, ou utilisez-le dans votre navigateur. Comptabilité SYSCOHADA, PCG, IFRS, liasse fiscale DGI, TVA, paie, stock. Essai gratuit de 30 jours.">
+<meta name="theme-color" content="#0B2547">
+<meta property="og:title" content="NexaCompta — comptabilité et gestion, avec ou sans Internet">
+<meta property="og:description" content="Windows, Android et navigateur. Essai gratuit de 30 jours.">
+<meta property="og:image" content="logo.png">
+<link rel="icon" href="logo.png">
+<style>
+:root{--navy:#0B2547;--navy2:#123A6E;--teal:#14A89A;--teal2:#3DDBB0;--blue:#1d4ed8;--txt:#0f172a;--mut:#5b6b82;--line:#e3e8f0;--bg:#f5f7fb}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.6 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--txt);background:var(--bg)}
+a{color:var(--blue)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+/* en-tête */
+.top{background:var(--navy);position:sticky;top:0;z-index:5}
+.top .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.marque{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:800;font-size:20px;letter-spacing:.2px}
+.marque img{width:34px;height:34px;border-radius:9px}.marque span{color:var(--teal2)}
+.nav{margin-left:auto;display:flex;gap:22px}.nav a{color:#c9d6ea;text-decoration:none;font-size:15px}.nav a:hover{color:#fff}
+/* bandeau principal */
+.hero{background:linear-gradient(135deg,var(--navy2),var(--navy) 55%,#071830);color:#fff;padding:64px 0 76px;overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+.badge{display:inline-block;background:rgba(61,219,176,.14);color:var(--teal2);border:1px solid rgba(61,219,176,.35);padding:4px 12px;border-radius:99px;font-size:13px;font-weight:600}
+h1{font-size:44px;line-height:1.12;margin:16px 0 14px;letter-spacing:-.5px}
+h1 em{font-style:normal;background:linear-gradient(90deg,var(--teal2),var(--teal));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{font-size:18px;color:#c9d6ea;margin:0 0 28px;max-width:560px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 22px;border-radius:12px;font-weight:700;font-size:16px;text-decoration:none;border:0;cursor:pointer;transition:transform .12s,box-shadow .12s}
+.btn:hover{transform:translateY(-1px)}
+.btn.pri{background:linear-gradient(135deg,var(--teal2),var(--teal));color:#062b27;box-shadow:0 8px 24px rgba(20,168,154,.35)}
+.btn.sec{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.25)}
+.btn svg{width:20px;height:20px;flex:none}
+.version{margin-top:16px;font-size:14px;color:#9fb2cf}
+.ecran{background:#fff;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden;transform:perspective(1200px) rotateY(-8deg) rotateX(3deg)}
+.ecran .barre{background:#eef2f8;padding:9px 12px;display:flex;gap:6px}.ecran .barre i{width:10px;height:10px;border-radius:50%;background:#cfd8e6}
+.ecran .corps{display:grid;grid-template-columns:120px 1fr;min-height:250px}
+.ecran .menu{background:var(--navy);padding:14px 10px}.ecran .menu b{display:block;height:9px;border-radius:4px;background:#2a4670;margin:10px 4px}.ecran .menu b.on{background:var(--blue)}
+.ecran .zone{padding:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start}
+.ecran .kpi{border:1px solid var(--line);border-radius:10px;padding:10px}.ecran .kpi small{display:block;color:var(--mut);font-size:10px}.ecran .kpi b{font-size:13px;white-space:nowrap;color:var(--txt)}
+.ecran .kpi b.g{color:#059669}.ecran .graph{grid-column:span 3;height:120px;border:1px solid var(--line);border-radius:10px;display:flex;align-items:flex-end;gap:7px;padding:12px}
+.ecran .graph span{flex:1;border-radius:4px 4px 0 0;background:linear-gradient(#2563eb,#60a5fa)}.ecran .graph span:nth-child(2n){background:linear-gradient(#f59e0b,#fbbf24)}
+/* sections */
+section{padding:64px 0}section h2{font-size:30px;margin:0 0 8px;letter-spacing:-.3px}section .sous{color:var(--mut);margin:0 0 30px;font-size:17px}
+.plates{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.plate{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column}
+.plate.reco{border-color:var(--teal);box-shadow:0 0 0 3px rgba(20,168,154,.15)}
+.plate .ico{width:46px;height:46px;border-radius:12px;background:#eef4ff;display:flex;align-items:center;justify-content:center;margin-bottom:12px}.plate .ico svg{width:26px;height:26px;color:var(--navy)}
+.plate h3{margin:0 0 4px;font-size:20px}.plate .meta{color:var(--mut);font-size:14px;margin-bottom:14px}
+.plate ol{margin:0 0 18px;padding-left:20px;color:#334155;font-size:15px}.plate ol li{margin:4px 0}
+.plate .btn{margin-top:auto;justify-content:center}
+.plate .btn.pri{color:#062b27}.plate .btn.out{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
+.tag[hidden]{display:none}.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--teal);background:#e6f7f4;padding:2px 9px;border-radius:99px;margin-left:6px;vertical-align:middle}
+.fonctions{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.f{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}.f b{display:block;font-size:17px;margin-bottom:4px}.f p{margin:0;color:var(--mut);font-size:15px}
+.f .p{display:inline-flex;width:34px;height:34px;border-radius:9px;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--teal2),var(--teal));color:#062b27;font-weight:800;margin-bottom:10px}
+.faq details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:10px 0}
+.faq summary{font-weight:700;cursor:pointer}.faq p{margin:10px 0 0;color:#334155}
+.alt{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+footer{background:var(--navy);color:#9fb2cf;padding:34px 0;font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:center}footer a{color:#dbe6f5;text-decoration:none;margin-right:18px}
+@media (max-width:900px){.hero .wrap{grid-template-columns:1fr}.ecran{display:none}h1{font-size:34px}.plates,.fonctions{grid-template-columns:1fr}.nav{display:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="marque" href="./"><img src="logo.png" alt=""><b>Nexa<span>Compta</span></b></a>
+  <nav class="nav"><a href="#telecharger">Télécharger</a><a href="#fonctions">Fonctions</a><a href="#questions">Questions</a><a href="mailto:anath.hanou@gmail.com">Contact</a></nav>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div>
+    <span class="badge">Essai gratuit de 30 jours · sans carte bancaire</span>
+    <h1>La comptabilité de votre entreprise, <em>avec ou sans Internet</em></h1>
+    <p class="lead">Saisie, états financiers SYSCOHADA, liasse fiscale DGI, TVA, paie et stock. Vos données restent sur votre appareil ; la sauvegarde en ligne est facultative.</p>
+    <div class="cta">
+      <a class="btn pri" id="btnPrincipal" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg><span>Télécharger NexaCompta</span></a>
+      <a class="btn sec" id="btnSecond" href="#telecharger">Autres plateformes</a>
+    </div>
+    <div class="version" id="version">Windows 10 et 11 · Android 7 et plus · navigateur</div>
+  </div>
+  <div class="ecran" aria-hidden="true"><div class="barre"><i></i><i></i><i></i></div><div class="corps">
+    <div class="menu"><b class="on"></b><b></b><b></b><b></b><b></b><b></b></div>
+    <div class="zone"><div class="kpi"><small>Produits</small><b class="g">45 176 500</b></div><div class="kpi"><small>Charges</small><b>22 130 800</b></div><div class="kpi"><small>Résultat</small><b class="g">23 045 700</b></div>
+      <div class="graph"><span style="height:90%"></span><span style="height:20%"></span><span style="height:35%"></span><span style="height:45%"></span><span style="height:25%"></span><span style="height:30%"></span><span style="height:70%"></span><span style="height:22%"></span><span style="height:28%"></span><span style="height:40%"></span></div></div>
+  </div></div>
+</div></div>
+
+<section id="telecharger"><div class="wrap">
+  <h2>Télécharger</h2>
+  <p class="sous">Choisissez votre appareil. Le téléchargement démarre directement ; les mises à jour s'installent ensuite toutes seules.</p>
+  <div class="plates">
+    <div class="plate" id="p-windows">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l7.5-1v7H3zM11.5 4.3L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg></div>
+      <h3>Windows <span class="tag" data-reco="windows" hidden>Recommandé</span></h3>
+      <div class="meta" id="m-windows">Windows 10 et 11 · 64 bits</div>
+      <ol><li>Ouvrez le fichier téléchargé.</li><li>Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur <b>Informations complémentaires</b> puis <b>Exécuter quand même</b>.</li><li>NexaCompta s'ouvre : créez votre dossier.</li></ol>
+      <a class="btn pri" id="dl-windows" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows.exe">Télécharger pour Windows</a>
+    </div>
+    <div class="plate" id="p-android">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18c0 .55.45 1 1 1h1v3.5a1.5 1.5 0 003 0V19h2v3.5a1.5 1.5 0 003 0V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8A1.5 1.5 0 002 9.5v7a1.5 1.5 0 003 0v-7A1.5 1.5 0 003.5 8zm17 0A1.5 1.5 0 0019 9.5v7a1.5 1.5 0 003 0v-7A1.5 1.5 0 0020.5 8zm-4.97-5.84l1.3-1.3a.5.5 0 00-.7-.7l-1.48 1.48A5.96 5.96 0 0012 1c-.96 0-1.86.23-2.66.63L7.85.15a.5.5 0 00-.7.7l1.31 1.31A5.97 5.97 0 006 7h12a5.97 5.97 0 00-2.47-4.84zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg></div>
+      <h3>Android <span class="tag" data-reco="android" hidden>Recommandé</span></h3>
+      <div class="meta" id="m-android">Android 7 et plus · téléphone et tablette</div>
+      <ol><li>Touchez le fichier téléchargé (notification ou dossier Téléchargements).</li><li>Si Android le demande, autorisez l'installation depuis votre navigateur.</li><li>Touchez <b>Installer</b>, puis ouvrez NexaCompta.</li></ol>
+      <a class="btn pri" id="dl-android" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Android.apk">Télécharger pour Android</a>
+    </div>
+    <div class="plate" id="p-web">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/></svg></div>
+      <h3>iPhone, Mac et navigateur <span class="tag" data-reco="web" hidden>Recommandé</span></h3>
+      <div class="meta">Safari, Chrome, Edge ou Firefox récents</div>
+      <ol><li>Ouvrez NexaCompta dans votre navigateur.</li><li>Sur iPhone : touchez le bouton Partager puis <b>Sur l'écran d'accueil</b>.</li><li>Il fonctionne ensuite même sans Internet.</li></ol>
+      <a class="btn out" href="app/">Ouvrir dans le navigateur</a>
+    </div>
+  </div>
+</div></section>
+
+<section class="alt" id="fonctions"><div class="wrap">
+  <h2>Tout pour tenir les comptes et déclarer</h2>
+  <p class="sous">Conçu pour les entreprises, les cabinets et les projets en Afrique de l'Ouest et du Centre, et au-delà.</p>
+  <div class="fonctions">
+    <div class="f"><span class="p">1</span><b>Comptabilité complète</b><p>Saisie rapide, journaux, grand livre, balance, lettrage, rapprochement bancaire, clôture et à-nouveaux.</p></div>
+    <div class="f"><span class="p">2</span><b>États financiers et liasse DGI</b><p>SYSCOHADA révisé, PCG, IFRS, CGNC. Liasse au format DGI (.xlsm) et fichier XML pour e-services, avec contrôles.</p></div>
+    <div class="f"><span class="p">3</span><b>Impôts et déclarations</b><p>TVA, AIB, impôt sur salaires, CNSS, patente, TFU, IS et minimum de perception, avec les échéances.</p></div>
+    <div class="f"><span class="p">4</span><b>Factures, stock et paie</b><p>Devis, factures, avoirs, règlements Mobile Money, stock et inventaire, bulletins de paie.</p></div>
+    <div class="f"><span class="p">5</span><b>Reprise depuis Hypersoft</b><p>Importez la balance et le livre journal d'Hypersoft (PDF ou Excel) : écritures et à-nouveaux repris et rapprochés compte par compte.</p></div>
+    <div class="f"><span class="p">6</span><b>Plusieurs utilisateurs, en sécurité</b><p>Rôles (comptable, caissier, auditeur…), comptes interdits par utilisateur, périodes verrouillées, sauvegarde automatique.</p></div>
+  </div>
+</div></section>
+
+<section id="questions" class="faq"><div class="wrap">
+  <h2>Questions fréquentes</h2>
+  <details><summary>Est-ce gratuit ?</summary><p>Toutes les fonctions sont disponibles gratuitement pendant 30 jours. Ensuite, une licence annuelle se paie dans l'application par Mobile Money (MTN, Moov…) ou carte bancaire ; vos données restent toujours consultables et exportables.</p></details>
+  <details><summary>Faut-il Internet ?</summary><p>Non. NexaCompta fonctionne entièrement hors ligne. Avec un compte, vos dossiers sont aussi sauvegardés en ligne et partagés entre vos appareils dès que la connexion revient.</p></details>
+  <details><summary>Mes données sont-elles protégées ?</summary><p>Elles restent sur votre appareil et vous appartiennent. En ligne, chaque entreprise est isolée : aucun utilisateur ne voit les dossiers d'un autre, et les droits de chaque rôle sont contrôlés par le serveur. Voir la <a href="confidentialite.html">politique de confidentialité</a>.</p></details>
+  <details><summary>Comment recevoir les mises à jour ?</summary><p>Automatiquement : NexaCompta vérifie les nouvelles versions et les installe sans toucher à vos dossiers.</p></details>
+  <details><summary>Windows affiche un avertissement, est-ce normal ?</summary><p>Oui, pour un logiciel récemment publié. Cliquez sur « Informations complémentaires » puis « Exécuter quand même ». Le fichier provient directement de notre site.</p></details>
+</div></section>
+
+<footer><div class="wrap">
+  <div>© HANOU Anath Esaï · NexaCompta</div>
+  <div><a href="confidentialite.html">Confidentialité</a><a href="suppression-compte.html">Supprimer votre compte</a><a href="mailto:anath.hanou@gmail.com">anath.hanou@gmail.com</a><a href="https://wa.me/2290163157894">WhatsApp +229 01 63 15 78 94</a></div>
+</div></footer>
+
+<script>
+(function () {
+  // appareil du visiteur : le bouton principal télécharge directement la bonne version
+  var ua = navigator.userAgent || "", plat = /Android/i.test(ua) ? "android" : /iPhone|iPad|iPod|Macintosh/i.test(ua) && !/Windows/i.test(ua) ? "web" : /Windows/i.test(ua) ? "windows" : "web";
+  var lib = { windows: "Télécharger pour Windows", android: "Télécharger pour Android", web: "Ouvrir dans le navigateur" };
+  var tag = document.querySelector('[data-reco="' + plat + '"]'); if (tag) tag.hidden = false;
+  var carte = document.getElementById("p-" + plat); if (carte) carte.classList.add("reco");
+  var principal = document.getElementById("btnPrincipal");
+  function majPrincipal() { principal.href = plat === "web" ? "app/" : document.getElementById("dl-" + plat).href; principal.querySelector("span").textContent = lib[plat]; }
+  majPrincipal();
+  // version publiée : fichiers de la dernière version (noms fixes, sinon fichiers versionnés des anciennes publications)
+  var Mo = function (o) { return (o / 1048576).toFixed(0) + " Mo"; };
+  fetch("https://api.github.com/repos/anathhanou-max/NexaCompta-telechargements/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (rel) {
+      if (!rel || !rel.assets) return;
+      var a = rel.assets, pick = function (re, exclu) { for (var i = 0; i < a.length; i++) if (re.test(a[i].name) && !(exclu && exclu.test(a[i].name))) return a[i]; return null; };
+      var win = pick(/^NexaCompta-Windows\.exe$/) || pick(/\.exe$/i, /blockmap/i);
+      var apk = pick(/^NexaCompta-Android\.apk$/) || pick(/\.apk$/i, /-test\.apk$/i);
+      var v = (rel.tag_name || "").replace(/^v/, ""), d = rel.published_at ? new Date(rel.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
+      if (win) { document.getElementById("dl-windows").href = win.browser_download_url; document.getElementById("m-windows").textContent = "Windows 10 et 11 · 64 bits · " + Mo(win.size); }
+      if (apk) { document.getElementById("dl-android").href = apk.browser_download_url; document.getElementById("m-android").textContent = "Android 7 et plus · " + Mo(apk.size); }
+      if (v) document.getElementById("version").textContent = "Version " + v + (d ? " · publiée le " + d : "") + " · Windows, Android et navigateur";
+      majPrincipal();
+    }).catch(function () {});
+})();
+</script>
+</body>
+</html>

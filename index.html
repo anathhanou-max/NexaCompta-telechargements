@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Télécharger NexaCompta — comptabilité et gestion, avec ou sans Internet</title>
-<meta name="description" content="Téléchargez NexaCompta pour Windows et Android, ou utilisez-le dans votre navigateur. Comptabilité SYSCOHADA, PCG, IFRS, liasse fiscale DGI, TVA, paie, stock. Essai gratuit de 30 jours.">
+<title>Télécharger NexaCompta — comptabilité, facturation et gestion</title>
+<meta name="description" content="Téléchargez NexaCompta pour Windows et Android ou utilisez-le dans votre navigateur. Factures reliées aux écritures comptables, comptabilité, états financiers, fiscalité, paie, stock et projets. Essai gratuit de 30 jours.">
 <meta name="theme-color" content="#0B2547">
 <meta property="og:title" content="NexaCompta — comptabilité et gestion, avec ou sans Internet">
 <meta property="og:description" content="Windows, Android et navigateur. Essai gratuit de 30 jours.">
@@ -60,12 +60,42 @@ section{padding:64px 0}section h2{font-size:30px;margin:0 0 8px;letter-spacing:-
 .fonctions{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .f{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}.f b{display:block;font-size:17px;margin-bottom:4px}.f p{margin:0;color:var(--mut);font-size:15px}
 .f .p{display:inline-flex;width:34px;height:34px;border-radius:9px;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--teal2),var(--teal));color:#062b27;font-weight:800;margin-bottom:10px}
+.flow{background:linear-gradient(135deg,#0b2547,#123a6e);color:#fff}
+.flow h2{color:#fff}.flow .sous{color:#c9d6ea}
+.screens{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.screen-card{min-width:0;background:#fff;color:var(--txt);border:1px solid rgba(255,255,255,.2);border-radius:16px;padding:16px;box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.screen-card h3{margin:0 0 12px;font-size:17px}
+.mock{overflow:hidden;border:1px solid #dce4ef;border-radius:10px;background:#f8fafc;box-shadow:0 3px 10px rgba(15,23,42,.08);font-size:11px;line-height:1.4}
+.mock-top{display:flex;justify-content:space-between;align-items:center;background:var(--navy);color:#fff;padding:9px 11px;font-weight:700}
+.mock-top small{color:#b9c9de;font-size:10px;font-weight:500}
+.mock-body{padding:10px}
+.mock-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.mock-kpi{background:#fff;border:1px solid #e3e8f0;border-radius:7px;padding:7px}
+.mock-kpi small{display:block;color:var(--mut);font-size:9px}.mock-kpi b{font-size:11px}
+.mock-kpi .positive{color:#07866f}
+.mock-chart{height:88px;display:flex;align-items:flex-end;gap:6px;background:#fff;border:1px solid #e3e8f0;border-radius:7px;padding:9px}
+.mock-chart i{flex:1;background:linear-gradient(#14a89a,#3ddbb0);border-radius:3px 3px 0 0}
+.mock-form{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:9px}
+.mock-field{background:#fff;border:1px solid #e3e8f0;border-radius:6px;padding:6px}
+.mock-field small{display:block;color:var(--mut);font-size:9px}.mock-lines{width:100%;border-collapse:collapse;background:#fff}
+.mock-lines th,.mock-lines td{padding:6px 5px;border-bottom:1px solid #e3e8f0;text-align:left}
+.mock-lines th{color:#52627a;font-size:9px}.mock-lines .num{text-align:right;white-space:nowrap}
+.mock-total{margin:8px 0 0 auto;max-width:180px;display:grid;grid-template-columns:1fr auto;gap:4px}
+.mock-total b{color:var(--navy)}
+.mock-action{margin-top:9px;padding:7px 8px;text-align:center;border-radius:6px;background:#14a89a;color:#062b27;font-weight:800}
+.mock-entry{display:flex;justify-content:space-between;gap:8px;background:#e6f7f4;color:#087568;border-radius:6px;padding:7px 8px;margin-bottom:8px;font-weight:700}
+.screen-caption{margin:10px 0 0;color:var(--mut);font-size:13px}
+.flow-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+.flow-step{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);border-radius:12px;padding:14px}
+.flow-step b{display:block;color:var(--teal2);margin-bottom:3px}
+.flow-note{margin:18px 0 0;color:#c9d6ea;font-size:13px}
 .faq details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:10px 0}
 .faq summary{font-weight:700;cursor:pointer}.faq p{margin:10px 0 0;color:#334155}
 .alt{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 footer{background:var(--navy);color:#9fb2cf;padding:34px 0;font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:center}footer a{color:#dbe6f5;text-decoration:none;margin-right:18px}
-@media (max-width:900px){.hero .wrap{grid-template-columns:1fr}.ecran{display:none}h1{font-size:34px}.plates,.fonctions{grid-template-columns:1fr}.nav{display:none}}
+@media (max-width:900px){.hero .wrap{grid-template-columns:1fr}.ecran{display:none}h1{font-size:34px}.plates,.fonctions,.screens{grid-template-columns:1fr}.flow-steps{grid-template-columns:repeat(2,1fr)}.nav{display:none}}
+@media (max-width:480px){.flow-steps{grid-template-columns:1fr}.screen-card{padding:12px}.mock{font-size:10px}.mock-lines th,.mock-lines td{padding:5px 3px}}
 </style>
 </head>
 <body>
@@ -78,7 +108,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
   <div>
     <span class="badge">Essai gratuit de 30 jours · sans carte bancaire</span>
     <h1>La comptabilité de votre entreprise, <em>avec ou sans Internet</em></h1>
-    <p class="lead">Saisie, états financiers SYSCOHADA, liasse fiscale DGI, TVA, paie et stock. Vos données restent sur votre appareil ; la sauvegarde en ligne est facultative.</p>
+    <p class="lead">Facturez, suivez vos règlements et retrouvez automatiquement les écritures correspondantes dans vos journaux. Comptabilité SYSCOHADA, états financiers, liasse fiscale DGI, TVA, paie et stock. Vos données restent sur votre appareil ; la sauvegarde en ligne est facultative.</p>
     <div class="cta">
       <a class="btn pri" id="btnPrincipal" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg><span>Télécharger NexaCompta</span></a>
       <a class="btn sec" id="btnSecond" href="#telecharger">Autres plateformes</a>
@@ -124,13 +154,70 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
   <h2>Tout pour tenir les comptes et déclarer</h2>
   <p class="sous">Conçu pour les entreprises, les cabinets et les projets en Afrique de l'Ouest et du Centre, et au-delà.</p>
   <div class="fonctions">
-    <div class="f"><span class="p">1</span><b>Comptabilité complète</b><p>Saisie rapide, journaux, grand livre, balance, lettrage, rapprochement bancaire, clôture et à-nouveaux.</p></div>
-    <div class="f"><span class="p">2</span><b>États financiers et liasse DGI</b><p>SYSCOHADA révisé, PCG, IFRS, CGNC. Liasse au format DGI (.xlsm) et fichier XML pour e-services, avec contrôles.</p></div>
-    <div class="f"><span class="p">3</span><b>Impôts et déclarations</b><p>TVA, AIB, impôt sur salaires, CNSS, patente, TFU, IS et minimum de perception, avec les échéances.</p></div>
-    <div class="f"><span class="p">4</span><b>Factures, stock et paie</b><p>Devis, factures, avoirs, règlements Mobile Money, stock et inventaire, bulletins de paie.</p></div>
-    <div class="f"><span class="p">5</span><b>Reprise depuis Hypersoft</b><p>Importez la balance et le livre journal d'Hypersoft (PDF ou Excel) : écritures et à-nouveaux repris et rapprochés compte par compte.</p></div>
-    <div class="f"><span class="p">6</span><b>Plusieurs utilisateurs, en sécurité</b><p>Rôles (comptable, caissier, auditeur…), comptes interdits par utilisateur, périodes verrouillées, sauvegarde automatique.</p></div>
+    <div class="f"><span class="p">1</span><b>Comptabilité de bout en bout</b><p>Saisie rapide, journaux, grand livre, balance, lettrage, rapprochement bancaire, contrôle des équilibres, clôture, à-nouveaux et export des écritures.</p></div>
+    <div class="f"><span class="p">2</span><b>Factures reliées à la comptabilité</b><p>Devis, factures de vente et d'achat, avoirs, TVA et AIB. À la validation, l'écriture équilibrée est générée et liée à la facture ; le règlement crée sa propre écriture.</p></div>
+    <div class="f"><span class="p">3</span><b>États financiers et liasse DGI</b><p>États SYSCOHADA, PCG, IFRS et CGNC selon le dossier. Liasse DGI au format Excel et fichier XML pour e-services, avec contrôles de cohérence.</p></div>
+    <div class="f"><span class="p">4</span><b>Fiscalité et déclarations</b><p>TVA, AIB, impôt sur salaires, cotisations sociales, patente, TFU, impôt sur les sociétés et échéances selon le pays et le dossier.</p></div>
+    <div class="f"><span class="p">5</span><b>Trésorerie et rapprochement bancaire</b><p>Encaissements, paiements et reçus, dont Mobile Money. Import de relevés, pointage et création d'écritures manquantes.</p></div>
+    <div class="f"><span class="p">6</span><b>Stock, ventes et achats</b><p>Articles, mouvements, inventaire et valorisation du stock. Les articles et comptes associés peuvent alimenter les factures et leurs écritures.</p></div>
+    <div class="f"><span class="p">7</span><b>Paie et immobilisations</b><p>Employés, calcul des bulletins selon les paramètres du pays, livre de paie et écritures. Registre, plans d'amortissement et comptabilisation des dotations.</p></div>
+    <div class="f"><span class="p">8</span><b>Projets et bailleurs</b><p>Budgets par ligne, dépenses imputées aux projets, fonds reçus, suivi de trésorerie et rapports financiers.</p></div>
+    <div class="f"><span class="p">9</span><b>Import, équipe et sauvegarde</b><p>Reprise de balances et journaux Hypersoft, rôles utilisateurs, droits par compte, périodes verrouillées et sauvegarde en ligne facultative.</p></div>
   </div>
+</div></section>
+
+<section class="flow" id="parcours"><div class="wrap">
+  <h2>Une facture devient une écriture comptable</h2>
+  <p class="sous">Pas de ressaisie entre la facturation et la comptabilité : NexaCompta conserve le lien entre le document, sa pièce comptable et son règlement.</p>
+  <div class="screens">
+    <article class="screen-card">
+      <h3>1. Le tableau de bord</h3>
+      <div class="mock" aria-label="Aperçu illustratif du tableau de bord">
+        <div class="mock-top"><span>NexaCompta</span><small>Tableau de bord · Exercice en cours</small></div>
+        <div class="mock-body">
+          <div class="mock-kpis"><div class="mock-kpi"><small>Chiffre d'affaires</small><b>45 176 500</b></div><div class="mock-kpi"><small>Charges</small><b>22 130 800</b></div><div class="mock-kpi"><small>Résultat</small><b class="positive">23 045 700</b></div></div>
+          <div class="mock-chart"><i style="height:36%"></i><i style="height:61%"></i><i style="height:48%"></i><i style="height:78%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:68%"></i><i style="height:82%"></i></div>
+        </div>
+      </div>
+      <p class="screen-caption">Suivez les indicateurs clés et retrouvez les données calculées depuis vos opérations comptabilisées.</p>
+    </article>
+    <article class="screen-card">
+      <h3>2. La facture de vente</h3>
+      <div class="mock" aria-label="Aperçu illustratif d'une facture">
+        <div class="mock-top"><span>Facture de vente · FV-2026-0042</span><small>Brouillon</small></div>
+        <div class="mock-body">
+          <div class="mock-form"><div class="mock-field"><small>Client</small>Entreprise Exemple</div><div class="mock-field"><small>Date d'échéance</small>30 jours</div></div>
+          <table class="mock-lines"><thead><tr><th>Désignation</th><th class="num">Qté</th><th class="num">Prix HT</th><th class="num">Total HT</th></tr></thead><tbody><tr><td>Prestation de services</td><td class="num">1</td><td class="num">1 000 000</td><td class="num">1 000 000</td></tr></tbody></table>
+          <div class="mock-total"><span>Total HT</span><span>1 000 000</span><span>TVA (exemple)</span><span>180 000</span><b>Net à payer</b><b>1 180 000 XOF</b></div>
+          <div class="mock-action">Enregistrer et comptabiliser</div>
+        </div>
+      </div>
+      <p class="screen-caption">Ajoutez les lignes, remises, taxes et échéances. Vérifiez le document, puis choisissez de le comptabiliser.</p>
+    </article>
+    <article class="screen-card">
+      <h3>3. L'écriture liée à la facture</h3>
+      <div class="mock" aria-label="Aperçu illustratif d'une écriture comptable équilibrée">
+        <div class="mock-top"><span>Pièce de vente · FV-2026-0042</span><small>Comptabilisée</small></div>
+        <div class="mock-body">
+          <div class="mock-entry"><span>Écriture enregistrée</span><span>Débit = crédit</span></div>
+          <table class="mock-lines"><thead><tr><th>Compte (exemple)</th><th>Libellé</th><th class="num">Débit</th><th class="num">Crédit</th></tr></thead><tbody>
+            <tr><td>Client</td><td>FV-2026-0042</td><td class="num">1 180 000</td><td class="num">—</td></tr>
+            <tr><td>Ventes</td><td>FV-2026-0042</td><td class="num">—</td><td class="num">1 000 000</td></tr>
+            <tr><td>TVA collectée</td><td>FV-2026-0042</td><td class="num">—</td><td class="num">180 000</td></tr>
+            <tr><th colspan="2">Totaux</th><th class="num">1 180 000</th><th class="num">1 180 000</th></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <p class="screen-caption">La pièce est rattachée à la facture et alimente les journaux, le grand livre, la balance et les états.</p>
+    </article>
+  </div>
+  <div class="flow-steps" aria-label="Étapes du traitement d'une facture">
+    <div class="flow-step"><b>Créer</b>Renseignez le client ou fournisseur et les lignes du document.</div>
+    <div class="flow-step"><b>Contrôler</b>Vérifiez les totaux, la taxe et les comptes associés au dossier.</div>
+    <div class="flow-step"><b>Comptabiliser</b>NexaCompta génère et lie la pièce comptable équilibrée.</div>
+    <div class="flow-step"><b>Régler et rapprocher</b>Enregistrez le paiement ; son écriture peut ensuite être pointée sur le relevé bancaire.</div>
+  </div>
+  <p class="flow-note">Aperçus illustratifs avec des données d'exemple. Les comptes, taux et montants réellement utilisés dépendent du pays, du référentiel et des paramètres de votre dossier. Un devis reste un devis jusqu'à sa transformation en facture.</p>
 </div></section>
 
 <section id="questions" class="faq"><div class="wrap">

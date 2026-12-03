@@ -56,16 +56,17 @@
   } };
 
   const DEVISES = ["XOF", "XAF", "EUR", "USD", "DJF", "GBP", "CHF", "CAD", "JPY", "CNY", "NGN", "GHS", "MAD", "GNF", "CDF", "KES", "ZAR"];
-  P.prjForm = async (id) => {
+  P.prjForm = async (id, opt = {}) => {
     const D = d(); const old = id ? D.projets[id] : null;
     const p = old ? JSON.parse(JSON.stringify(old)) : { id: "", nom: "", bailleur: "", convention: "", debut: D.exoDebut, fin: D.exoFin, montant: "", devise: D.devise, taux: "", methodeTaux: "budget", decoupage: "aucun", compteTreso: "", compteFin: "", responsable: "", statut: "En cours", notes: "", lignes: [] };
     if (!old && P._nvBailleur) { const b = P._nvBailleur; P._nvBailleur = null; Object.assign(p, { bailleur: b.nom, bailleurId: b.id, modeleRapport: b.modele, lignes: b.lignes.map(t => ({ ...t, budget: "", rep: {} })), ...(b.modele === "UE_FIN" ? { tauxIndirect: 7 } : {}) }); }
     p.devise = p.devise || D.devise; p.decoupage = p.decoupage || "aucun"; p.lignes.forEach(l => { l.rep = l.rep || {}; });
-    const tresos = Object.values(D.plan).filter(c => !c._del && c.actif !== false && /^5/.test(c.id) && c.id.length >= 3).sort((a, b) => a.id < b.id ? -1 : 1);
+    const tresos = () => Object.values(D.plan).filter(c => !c._del && c.actif !== false && /^5/.test(c.id) && c.id.length >= 3).sort((a, b) => a.id < b.id ? -1 : 1);
+    const tresoOpts = () => [{ v: "", t: "— Banque principale —" }, ...tresos().map(c => ({ v: c.id, t: c.id + " · " + c.lib }))];
     const per = () => E.periodesProjet(p);
     const val = x => x === "" || x == null ? "" : String(x);
     const lignesHtml = () => { const P_ = per();
-      return p.lignes.map((l, i) => `<tr data-i="${i}"><td><input class="cell mono" data-f="code" value="${U.esc(l.code)}"></td><td><input class="cell w" data-f="lib" value="${U.esc(l.lib)}"></td><td><input class="cell mono" data-f="comptes" value="${U.esc(l.comptes || "")}" placeholder="ex. 60 61"></td>` +
+      return p.lignes.map((l, i) => `<tr data-i="${i}"><td><input class="cell mono" data-f="code" value="${U.esc(l.code)}"></td><td><input class="cell w" data-f="lib" value="${U.esc(l.lib)}"></td><td><div class="ref-input"><input class="cell mono" data-f="comptes" value="${U.esc(l.comptes || "")}" placeholder="ex. 60 61"><button type="button" class="ref-add" data-act="addBudgetAccount:${i}" title="Créer un compte sans fermer le projet">+</button></div></td>` +
         (P_.length ? P_.map(x => `<td><input class="cell r" data-rep="${x.id}" inputmode="decimal" value="${U.esc(val((l.rep || {})[x.id]))}"></td>`).join("") + `<td class="r lbt">${U.m(E.budgetLigne(p, l))}</td>`
           : `<td><input class="cell r" data-f="budget" inputmode="decimal" value="${U.esc(val(l.budget))}"></td>`) +
         `<td><button class="xbtn" data-rm="${i}" title="Retirer">✕</button></td></tr>`).join("") || `<tr><td colspan="${5 + P_.length}" class="mut c">Aucune ligne : ajoutez-en ou cliquez sur « Lignes types ».</td></tr>`; };
@@ -89,8 +90,8 @@
         { k: "taux", l: "Taux du budget : 1 devise = … " + D.devise, t: "num", v: p.taux, w: "q", ph: "ex. 655,957", h: "Taux de la convention ou du budget approuvé" },
         { k: "methodeTaux", l: "Conversion des dépenses", t: "sel", o: [{ v: "budget", t: "Au taux du budget" }, { v: "moyen", t: "Au taux moyen des fonds reçus" }], v: p.methodeTaux || "budget", w: "q" },
         { k: "decoupage", l: "Budget découpé par", t: "sel", o: [{ v: "aucun", t: "Aucun (budget global)" }, { v: "annee", t: "Année" }, { v: "trimestre", t: "Trimestre" }], v: p.decoupage, w: "q" },
-        { k: "compteTreso", l: "Compte bancaire du projet", t: "sel", o: [{ v: "", t: "— Banque principale —" }, ...tresos.map(c => ({ v: c.id, t: c.id + " · " + c.lib }))], v: p.compteTreso, w: "half" },
-        { k: "compteFin", l: "Compte crédité à la réception des fonds", v: p.compteFin, w: "half", ph: "ex. 7181, 4495, 1411…", list: "dl-comptes" },
+        { k: "compteTreso", l: "Compte bancaire du projet", t: "sel", o: tresoOpts(), v: p.compteTreso, w: "half", add: { label: "Créer un compte", create: () => P.compteForm(null, { prefixe: "5", keepParent: true }), options: tresoOpts } },
+        { k: "compteFin", l: "Compte crédité à la réception des fonds", t: "compte", v: p.compteFin, w: "half", ph: "ex. 7181, 4495, 1411…", add: { label: "Créer un compte", create: () => P.compteForm(null, { keepParent: true }) } },
         { k: "modeleRapport", l: "Modèle de rapport du bailleur", t: "sel", o: Object.entries(BAILLEURS.MODELES).map(([v, t]) => ({ v, t })), v: p.modeleRapport || ((BAILLEURS.trouver(p.bailleur) || {}).modele) || "GEN", w: "half" },
         { k: "tauxIndirect", l: "Coûts indirects (%)", t: "num", v: p.tauxIndirect ?? "", w: "q", ph: "7 (UE)", h: "Union européenne, USAID" }, { k: "tauxCofin", l: "Cofinancement du bailleur (%)", t: "num", v: p.tauxCofin ?? "", w: "q", ph: "100", h: "Union européenne" }],
       after: html, ok: old ? "Enregistrer" : "Créer le projet",
@@ -107,6 +108,11 @@
       },
       onAction: async (a, md) => {
         lireGrille(md); lireEntete(md);
+        if (a.startsWith("addBudgetAccount:")) {
+          const i = +a.split(":")[1], id = await P.compteForm(null, { keepParent: true });
+          if (id) { const comptes = new Set(String(p.lignes[i].comptes || "").split(/[\s,;]+/).filter(Boolean)); comptes.add(id); p.lignes[i].comptes = [...comptes].join(" "); redessine(md); }
+          return;
+        }
         if (a === "addl") { p.lignes.push({ code: "L" + (p.lignes.length + 1), lib: "", comptes: "", budget: "", rep: {} }); }
         if (a === "lbail") { const bl = BAILLEURS.trouver(md.querySelector("[name=bailleur]").value); if (!bl) { U.toast("Choisissez d'abord un bailleur de la liste.", "err"); return; } const ex = new Set(p.lignes.map(l => l.code)); bl.lignes.forEach(t => { if (!ex.has(t.code)) p.lignes.push({ ...t, budget: "", rep: {} }); }); }
         if (a === "types") { const ex = new Set(p.lignes.map(l => l.code)); E.LIGNES_TYPES.forEach(t => { if (!ex.has(t.code)) p.lignes.push({ ...t, budget: "", rep: {} }); }); }
@@ -148,7 +154,8 @@
           devise: v.devise, taux: enDev ? taux : "", methodeTaux: enDev ? v.methodeTaux : "budget", decoupage: P_.length ? v.decoupage : "aucun", compteTreso: v.compteTreso, compteFin: v.compteFin, statut: v.statut, lignes };
         S.put("projets", rec); cree = code; return true;
       } });
-    if (cree) { U.majDatalists(); U.toast(old ? "Projet enregistré." : "Projet " + cree + " créé."); A.route(); }
+    if (cree) { U.majDatalists(); U.toast(old ? "Projet enregistré." : "Projet " + cree + " créé."); if (!opt.keepParent) A.route(); }
+    return cree;
   };
 
   const cellPer = c => `<td class="r"><b class="${c.taux != null && c.taux > 100 ? "neg" : ""}">${U.mz(c.reel)}</b><br><small class="mut">${U.m(c.budget)}${c.budget ? " · " + pct(c.taux) : ""}</small></td>`;
@@ -368,7 +375,7 @@
         { k: "montant", l: "Montant reçu (" + D.devise + ", crédité en banque)", t: "num", v: old ? old.montant : "", req: 1 },
         { k: "ref", l: "Référence (avis de crédit, n° de tranche)", v: old ? old.ref : "" }, { k: "lib", l: "Libellé", v: old ? old.lib : "", ph: "ex. 1re tranche" },
         { k: "post", l: "Comptabiliser la réception", t: "chk", v: old ? !!pcOld : true, w: "full" },
-        { k: "treso", l: "Compte de trésorerie débité", v: pcOld ? pcOld.lignes[0].compte : tresoDe(p0), list: "dl-comptes" }, { k: "fin", l: "Compte crédité", v: pcOld ? pcOld.lignes[1].compte : finDe(p0), list: "dl-comptes", ph: "ex. 7181, 4495" }],
+        { k: "treso", l: "Compte de trésorerie débité", t: "compte", v: pcOld ? pcOld.lignes[0].compte : tresoDe(p0), add: { label: "Créer un compte", create: () => P.compteForm(null, { prefixe: "5", keepParent: true }) } }, { k: "fin", l: "Compte crédité", t: "compte", v: pcOld ? pcOld.lignes[1].compte : finDe(p0), ph: "ex. 7181, 4495", add: { label: "Créer un compte", create: () => P.compteForm(null, { keepParent: true }) } }],
       onChange: (k, v, md) => { if (k === "projet") { md.querySelector("[name=treso]").value = tresoDe(v); md.querySelector("[name=fin]").value = finDe(v); }
         const pr = E.projet(D, old ? old.projet : md.querySelector("[name=projet]").value) || {}; const dev = E.projetEnDevise(D, pr); const g = n => md.querySelector(`[name=${n}]`);
         ["montantDev", "tauxR"].forEach(n => g(n).closest(".f").style.display = dev ? "" : "none");

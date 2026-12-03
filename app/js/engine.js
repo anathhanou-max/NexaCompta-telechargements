@@ -430,6 +430,17 @@
   };
 
   // ---------- stock (CMUP) ----------
+  E.conversionAchat = a => { const n = E.num(a && a.conversionAchat); return n > 0 ? n : 1; };
+  E.qteStockAchat = (a, qte) => E.num(qte) * E.conversionAchat(a);
+  E.coutUnitaireAchat = a => {
+    if (!a) return 0;
+    const cout = a.coutAchat == null || a.coutAchat === "" ? E.num(a.cout) : E.num(a.coutAchat);
+    return cout / E.conversionAchat(a);
+  };
+  E.margeArticle = a => {
+    const cout = E.coutUnitaireAchat(a), prix = E.num(a && a.prix);
+    return { cout, marge: prix - cout, taux: prix > 0 ? (prix - cout) / prix * 100 : null };
+  };
   E.stockEtat = (d, artId, jusquA) => {
     let q = 0, val = 0; const mv = Object.values(d.mouvements || {}).filter(m => !m._del && m.article === artId && (!jusquA || m.date <= jusquA)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a._t || 0) - (b._t || 0));
     for (const m of mv) {
@@ -439,7 +450,7 @@
       else { const cm = q ? val / q : E.num(m.cout); q += qq; val += qq * (E.num(m.cout) || cm); }
       if (Math.abs(q) < 1e-9) { q = 0; val = Math.max(0, val) < 1e-6 ? 0 : val; }
     }
-    return { qte: q, valeur: val, cmup: q > 0 ? val / q : (d.articles[artId] ? E.num(d.articles[artId].cout) : 0) };
+    return { qte: q, valeur: val, cmup: q > 0 ? val / q : E.coutUnitaireAchat(d.articles[artId]) };
   };
 
   // ---------- immobilisations ----------

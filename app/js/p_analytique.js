@@ -44,11 +44,13 @@
     <tr class="tot"><td></td><td>Charges</td>${R.sections.map(s => `<td class="r">${U.m(s.charges)}</td>`).join("")}<td class="r">${U.m(R.total.charges)}</td></tr>
     <tr class="tot"><td></td><td>Résultat</td>${R.sections.map(s => `<td class="r ${s.resultat < 0 ? "neg" : ""}">${U.m(s.resultat)}</td>`).join("")}<td class="r">${U.m(R.total.resultat)}</td></tr>
     <tr><td></td><td class="mut">Marge</td>${R.sections.map(s => `<td class="r mut">${pc(s.marge)}</td>`).join("")}<td class="r mut">${pc(R.total.produits ? E.round(R.total.resultat / R.total.produits * 100, 1) : null)}</td></tr></tbody></table>`;
-  P.secForm = async (id) => {
+  P.secForm = async (id, opt = {}) => {
     const D = d(); const old = id ? D.sections[id] : null;
+    let cree = null;
     await U.modal({ title: old ? "Section " + old.id : "Nouvelle section analytique", w: 560, fields: [{ k: "id", l: "Code (2 à 10 lettres ou chiffres)", v: old ? old.id : "", req: 1, ro: !!old, w: "half" }, { k: "axe", l: "Axe", v: old ? old.axe : "Activité", w: "half", h: "Activité, Site, Chantier, Département…" }, { k: "lib", l: "Intitulé", v: old ? old.lib : "", req: 1, w: "full" }, { k: "actif", l: "Active", t: "chk", v: old ? old.actif !== false : true }],
       onSave: v => { const code = old ? old.id : v.id.trim().toUpperCase(); if (!/^[A-Z0-9_-]{2,10}$/.test(code)) return "Code : 2 à 10 lettres, chiffres ou tirets."; if (!old && D.sections && D.sections[code] && !D.sections[code]._del) return "Ce code existe déjà.";
-        S.put("sections", { ...(old || {}), id: code, lib: v.lib.trim(), axe: v.axe.trim(), actif: !!v.actif }); U.majDatalists(); setTimeout(A.route, 10); return true; } });
+        S.put("sections", { ...(old || {}), id: code, lib: v.lib.trim(), axe: v.axe.trim(), actif: !!v.actif }); cree = code; U.majDatalists(); if (!opt.keepParent) setTimeout(A.route, 10); return true; } });
+    return cree;
   };
   P.cleForm = async (i) => {
     const D = d(); const L = (D.repartitions || []).slice(); const old = i != null ? L[i] : null; const secs = E.sections(D);
@@ -106,10 +108,10 @@
   P.budForm = async () => {
     const D = d(); const an = E.anneeExo(D); const B = E.budget(D, an); const mois = E.moisExo(D);
     const L = B ? JSON.parse(JSON.stringify(B.lignes)) : []; if (!L.length) L.push({ compte: "", section: "", m: Array(12).fill(0) });
-    const secOpts = `<option value="">—</option>` + E.sections(D).map(s => `<option value="${U.esc(s.id)}">${U.esc(s.id)}</option>`).join("");
-    const row = (l, i) => `<tr data-i="${i}"><td><input class="cell mono" data-f="compte" list="dl-comptes" value="${U.esc(l.compte)}" style="width:90px"></td><td>${E.sections(D).length ? `<select class="cell" data-f="section">${secOpts.replace(`value="${U.esc(l.section || "")}"`, `value="${U.esc(l.section || "")}" selected`)}</select>` : ""}</td><td><input class="cell r" data-f="an" value="${E.round(l.m.reduce((a, x) => a + E.num(x), 0), 2) || ""}" style="width:110px" title="Total annuel : réparti à parts égales"></td>${l.m.map((x, k) => `<td><input class="cell r" data-m="${k}" value="${E.num(x) || ""}" style="width:84px"></td>`).join("")}<td><button class="x" data-rm="${i}">✕</button></td></tr>`;
+    const secOpts = selected => `<option value="">—</option>` + E.sections(D).map(s => `<option value="${U.esc(s.id)}" ${s.id === selected ? "selected" : ""}>${U.esc(s.id)}</option>`).join("");
+    const row = (l, i) => `<tr data-i="${i}"><td><div class="ref-input"><input class="cell mono" data-f="compte" list="dl-comptes" value="${U.esc(l.compte)}" style="width:90px"><button type="button" class="ref-add" data-act="createBudgetAccount:${i}" title="Créer un compte sans fermer le budget">+</button></div></td><td><div class="ref-input"><select class="cell" data-f="section">${secOpts(l.section || "")}</select><button type="button" class="ref-add" data-act="createBudgetSection:${i}" title="Créer une section sans fermer le budget">+</button></div></td><td><input class="cell r" data-f="an" value="${E.round(l.m.reduce((a, x) => a + E.num(x), 0), 2) || ""}" style="width:110px" title="Total annuel : réparti à parts égales"></td>${l.m.map((x, k) => `<td><input class="cell r" data-m="${k}" value="${E.num(x) || ""}" style="width:84px"></td>`).join("")}<td><button class="x" data-rm="${i}">✕</button></td></tr>`;
     const html = `<p class="mut sm">Saisissez le total annuel (réparti à parts égales sur 12 mois) ou ajustez chaque mois. Compte : un compte de charges ou de produits, ou un regroupement (ex. 60 pour tous les achats).</p>
-      <div class="tscroll"><table class="t ed"><thead><tr><th>Compte</th><th>${E.sections(D).length ? "Section" : ""}</th><th class="r">Année</th>${mois.map(m => `<th class="r">${m.slice(5)}/${m.slice(2, 4)}</th>`).join("")}<th></th></tr></thead><tbody id="bl">${L.map(row).join("")}</tbody></table></div>${U.btn("+ Ajouter une ligne", "ghost sm", "addl")}`;
+      <div class="tscroll"><table class="t ed"><thead><tr><th>Compte</th><th>Section</th><th class="r">Année</th>${mois.map(m => `<th class="r">${m.slice(5)}/${m.slice(2, 4)}</th>`).join("")}<th></th></tr></thead><tbody id="bl">${L.map(row).join("")}</tbody></table></div>${U.btn("+ Ajouter une ligne", "ghost sm", "addl")}`;
     await U.modal({ title: "Budget de l'exercice " + U.d(D.exoDebut) + " – " + U.d(D.exoFin), w: 1250, html,
       onOpen: md => {
         const tb = md.querySelector("#bl");
@@ -120,7 +122,12 @@
         tb.addEventListener("change", e => { if (e.target.dataset.f === "section") L[+e.target.closest("tr").dataset.i].section = e.target.value; });
         md.addEventListener("click", e => { const r = e.target.closest("[data-rm]"); if (r) { L.splice(+r.dataset.rm, 1); tb.innerHTML = L.map(row).join(""); } });
       },
-      onAction: (a, md) => { if (a === "addl") { L.push({ compte: "", section: "", m: Array(12).fill(0) }); md.querySelector("#bl").innerHTML = L.map(row).join(""); md.querySelector("#bl tr:last-child [data-f=compte]").focus(); } },
+      onAction: async (a, md) => {
+        if (a === "addl") { L.push({ compte: "", section: "", m: Array(12).fill(0) }); md.querySelector("#bl").innerHTML = L.map(row).join(""); md.querySelector("#bl tr:last-child [data-f=compte]").focus(); return; }
+        const [action, index] = a.split(":"); const line = L[+index]; if (!line) return;
+        if (action === "createBudgetAccount") { const id = await P.compteForm(null, { keepParent: true }); if (id) { line.compte = id; md.querySelector("#bl").innerHTML = L.map(row).join(""); md.querySelector(`#bl tr[data-i="${+index}"] [data-f=compte]`).focus(); } }
+        if (action === "createBudgetSection") { const id = await P.secForm(null, { keepParent: true }); if (id) { line.section = id; md.querySelector("#bl").innerHTML = L.map(row).join(""); md.querySelector(`#bl tr[data-i="${+index}"] [data-f=section]`).focus(); } }
+      },
       onSave: () => {
         const out = L.filter(l => l.compte || l.m.some(x => E.num(x)));
         for (const [i, l] of out.entries()) { if (!/^[678]\d*$/.test(l.compte)) return "Ligne " + (i + 1) + " : compte de charges ou de produits attendu (classes 6, 7 ou 8)."; if (l.m.some(x => E.num(x) < 0)) return "Ligne " + (i + 1) + " : montants négatifs interdits."; }

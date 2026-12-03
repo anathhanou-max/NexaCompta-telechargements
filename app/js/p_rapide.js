@@ -16,23 +16,38 @@
   P.qs = { render(host) {
     const D = d(); P._qs = P._qs || { sens: "dep" }; const st = P._qs;
     const pri = [E.liaison(D, 8), E.liaison(D, 7)]; // caisse puis banque en premier ; placements (50), crédits (56) et dépréciations (59) exclus
-    const tre = P.comptesTreso().filter(t => !/^(50|51|56|59)/.test(t.v)).sort((a, b) => ((pri.indexOf(a.v) + 1 || 9) - (pri.indexOf(b.v) + 1 || 9)) || a.v.localeCompare(b.v)); const nat = natures(D, st.sens);
+    let tre = P.comptesTreso().filter(t => !/^(50|51|56|59)/.test(t.v)).sort((a, b) => ((pri.indexOf(a.v) + 1 || 9) - (pri.indexOf(b.v) + 1 || 9)) || a.v.localeCompare(b.v)); const nat = natures(D, st.sens);
     const recents = S.vals("pieces").filter(p => p.origine && p.origine.type === "Saisie rapide").sort((a, b) => (b._u || 0) - (a._u || 0)).slice(0, 8);
     host.innerHTML = A.entete("Saisie rapide", "Une dépense ou une recette : l'écriture est passée pour vous", "") +
       `<div class="qs card"><div class="qsens"><button class="${st.sens === "dep" ? "on dep" : ""}" data-sens="dep">− Dépense</button><button class="${st.sens === "rec" ? "on rec" : ""}" data-sens="rec">+ Recette</button></div>
       <label class="qlab">Montant (${U.esc(D.devise)})</label><input class="qmt" name="mt" inputmode="decimal" autocomplete="off" placeholder="0">
       <label class="qlab">${st.sens === "dep" ? "Pour quoi ?" : "Quelle recette ?"}</label><div class="qnat">${nat.map(([l, c, id], i) => `<button data-nat="${U.esc(id)}" data-compte="${U.esc(c)}" data-nom="${U.esc(l)}" class="${i === 0 ? "on" : ""}">${U.esc(l)}</button>`).join("")}<button data-nat="" data-compte="" data-nom="" class="${nat.length ? "" : "on"}">Autre…</button></div>
-      <div class="qautre" style="${nat.length ? "display:none" : ""}"><label class="qlab">Compte</label><input name="cpt" list="dl-comptes" class="mono" autocomplete="off" placeholder="N° de compte"></div>
-      <label class="qlab">${st.sens === "dep" ? "Payé par" : "Encaissé sur"}</label><div class="qnat qtre">${tre.map((t, i) => `<button data-tre="${U.esc(t.v)}" class="${i === 0 ? "on" : ""}">${U.esc(t.t)}</button>`).join("")}</div>
+      <div class="qautre" style="${nat.length ? "display:none" : ""}"><label class="qlab">Compte</label><div class="ref-input"><input name="cpt" list="dl-comptes" class="mono" autocomplete="off" placeholder="N° de compte"><button type="button" class="ref-add" data-qs-create="compte" title="Créer un compte sans quitter la saisie">+ Créer</button></div></div>
+      <label class="qlab">${st.sens === "dep" ? "Payé par" : "Encaissé sur"}</label><div class="qnat qtre">${tre.map((t, i) => `<button data-tre="${U.esc(t.v)}" class="${i === 0 ? "on" : ""}">${U.esc(t.t)}</button>`).join("")}</div><button type="button" class="ref-add" data-qs-create="treso">+ Créer un compte de trésorerie</button>
       <div class="fg"><div class="f half"><label>Date</label><input type="date" name="date" value="${P.qsDate(D)}"></div><div class="f half"><label>Libellé (facultatif)</label><input name="lib" autocomplete="off" placeholder="ex. Carburant moto"></div>
-      <div class="f full"><label>${st.sens === "dep" ? "Fournisseur" : "Client"} (facultatif)</label><input name="tiers" list="dl-tiers" autocomplete="off"></div></div>
+      <div class="f full"><label>${st.sens === "dep" ? "Fournisseur" : "Client"} (facultatif)</label><div class="ref-input"><input name="tiers" list="dl-tiers" autocomplete="off"><button type="button" class="ref-add" data-qs-create="tiers">+ Créer</button></div></div></div>
       <button class="b pri qok" data-act="ok">Enregistrer</button><p class="mut sm" id="qinfo"></p></div>
       ${recents.length ? `<div class="ch2">Dernières saisies rapides</div><div class="card tcard"><table class="t"><tbody>${recents.map(p => { const l = p.lignes.find(x => !/^5/.test(x.compte)) || p.lignes[0]; const m = p.lignes.filter(x => /^5/.test(x.compte)).reduce((a, x) => a + E.num(x.d) - E.num(x.c), 0); return `<tr data-id="${p.id}"><td>${U.d(p.date)}</td><td>${U.esc(p.lib)}</td><td class="mono mut">${U.esc(l.compte)}</td><td class="r ${m < 0 ? "neg" : "g"}">${U.m(m)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}`;
     const q = s => host.querySelector(s); let nature = nat.length ? nat[0][1] : "", nomNat = nat.length ? nat[0][0] : "", treso = tre.length ? tre[0].v : "";
+    const drawTreso = () => { const pri = [E.liaison(D, 8), E.liaison(D, 7)]; tre = P.comptesTreso().filter(t => !/^(50|51|56|59)/.test(t.v)).sort((a, b) => ((pri.indexOf(a.v) + 1 || 9) - (pri.indexOf(b.v) + 1 || 9)) || a.v.localeCompare(b.v)); q(".qtre").innerHTML = tre.map(t => `<button data-tre="${U.esc(t.v)}" class="${t.v === treso ? "on" : ""}">${U.esc(t.t)}</button>`).join(""); treHandlers(); };
+    const treHandlers = () => q(".qtre").querySelectorAll("[data-tre]").forEach(b => b.onclick = () => { q(".qtre").querySelectorAll("[data-tre]").forEach(x => x.classList.remove("on")); b.classList.add("on"); treso = b.dataset.tre; info(); });
     const info = () => { const c = nature || q("[name=cpt]").value.trim(); q("#qinfo").textContent = c && treso ? "Écriture : " + (st.sens === "dep" ? "débit " + c + " / crédit " + treso : "débit " + treso + " / crédit " + c) + " · journal " + E.journalTreso(D, treso) : ""; };
     host.querySelectorAll("[data-sens]").forEach(b => b.onclick = () => { st.sens = b.dataset.sens; P.qs.render(host); });
     host.querySelectorAll("[data-nat]").forEach(b => b.onclick = () => { host.querySelectorAll("[data-nat]").forEach(x => x.classList.remove("on")); b.classList.add("on"); nature = b.dataset.compte; nomNat = b.dataset.nom; q(".qautre").style.display = nature ? "none" : ""; if (!nature) q("[name=cpt]").focus(); info(); });
-    host.querySelectorAll("[data-tre]").forEach(b => b.onclick = () => { host.querySelectorAll("[data-tre]").forEach(x => x.classList.remove("on")); b.classList.add("on"); treso = b.dataset.tre; info(); });
+    treHandlers();
+    host.querySelectorAll("[data-qs-create]").forEach(b => b.onclick = () => A.action(async () => {
+      let value;
+      if (b.dataset.qsCreate === "compte") {
+        const current = q("[name=cpt]").value.trim(), parent = E.compte(D, current) ? current : null;
+        value = await P.compteForm(null, { ...(parent ? { parent } : {}), keepParent: true });
+        if (value) { nature = ""; q(".qautre").style.display = ""; q("[name=cpt]").value = value; }
+      } else if (b.dataset.qsCreate === "treso") {
+        value = await P.compteForm(null, { prefixe: "5", keepParent: true });
+        if (value) { treso = value; drawTreso(); }
+      } else if (b.dataset.qsCreate === "tiers") value = await P.tiersForm(null, { type: st.sens === "dep" ? "Fournisseur" : "Client", keepParent: true });
+      if (b.dataset.qsCreate === "tiers" && value) q("[name=tiers]").value = value;
+      info();
+    }));
     q("[name=cpt]").oninput = info; info(); setTimeout(() => q(".qmt").focus(), 50);
     host.querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = () => location.hash = "#/sai/" + tr.dataset.id);
     q("[data-act=ok]").onclick = () => A.action(async () => {

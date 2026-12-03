@@ -27,7 +27,7 @@
   P.jrnForm = async (id) => {
     const D = d(); const old = id ? D.journaux[id] : null;
     await U.modal({ title: old ? "Journal " + old.code : "Nouveau journal", sub: "Exemple : BQ2 pour un deuxième compte bancaire, MM pour Mobile Money", w: 620,
-      fields: [{ k: "code", l: "Code (2 à 5 caractères)", v: old ? old.code : "", req: 1, ro: !!old }, { k: "type", l: "Type", t: "sel", o: E.TYPES_JOURNAL.filter(t => t !== "À-nouveaux" || (old && old.type === t)), v: old ? old.type : "Opérations diverses", ro: old && old.systeme }, { k: "lib", l: "Libellé", v: old ? old.lib : "", req: 1, w: "full" }, { k: "compte", l: "Compte de trésorerie (journaux de banque, caisse, Mobile Money)", t: "compte", v: old ? old.compte : "", w: "full", h: "Les règlements passés sur ce compte iront dans ce journal." }],
+      fields: [{ k: "code", l: "Code (2 à 5 caractères)", v: old ? old.code : "", req: 1, ro: !!old }, { k: "type", l: "Type", t: "sel", o: E.TYPES_JOURNAL.filter(t => t !== "À-nouveaux" || (old && old.type === t)), v: old ? old.type : "Opérations diverses", ro: old && old.systeme }, { k: "lib", l: "Libellé", v: old ? old.lib : "", req: 1, w: "full" }, { k: "compte", l: "Compte de trésorerie (journaux de banque, caisse, Mobile Money)", t: "compte", v: old ? old.compte : "", w: "full", h: "Les règlements passés sur ce compte iront dans ce journal.", add: { label: "Créer un compte", create: () => P.compteForm(null, { prefixe: "5", keepParent: true }) } }],
       onSave: v => {
         const code = (v.code || "").toUpperCase().replace(/\s+/g, "");
         if (!/^[A-Z0-9]{2,5}$/.test(code)) return "Code : 2 à 5 lettres ou chiffres.";
@@ -158,6 +158,7 @@
     const parent0 = opt.parent ? E.compte(D, opt.parent) : null;
     const num0 = old ? old.id : parent0 ? P.prochainSousCompte(D, parent0.id) : (opt.prefixe || "");
     const titre = old ? "Compte " + old.id : parent0 ? "Nouveau sous-compte de " + parent0.id + " – " + parent0.lib : "Nouveau compte";
+    let cree = null;
     await U.modal({ title: titre, sub: "Plan " + D.ref + (old ? (old.perso ? " · compte créé" : " · compte du référentiel") : ""), w: 680,
       fields: [{ k: "id", l: "Numéro de compte", v: num0, req: 1, ro: old && !renum, h: old ? (renum ? "Numéro modifiable : le compte n'a jamais été utilisé" + (enfants.length ? " (ses " + enfants.length + " sous-compte(s) seront renumérotés aussi)" : "") : "Numéro verrouillé : " + (usages[0] || "un sous-compte est utilisé")) : "2 à 12 chiffres, commençant par la classe" },
         { k: "parent", l: "Compte parent", v: "", ro: true }, { k: "lib", l: "Intitulé du compte", v: old ? old.lib : (parent0 ? parent0.lib + " – " : ""), req: 1, w: "full" },
@@ -186,8 +187,9 @@
           U.toast("Compte renuméroté : " + old.id + " → " + num + (enfants.length ? " (+" + enfants.length + " sous-compte(s))" : "") + ".");
         } else { S.put("plan", rec); U.toast(old ? "Compte " + num + " modifié." : "Compte " + num + " créé."); }
         if (parent0) { P._pln = P._pln || {}; P._pln.ouverts = P._pln.ouverts || {}; for (let p = parent0; p; p = P.parentDe(D, p.id)) P._pln.ouverts[p.id] = true; }
-        U.majDatalists(); setTimeout(A.route, 10); return true;
+        cree = num; U.majDatalists(); if (!opt.keepParent) setTimeout(A.route, 10); return true;
       } });
+    return cree;
   };
 
   // ================= RAPPROCHEMENT BANCAIRE =================

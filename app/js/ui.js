@@ -34,26 +34,60 @@
 
   // ---------- modales ----------
   let zModal = 100;
+  const modals = [];
   U.modal = (o) => new Promise(resolve => {
+    const previousFocus = document.activeElement;
+    const fields = o.fields && o.fields.map(f => {
+      if (f.add || f.t !== "compte" || !window.PAGES || typeof window.PAGES.compteForm !== "function") return f;
+      return { ...f, add: { label: "Créer un compte", create: () => window.PAGES.compteForm(null, { keepParent: true }) } };
+    });
     const ov = document.createElement("div"); ov.className = "ov"; ov.style.zIndex = ++zModal;
     const md = document.createElement("div"); md.className = "modal"; md.style.width = (o.w || 640) + "px"; md.style.zIndex = ++zModal;
+    modals.push(md);
     md.innerHTML = `<div class="mh"><div><h2>${U.esc(o.title)}</h2>${o.sub ? `<p>${U.esc(o.sub)}</p>` : ""}</div><button class="x" data-x>✕</button></div>
-      <div class="mb">${o.html || ""}${o.fields ? `<div class="fg">${o.fields.map(U.field).join("")}</div>` : ""}${o.after || ""}<div class="merr"></div></div>
+      <div class="mb">${o.html || ""}${fields ? `<div class="fg">${fields.map(U.field).join("")}</div>` : ""}${o.after || ""}<div class="merr"></div></div>
       <div class="mf">${o.left || ""}<span class="grow"></span>${(o.btns || [["Annuler", "sec", "cancel"], [o.ok || "Enregistrer", "pri", "ok"]]).map(b => U.btn(b[0], b[1], b[2])).join("")}</div>`;
     document.body.appendChild(ov); document.body.appendChild(md);
     let dirty = false; md.addEventListener("input", () => dirty = true);
     if (o.onChange) { const ch = e => { const n = e.target && e.target.name; if (n) o.onChange(n, e.target.type === "checkbox" ? e.target.checked : e.target.value, md); }; md.addEventListener("input", ch); md.addEventListener("change", ch); setTimeout(() => o.onChange("", "", md), 0); }
-    const close = v => { ov.remove(); md.remove(); document.removeEventListener("keydown", key); resolve(v); };
+    const close = v => {
+      ov.remove(); md.remove(); document.removeEventListener("keydown", key);
+      const i = modals.indexOf(md); if (i !== -1) modals.splice(i, 1);
+      if (previousFocus && previousFocus.isConnected && previousFocus.focus) setTimeout(() => previousFocus.focus(), 0);
+      resolve(v);
+    };
     const err = md.querySelector(".merr");
+    const isTop = () => modals[modals.length - 1] === md;
     const tryOk = async (act) => {
       const vals = U.formVals(md);
-      if (o.fields) for (const f of o.fields) if (f.req && (vals[f.k] === "" || vals[f.k] == null) && f.t !== "chk") { err.textContent = "Champ obligatoire : " + f.l; const el = md.querySelector(`[name="${f.k}"]`); el && el.focus(); return; }
+      if (fields) for (const f of fields) if (f.req && (vals[f.k] === "" || vals[f.k] == null) && f.t !== "chk") { err.textContent = "Champ obligatoire : " + f.l; const el = md.querySelector(`[name="${f.k}"]`); el && el.focus(); return; }
       if (o.onSave) { let r; try { r = await o.onSave(vals, act, md); } catch (e) { r = e.message; } if (typeof r === "string") { err.textContent = r; return; } if (r === false) return; close(r === true || r === undefined ? vals : r); }
       else close(vals);
     };
-    const key = e => { if (e.key === "Escape" && md.style.zIndex == zModal) { e.preventDefault(); md.querySelector("[data-act=cancel],[data-x]").click(); } if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && md.style.zIndex == zModal) { e.preventDefault(); tryOk("ok"); } };
+    const key = e => { if (e.key === "Escape" && isTop()) { e.preventDefault(); md.querySelector("[data-act=cancel],[data-x]").click(); } if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && isTop()) { e.preventDefault(); tryOk("ok"); } };
     document.addEventListener("keydown", key);
     md.addEventListener("click", async e => {
+      const createButton = e.target.closest("[data-ref-create]");
+      if (createButton) {
+        const key = createButton.dataset.refCreate;
+        const field = (fields || []).find(f => f.k === key);
+        const add = field && field.add;
+        if (!add || typeof add.create !== "function") return;
+        err.textContent = "";
+        try {
+          const value = await add.create(U.formVals(md), md);
+          if (value == null || value === "") return;
+          const input = md.querySelector(`[name="${key}"]`);
+          if (!input) return;
+          if (add.options) input.innerHTML = U.optionsHtml(add.options(), input.value);
+          input.value = String(add.value ? add.value(value) : value);
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          setTimeout(() => input.focus(), 0);
+        } catch (ex) {
+          err.textContent = ex.message || String(ex);
+        }
+        return;
+      }
       if (o.onClick && e.target.closest("[data-rm]")) { o.onClick(e, md); return; }
       const b = e.target.closest("[data-act],[data-x]"); if (!b) return;
       const act = b.dataset.act || "cancel";
@@ -71,7 +105,7 @@
   U.field = f => {
     const w = f.w || "half", v = f.v == null ? "" : f.v, n = `name="${f.k}"`, ro = f.ro ? "readonly" : "";
     let inner;
-    if (f.t === "sel") inner = `<select ${n} ${f.ro ? "disabled" : ""}>${(f.o || []).map(o => { const ov = typeof o === "object" ? o.v : o, ot = typeof o === "object" ? o.t : o; return `<option value="${U.esc(ov)}" ${String(ov) === String(v) ? "selected" : ""}>${U.esc(ot)}</option>`; }).join("")}</select>`;
+    if (f.t === "sel") inner = `<select ${n} ${f.ro ? "disabled" : ""}>${U.optionsHtml(f.o || [], v)}</select>`;
     else if (f.t === "date") inner = `<input type="date" ${n} value="${U.esc(v)}" ${ro}>`;
     else if (f.t === "num") inner = `<input type="text" inputmode="decimal" class="r" ${n} value="${U.esc(v)}" ${ro} placeholder="${U.esc(f.ph || "")}">`;
     else if (f.t === "area") inner = `<textarea ${n} rows="${f.rows || 3}" ${ro}>${U.esc(v)}</textarea>`;
@@ -80,8 +114,15 @@
     else if (f.t === "compte") inner = `<input type="text" ${n} value="${U.esc(v)}" list="dl-comptes" class="mono" autocomplete="off" ${ro} placeholder="${U.esc(f.ph || "N° ou intitulé")}">`;
     else if (f.t === "html") inner = f.html;
     else inner = `<input type="${f.t === "pwd" ? "password" : f.t === "email" ? "email" : "text"}" ${n} value="${U.esc(v)}" ${ro} placeholder="${U.esc(f.ph || "")}" ${f.list ? `list="${f.list}"` : ""} autocomplete="off">`;
-    return `<div class="f ${w}">${f.t === "chk" ? "" : `<label>${U.esc(f.l)}${f.req ? ' <em>*</em>' : ""}</label>`}${inner}${f.h ? `<small>${U.esc(f.h)}</small>` : ""}</div>`;
+    const heading = f.t === "chk" ? "" : f.add && !f.ro
+      ? `<div class="fhead"><label>${U.esc(f.l)}${f.req ? ' <em>*</em>' : ""}</label><button type="button" class="ref-add" data-ref-create="${U.esc(f.k)}">+ ${U.esc(f.add.label || "Créer")}</button></div>`
+      : `<label>${U.esc(f.l)}${f.req ? ' <em>*</em>' : ""}</label>`;
+    return `<div class="f ${w}">${heading}${inner}${f.h ? `<small>${U.esc(f.h)}</small>` : ""}</div>`;
   };
+  U.optionsHtml = (options, selected) => options.map(o => {
+    const value = typeof o === "object" ? o.v : o, label = typeof o === "object" ? o.t : o;
+    return `<option value="${U.esc(value)}" ${String(value) === String(selected) ? "selected" : ""}>${U.esc(label)}</option>`;
+  }).join("");
   U.formVals = root => {
     const o = {};
     root.querySelectorAll("input[name],select[name],textarea[name]").forEach(el => {

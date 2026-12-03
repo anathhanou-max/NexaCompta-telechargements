@@ -88,7 +88,7 @@ section{padding:64px 0}section h2{font-size:30px;margin:0 0 8px;letter-spacing:-
 .flow-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
 .flow-step{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);border-radius:12px;padding:14px}
 .flow-step b{display:block;color:var(--teal2);margin-bottom:3px}
-.flow-note{margin:18px 0 0;color:#c9d6ea;font-size:13px}
+.flow-note{margin:18px 0 0;color:#c9d6ea;font-size:13px}.ref-note{margin:18px 0 0;color:var(--mut);font-size:13px}
 .faq details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:10px 0}
 .faq summary{font-weight:700;cursor:pointer}.faq p{margin:10px 0 0;color:#334155}
 .alt{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -101,14 +101,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
 <body>
 <header class="top"><div class="wrap">
   <a class="marque" href="./"><img src="logo.png" alt=""><b>Nexa<span>Compta</span></b></a>
-  <nav class="nav"><a href="#telecharger">Télécharger</a><a href="#fonctions">Fonctions</a><a href="#questions">Questions</a><a href="mailto:anath.hanou@gmail.com">Contact</a></nav>
+  <nav class="nav"><a href="#telecharger">Télécharger</a><a href="#fonctions">Fonctions</a><a href="#referentiels">Référentiels</a><a href="#questions">Questions</a><a href="mailto:anath.hanou@gmail.com">Contact</a></nav>
 </div></header>
 
 <div class="hero"><div class="wrap">
   <div>
     <span class="badge">Essai gratuit de 30 jours · sans carte bancaire</span>
     <h1>La comptabilité de votre entreprise, <em>avec ou sans Internet</em></h1>
-    <p class="lead">Facturez, suivez vos règlements et retrouvez automatiquement les écritures correspondantes dans vos journaux. Comptabilité SYSCOHADA, états financiers, liasse fiscale DGI, TVA, paie et stock. Vos données restent sur votre appareil ; la sauvegarde en ligne est facultative.</p>
+    <p class="lead">Facturez, suivez vos règlements et retrouvez automatiquement les écritures correspondantes dans vos journaux. Comptabilité sur plusieurs référentiels ; génération des états financiers et de la liasse pour les dossiers SYSCOHADA. TVA, paie et stock. Vos données restent sur votre appareil ; la sauvegarde en ligne est facultative.</p>
     <div class="cta">
       <a class="btn pri" id="btnPrincipal" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg><span>Télécharger NexaCompta</span></a>
       <a class="btn sec" id="btnSecond" href="#telecharger">Autres plateformes</a>
@@ -156,7 +156,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
   <div class="fonctions">
     <div class="f"><span class="p">1</span><b>Comptabilité de bout en bout</b><p>Saisie rapide, journaux, grand livre, balance, lettrage, rapprochement bancaire, contrôle des équilibres, clôture, à-nouveaux et export des écritures.</p></div>
     <div class="f"><span class="p">2</span><b>Factures reliées à la comptabilité</b><p>Devis, factures de vente et d'achat, avoirs, TVA et AIB. À la validation, l'écriture équilibrée est générée et liée à la facture ; le règlement crée sa propre écriture.</p></div>
-    <div class="f"><span class="p">3</span><b>États financiers et liasse DGI</b><p>États SYSCOHADA, PCG, IFRS et CGNC selon le dossier. Liasse DGI au format Excel et fichier XML pour e-services, avec contrôles de cohérence.</p></div>
+    <div class="f"><span class="p">3</span><b>États financiers et liasse SYSCOHADA</b><p>Pour les dossiers SYSCOHADA, générez les états financiers et la liasse fiscale SYSCOHADA. Le module dédié prépare aussi la liasse DGI e-services du Bénin (Excel et XML). Ces états et liasses ne sont pas générés pour les autres référentiels.</p></div>
     <div class="f"><span class="p">4</span><b>Fiscalité et déclarations</b><p>TVA, AIB, impôt sur salaires, cotisations sociales, patente, TFU, impôt sur les sociétés et échéances selon le pays et le dossier.</p></div>
     <div class="f"><span class="p">5</span><b>Trésorerie et rapprochement bancaire</b><p>Encaissements, paiements et reçus, dont Mobile Money. Import de relevés, pointage et création d'écritures manquantes.</p></div>
     <div class="f"><span class="p">6</span><b>Stock, ventes et achats</b><p>Articles, mouvements, inventaire et valorisation du stock. Les articles et comptes associés peuvent alimenter les factures et leurs écritures.</p></div>
@@ -164,6 +164,21 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
     <div class="f"><span class="p">8</span><b>Projets et bailleurs</b><p>Budgets par ligne, dépenses imputées aux projets, fonds reçus, suivi de trésorerie et rapports financiers.</p></div>
     <div class="f"><span class="p">9</span><b>Import, équipe et sauvegarde</b><p>Reprise de balances et journaux Hypersoft, rôles utilisateurs, droits par compte, périodes verrouillées et sauvegarde en ligne facultative.</p></div>
   </div>
+</div></section>
+
+<section class="alt" id="referentiels"><div class="wrap">
+  <h2>Choisissez votre référentiel comptable</h2>
+  <p class="sous">NexaCompta propose sept référentiels et des plans comptables adaptés à plusieurs normes et pays. Les journaux, le grand livre et les balances restent disponibles quel que soit le référentiel choisi.</p>
+  <div class="fonctions">
+    <div class="f"><b>SYSCOHADA révisé</b><p>Référentiel OHADA, avec génération des états financiers et de la liasse fiscale SYSCOHADA.</p></div>
+    <div class="f"><b>PCG</b><p>Plan comptable général, avec la déclinaison du PCG de Djibouti (2012).</p></div>
+    <div class="f"><b>PCG Madagascar</b><p>Plan comptable adapté au référentiel malgache.</p></div>
+    <div class="f"><b>CGNC</b><p>Plan comptable général marocain.</p></div>
+    <div class="f"><b>IFRS</b><p>Référentiel international d'information financière.</p></div>
+    <div class="f"><b>US GAAP</b><p>Principes comptables généralement admis aux États-Unis.</p></div>
+    <div class="f"><b>CA GAAP</b><p>Référentiel comptable canadien.</p></div>
+  </div>
+  <p class="ref-note">À noter : la génération des états financiers normalisés et de la liasse est actuellement disponible pour le référentiel SYSCOHADA uniquement.</p>
 </div></section>
 
 <section class="flow" id="parcours"><div class="wrap">

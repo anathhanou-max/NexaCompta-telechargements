@@ -60,6 +60,17 @@
       const { r, j } = await appel(C.supabaseUrl + "/auth/v1/resend?redirect_to=" + encodeURIComponent(this.urlConfirmation()), { method: "POST", headers: this.h(false), body: JSON.stringify({ type: "signup", email, options: { emailRedirectTo: this.urlConfirmation() } }) });
       if (!r.ok) throw new Error(this.erreur(j, r)); return true;
     },
+    async demanderReset(email) {
+      const { r, j } = await appel(C.supabaseUrl + "/auth/v1/recover", { method: "POST", headers: this.h(false), body: JSON.stringify({ email }) });
+      if (!r.ok) throw new Error(this.erreur(j, r)); return true;
+    },
+    async reinitialiser(email, code, mdp) {
+      const { r, j } = await appel(C.supabaseUrl + "/auth/v1/verify", { method: "POST", headers: this.h(false), body: JSON.stringify({ type: "recovery", email, token: String(code).replace(/\D/g, "") }) });
+      if (!r.ok) throw new Error(this.erreur(j, r));
+      const maj = await appel(C.supabaseUrl + "/auth/v1/user", { method: "PUT", headers: { apikey: C.supabaseKey, Authorization: "Bearer " + j.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ password: mdp }) });
+      if (!maj.r.ok) throw new Error(this.erreur(maj.j, maj.r));
+      return true;
+    },
     garder(j) { Object.assign(cfg(), { mode: "supabase", url: C.supabaseUrl, token: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: ((j.user && j.user.email) || cfg().email || "").toLowerCase() }); return S.saveApp(); },
     async rafraichir() {
       if (!cfg().refresh) throw new Error("Session expirée : reconnectez-vous.");
@@ -95,30 +106,60 @@
     essai: d => SupaB.rpc("nexa_essai", { p_debut: d }),
   };
   // appel d'une fonction Edge ; si elle ne répond pas alors qu'Internet et Supabase répondent, on le dit clairement
-  SupaB.fonction = async (nom, body) => {
+  SupaB.fonction = async (nom, body, auth = false) => {
     let res;
-    try { res = await appel(C.supabaseUrl + "/functions/v1/" + nom, { method: "POST", headers: SupaB.h(false), body: JSON.stringify(body) }); }
+    try { res = await appel(C.supabaseUrl + "/functions/v1/" + nom, { method: "POST", headers: SupaB.h(auth), body: JSON.stringify(body) }); }
     catch (e) {
       if (!navigator.onLine) throw new Error("Pas de connexion Internet : connectez ce poste pour payer ou activer une licence.");
       let supaOk = false; try { supaOk = (await fetch(C.supabaseUrl + "/auth/v1/health", { headers: { apikey: C.supabaseKey } })).ok; } catch (x) {}
       console.error("Fonction Edge « " + nom + " » injoignable", e);
+      const service = { paiement: "paiement", admin: "gestion des comptes" }[nom] || "licence";
       const ct = [C.contactEmail, C.contactTel].filter(Boolean).join(" · ");
-      throw new Error(supaOk ? "Le service de " + (nom === "paiement" ? "paiement" : "licence") + " est momentanément indisponible. Réessayez dans quelques minutes" + (ct ? " ou contactez-nous : " + ct : "") + "." : "Service en ligne injoignable. Vérifiez la connexion Internet.");
+      throw new Error(supaOk ? "Le service de " + service + " est momentanément indisponible. Réessayez dans quelques minutes" + (ct ? " ou contactez-nous : " + ct : "") + "." : "Service en ligne injoignable. Vérifiez la connexion Internet.");
     }
     const { r, j } = res;
-    if (r.status === 401 || r.status === 404) { console.error("Fonction Edge « " + nom + " » :", r.status, j); throw new Error("Le service de " + (nom === "paiement" ? "paiement" : "licence") + " n'est pas encore activé sur le serveur (erreur " + r.status + ")."); }
+    if (r.status === 401 && nom === "admin") throw new Error("Session expirée : reconnectez-vous au compte administrateur.");
+    if (r.status === 401 || r.status === 404) { console.error("Fonction Edge « " + nom + " » :", r.status, j); const service = { paiement: "paiement", admin: "gestion des comptes" }[nom] || "licence"; throw new Error("Le service de " + service + " n'est pas encore activé sur le serveur (erreur " + r.status + ")."); }
     if (!r.ok) throw new Error(SupaB.erreur(j, r)); return j;
   };
   const B = () => Y.cloud() ? SupaB : NodeB;
+  const ancrerEssai = async j => {
+    if (!window.ESSAI) return;
+    const dateCompte = j && j.user && String(j.user.created_at || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateCompte)) await ESSAI.integrer(dateCompte);
+    try { await ESSAI.serveur(); S.app.essaiErreur = ""; }
+    catch (e) { S.app.essaiErreur = e.message; console.error("Vérification de l'essai en ligne impossible", e); }
+  };
 
   // ---------- achat de licence (FedaPay) ----------
   Y.achatPossible = () => Y.cloud() && !(window.NEXA_CONFIG && NEXA_CONFIG.canal === "play");
-  Y.acheter = async (offre, email) => {
+  Y.prixLicence = async email => {
+    if (!Y.achatPossible()) throw new Error("L'achat en ligne n'est pas disponible sur ce canal.");
+    if (!navigator.onLine) throw new Error("Connexion Internet requise pour vérifier le tarif.");
+    return SupaB.fonction("paiement", { action: "prix", email: email.toLowerCase().trim(), devise: window.UI.deviseCourante() });
+  };
+  Y.admin = async (action, data = {}) => {
+    if (!Y.cloud() || !cfg().token) throw new Error("Connectez-vous au compte administrateur.");
+    if (!navigator.onLine) throw new Error("Connexion Internet requise pour la gestion des comptes.");
+    if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir();
+    return SupaB.fonction("admin", { action, ...data }, true);
+  };
+  Y.demanderReset = async email => {
+    if (!Y.cloud() || !navigator.onLine) throw new Error("Connectez-vous à Internet pour réinitialiser le mot de passe.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email || ""))) throw new Error("E-mail invalide.");
+    return SupaB.demanderReset(email.toLowerCase().trim());
+  };
+  Y.reinitialiserMotDePasse = async (email, code, mdp) => {
+    if (!Y.cloud() || !navigator.onLine) throw new Error("Connectez-vous à Internet pour réinitialiser le mot de passe.");
+    if (String(mdp || "").length < 6) throw new Error("Le mot de passe doit contenir au moins 6 caractères.");
+    return SupaB.reinitialiser(email.toLowerCase().trim(), code, mdp);
+  };
+  Y.acheter = async (email) => {
     if (!Y.cloud()) throw new Error("L'achat en ligne nécessite le service NexaCompta en ligne.");
     if (!navigator.onLine) throw new Error("Connexion Internet requise pour payer.");
     const retour = location.protocol.startsWith("http") ? location.origin + location.pathname + "#/par/lic" : undefined;
-    const j = await SupaB.fonction("paiement", { action: "creer", offre, email: email.toLowerCase().trim(), poste: S.app.device.id, retour });
-    S.app.achatEnCours = { id: j.achat, offre, email: email.toLowerCase().trim(), le: new Date().toISOString(), url: j.url }; await S.saveApp();
+    const j = await SupaB.fonction("paiement", { action: "creer", offre: "Illimitée", email: email.toLowerCase().trim(), poste: S.app.device.id, retour });
+    S.app.achatEnCours = { id: j.achat, offre: j.offre, email: email.toLowerCase().trim(), le: new Date().toISOString(), url: j.url }; await S.saveApp();
     return j;
   };
   // vérifie l'achat en cours ; si payé, active automatiquement la licence sur ce poste
@@ -144,12 +185,12 @@
       onSave: async (v, act) => {
         if (act === "oklien") { try { const j = await B().auth(C.supabaseUrl, "login", email, mdp); ok = !!j; return true; } catch (e) { return e.code === "confirmer" ? "L'adresse n'est pas encore confirmée : ouvrez le lien de l'e-mail, ou saisissez le code." : e.message; } }
         if (!/^\d{6,8}$/.test(String(v.code).replace(/\s/g, ""))) return "Saisissez le code à 6 chiffres reçu par e-mail.";
-        try { await SupaB.verifierCode(email, v.code); ok = true; return true; } catch (e) { return e.message; }
+        try { const j = await SupaB.verifierCode(email, v.code); await ancrerEssai(j); ok = true; return true; } catch (e) { return e.message; }
       } });
     if (ok) U.toast("Adresse e-mail confirmée.");
     return ok;
   };
-  Y.auth = async (url, mode, email, mdp) => { email = email.toLowerCase().trim(); await B().auth(Y.cloud() ? C.supabaseUrl : url, mode, email, mdp); await S.saveApp(); if (window.ESSAI) ESSAI.serveur(); return { email: cfg().email, nom: (S.session && S.session.nom) || email }; };
+  Y.auth = async (url, mode, email, mdp) => { email = email.toLowerCase().trim(); const j = await B().auth(Y.cloud() ? C.supabaseUrl : url, mode, email, mdp); await ancrerEssai(j); await S.saveApp(); return { email: cfg().email, nom: (S.session && S.session.nom) || email }; };
   Y.connecte = () => !!cfg().token && (Y.cloud() ? cfg().mode === "supabase" : cfg().mode !== "supabase");
   Y.actif = () => Y.connecte() && cfg().actif !== false && !!S.session && (!S.session.compte || cfg().email === S.session.email);      // sauvegarde en ligne activée sur ce poste
 
@@ -180,7 +221,7 @@
       else throw e;
     }
     if (c0) c0.aConfirmer = false;
-    cfg().actif = true; cfg().email = email; return j;
+    cfg().actif = true; cfg().email = email; await ancrerEssai(j); return j;
   };
   Y.creerCompte = async ({ nom, email, mdp, enLigne, url }) => {
     email = (email || "").toLowerCase().trim();

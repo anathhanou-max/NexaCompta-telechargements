@@ -1,7 +1,7 @@
 /* NexaCompta — application : navigation, session, licence, droits */
 (function () {
   const E = window.ENGINE, S = window.STORE, U = window.UI;
-  const APP = { nom: "NexaCompta", version: "3.6.0", slogan: "Comptabilité & gestion · avec ou sans Internet" };
+  const APP = { nom: "NexaCompta", version: "3.7.0", slogan: "Comptabilité & gestion · avec ou sans Internet" };
   window.APP = APP;
   window.PAGES = window.PAGES || {};
 
@@ -31,6 +31,7 @@
   APP.MENU = MENU;
 
   APP.marque = (grand, sous) => `<div class="brand ${grand ? "big" : ""}"><img src="icons/logo-mark.svg" alt="NexaCompta"><div><b>Nexa<span>Compta</span></b><small>${sous || ""}</small></div></div>`;
+  APP.estAdmin = () => (window.NEXA_CONFIG && NEXA_CONFIG.adminEmails || []).includes(String(S.session && S.session.email || "").toLowerCase());
 
   // ---------- droits ----------
   const ROLES = ["Propriétaire", "Administrateur", "Comptable", "Aide-comptable", "Caissier", "Gestionnaire paie", "Responsable projets", "Auditeur"];
@@ -65,10 +66,10 @@
       if (p.exp && p.exp < (window.ESSAI ? ESSAI.aujourdhui() : E.today())) return { type: "expiree", texte: "Licence expirée le " + E.fdate(p.exp), offre: p.offre };
       const reval = lic.verifieLe ? E.days(lic.verifieLe.slice(0, 10), E.today()) : 0;
       if (reval > 45) return { type: "revalider", texte: "Licence à revalider en ligne (dernière vérification il y a " + reval + " jours)", offre: p.offre };
-      return { type: "active", texte: "Licence " + p.offre + " · " + p.postes + " poste(s) · jusqu'au " + E.fdate(p.exp), offre: p.offre };
+      return { type: "active", texte: "Licence " + p.offre + " · " + p.postes + " poste(s)" + (p.exp ? " · jusqu'au " + E.fdate(p.exp) : " · illimitée"), offre: p.offre };
     }
-    const j = APP.DUREE_ESSAI - E.days(S.app.premierLancement, window.ESSAI ? ESSAI.aujourdhui() : E.today());
-    return j >= 0 ? { type: "essai", jours: j, texte: "Essai gratuit · " + j + " jour(s) restant(s)" } : { type: "fin_essai", texte: "Période d'essai terminée : activez votre licence" };
+    const j = window.ESSAI ? ESSAI.joursRestants(S.app.premierLancement, ESSAI.aujourdhui(), APP.DUREE_ESSAI) : APP.DUREE_ESSAI - E.days(S.app.premierLancement, E.today());
+    return j > 0 ? { type: "essai", jours: j, texte: "Essai gratuit · " + j + " jour(s) restant(s)" } : { type: "fin_essai", texte: "Période d'essai terminée : activez votre licence" };
   };
   L.estActive = () => L.etat().type === "active";
   // module Projets : pendant l'essai, ou avec une licence Projets ou Cabinet
@@ -95,7 +96,17 @@
   APP.boot = async () => {
     window.__t0 = performance.now();
     await S.init();
-    if (window.ESSAI) { await ESSAI.consolider().catch(() => {}); ESSAI.serveur(); }
+    if (window.ESSAI) {
+      await ESSAI.consolider().catch(e => console.error("Consolidation de l'essai impossible", e));
+      try { await ESSAI.serveur(); S.app.essaiErreur = ""; }
+      catch (e) { S.app.essaiErreur = e.message; console.error("Vérification de l'essai en ligne impossible", e); }
+      if (!APP._essaiTimer) { APP._essaiJour = ESSAI.aujourdhui(); APP._essaiTimer = setInterval(async () => {
+        await ESSAI.vu();
+        const jour = ESSAI.aujourdhui();
+        if (LICENCE.etat().type === "fin_essai") { if (!APP._surLicence) APP.ecranBlocageLicence(); }
+        else if (jour !== APP._essaiJour) { APP._essaiJour = jour; if (S.cur) APP.majEntete(); else APP.ecranDossiers(); }
+      }, 60000); }
+    }
     if (window.MAJ) MAJ.demarrer();
     window.addEventListener("hashchange", () => { document.body.classList.remove("menu-ouvert"); APP.route(); });
     window.addEventListener("online", () => APP.majSync()); window.addEventListener("offline", () => APP.majSync());
@@ -119,7 +130,7 @@
       <h2>Bienvenue</h2><p class="mut">Un seul compte, avec ou sans Internet. Avec la sauvegarde en ligne activée, retrouvez vos dossiers sur tous vos postes.</p>
       <div class="ltabs"><button data-t="in">Se connecter</button><button data-t="new">Créer un compte</button></div>
       <form data-p="in" autocomplete="on" onsubmit="return false">${comptes.length > 1 ? `<div class="lcpt">${comptes.map(c => `<button type="button" class="${c.email === dernier ? "on" : ""}" data-em="${U.esc(c.email)}"><span class="av">${U.esc((c.nom || c.email).split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</span><span><b>${U.esc(c.nom || c.email)}</b><small>${U.esc(c.email)}</small></span></button>`).join("")}</div>` : ""}
-        <div class="fg">${U.field({ k: "email", l: "E-mail", v: dernier, w: "full" })}${U.field({ k: "mdp", l: "Mot de passe", t: "pwd", w: "full" })}${srv}</div>
+        <div class="fg">${U.field({ k: "email", l: "E-mail", v: dernier, w: "full" })}${U.field({ k: "mdp", l: "Mot de passe", t: "pwd", w: "full" })}${srv}</div><p class="mut sm"><a href="#" data-act="forgot">Mot de passe oublié ?</a></p>
         ${U.btn("Se connecter", "pri wide", "in")}<div class="merr" id="lerr"></div>
         <p class="mut sm">${navigator.onLine ? "Connecté à Internet : vos dossiers en ligne seront synchronisés." : "Hors connexion : vous pouvez vous connecter avec un compte déjà utilisé sur ce poste."}</p></form>
       <form data-p="new" autocomplete="on" onsubmit="return false"><div class="fg">${U.field({ k: "nom", l: "Votre nom", w: "full", ph: "ex. Anath HANOU" })}${U.field({ k: "email", l: "E-mail", w: "full" })}${U.field({ k: "mdp", l: "Mot de passe (6 caractères minimum)", t: "pwd", w: "half" })}${U.field({ k: "mdp2", l: "Confirmer", t: "pwd", w: "half" })}${srv}</div>
@@ -140,6 +151,24 @@
       const t = e.target.closest("[data-t]"); if (t) return voir(t.dataset.t);
       const em = e.target.closest("[data-em]"); if (em) { U.$$("[data-em]").forEach(x => x.classList.toggle("on", x === em)); U.$('[data-p=in] [name=email]').value = em.dataset.em; U.$('[data-p=in] [name=mdp]').focus(); return; }
       const b = e.target.closest("[data-act]"); if (!b) return; e.preventDefault();
+      if (b.dataset.act === "forgot") {
+        await U.modal({ title: "Réinitialiser le mot de passe", w: 520, fields: [
+          { k: "email", l: "E-mail du compte", v: dernier, req: 1, w: "full" },
+          { k: "code", l: "Code de récupération reçu par e-mail", w: "full" },
+          { k: "mdp", l: "Nouveau mot de passe (6 caractères minimum)", t: "pwd", w: "full" },
+        ], left: U.btn("Envoyer le code", "sec", "sendreset"), ok: "Changer le mot de passe",
+        onAction: async (act, md) => {
+          if (act !== "sendreset") return;
+          const v = U.formVals(md), err = md.querySelector(".merr"); err.textContent = "";
+          try { await SYNC.demanderReset(v.email); err.textContent = "Code envoyé. Consultez votre boîte e-mail."; }
+          catch (ex) { err.textContent = ex.message; }
+        },
+        onSave: async v => {
+          try { await SYNC.reinitialiserMotDePasse(v.email, v.code, v.mdp); U.toast("Mot de passe modifié. Connectez-vous avec le nouveau mot de passe."); return true; }
+          catch (ex) { return ex.message; }
+        } });
+        return;
+      }
       if (b.dataset.act === "sans") {
         const v = ancien ? { nom: ancien } : await U.modal({ title: "Utiliser sans compte", sub: "Vos dossiers resteront uniquement sur ce poste, sans sauvegarde en ligne.", w: 480, fields: [{ k: "nom", l: "Votre nom", req: 1, w: "full" }], ok: "Continuer" });
         if (!v) return; S.app.dernierNomLocal = v.nom; return entrer({ email: "local", nom: v.nom, mode: "local" });
@@ -170,10 +199,12 @@
     document.body.className = "login-mode"; APP._surLicence = false; if (S.cur) await S.fermer();
     const L = S.listeDossiers();
     const etat = LICENCE.etat();
+    if (etat.type === "fin_essai") return APP.ecranBlocageLicence();
     const sousTitre = U.esc(S.session.nom) + (S.session.compte ? " · " + U.esc(S.session.email) : "") + " · " + (SYNC.actif() ? "sauvegarde en ligne activée" : S.session.compte ? "sauvegarde en ligne désactivée" : "sans compte (ce poste uniquement)");
     U.$("#root").innerHTML = `<div class="dossiers"><div class="ph"><div>${APP.marque(true, sousTitre)}<h1 style="margin-top:18px">Mes dossiers</h1><p>Choisissez l'entreprise sur laquelle travailler</p></div>
-      <div class="tbtns">${!S.session.compte ? U.btn("Créer un compte", "sec", "creer") : ""}${U.btn("Restaurer une sauvegarde", "sec", "restore")}${U.btn("Dossier de démonstration", "sec", "demo")}${U.btn("+ Nouveau dossier", "pri", "new")}${U.btn("Licence", "ghost", "licence")}${U.btn("Se déconnecter", "ghost", "logout")}</div></div>
-      ${etat.type !== "active" ? `<div class="banner ${etat.type === "essai" ? "info" : "warn"}">${U.esc(etat.texte)}${etat.type !== "essai" ? " — " : " · "}<a href="#" data-act="licence">Activer une licence</a></div>` : ""}
+      <div class="tbtns">${APP.estAdmin() ? U.btn("Gestion des comptes", "sec", "admin") : ""}${!S.session.compte ? U.btn("Créer un compte", "sec", "creer") : ""}${U.btn("Restaurer une sauvegarde", "sec", "restore")}${U.btn("Dossier de démonstration", "sec", "demo")}${U.btn("+ Nouveau dossier", "pri", "new")}${U.btn("Licence", "ghost", "licence")}${U.btn("Se déconnecter", "ghost", "logout")}</div></div>
+      ${S.app.essaiErreur ? `<div class="banner warn">${U.esc(S.app.essaiErreur)}. Reconnectez-vous pour vérifier le décompte de l'essai.</div>` : ""}
+      ${etat.type !== "active" ? `<div class="banner ${etat.type === "essai" ? "info" : "warn"}">${U.esc(etat.texte)}${etat.type !== "essai" ? " — " : " · "}<a href="#" data-act="licence">Acheter une licence</a></div>` : ""}
       ${SYNC.aActiver() ? APP.bandeauEnLigne() : ""}
       ${!S.persistant ? `<div class="banner warn">Le stockage local est indisponible dans ce navigateur : vos données seront perdues à la fermeture. Utilisez Chrome, Edge ou Firefox récents.</div>` : ""}
       <div class="grid3">${L.length ? L.map(d => `<div class="card dc" data-id="${d.id}"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}</small></div></div><div class="dcm"><span>Exercice ${U.esc(d.exo)}</span>${d.partage ? U.pill("Synchronisé") : U.pill("Local")}</div><div class="dcf"><button class="b ghost sm" data-del="${d.id}">Supprimer</button>${U.btn("Ouvrir", "pri sm", "", `data-open="${d.id}"`)}</div></div>`).join("") : `<div class="card empty-big" id="vide">Aucun dossier sur ce poste pour l'instant. Créez votre premier dossier ou chargez le dossier de démonstration.</div>`}</div><div id="enligne"></div></div>`;
@@ -189,11 +220,64 @@
       if (a === "demo") { try { const d = await window.DEMO.creer(); APP.ouvrirDossier(d.id); } catch (ex) { console.error(ex); U.toast("Création de la démonstration impossible : " + ex.message, "err"); } }
       if (a === "restore") { const f = await U.lireFichier(".json"); if (!f) return; try { const d = await S.importer(f.texte); U.toast("Dossier restauré : " + d.nom); APP.ecranDossiers(); } catch (ex) { U.toast(ex.message, "err"); } }
       if (a === "logout") APP.deconnecter();
+      if (a === "admin") APP.ecranAdmin();
       if (a === "licence") APP.ecranLicence();
       if (a === "creer") APP.creerCompteDepuisLocal();
       if (a === "activer") APP.activerSauvegarde();
       if (a === "confcode") { const em = S.session.email; const ok = await SYNC.confirmerParCode(em); if (ok) { await SYNC.finaliserEnLigne(); APP.ecranDossiers(); } }
     };
+
+  };
+
+  APP.ecranAdmin = async () => {
+    if (!APP.estAdmin()) throw new Error("Accès réservé à l'administrateur autorisé.");
+    document.body.className = "login-mode";
+    const root = U.$("#root");
+    root.innerHTML = `<div class="dossiers"><div class="ph"><div>${APP.marque(true, "Administration")}<h1 style="margin-top:18px">Gestion des comptes et sauvegardes</h1><p>Comptes en ligne, dossiers et restauration</p></div><div class="tbtns">${U.btn("← Mes dossiers", "sec", "retour")}${U.btn("Sauvegarder tous les dossiers", "pri", "backup")}</div></div><div id="admin-status" class="mut">Chargement…</div><div id="admin-content"></div></div>`;
+    const status = root.querySelector("#admin-status"), content = root.querySelector("#admin-content");
+    const afficher = async () => {
+      status.textContent = "Chargement…";
+      const data = await SYNC.admin("liste");
+      const users = data.users || [], dossiers = data.dossiers || [], backups = data.sauvegardes || [];
+      content.innerHTML = `<div class="card"><div class="ch">Utilisateurs (${users.length})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom</th><th>Créé le</th><th>Dossiers</th><th></th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td class="r">${u.dossiers}</td><td class="r"><button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button></td></tr>`).join("") || `<tr><td colspan="5" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau.</p></div>
+        <div class="card"><div class="ch">Dossiers en ligne (${dossiers.length})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Pays</th><th>Créé le</th><th class="r">Opérations</th></tr></thead><tbody>${dossiers.map(d => `<tr><td>${U.esc(d.nom)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.pays || "—")}</td><td>${U.esc(String(d.cree_le || "").slice(0, 10))}</td><td class="r">${d.operations}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">Aucun dossier en ligne.</td></tr>`}</tbody></table></div></div>
+        <div class="card"><div class="ch">Sauvegardes administrateur (${backups.length}, 30 jours)</div><p class="mut sm">Les restaurations remplacent les données en ligne du dossier par l'état sauvegardé. Les appareils synchronisés récupèrent ensuite cet état.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Date</th><th></th></tr></thead><tbody>${backups.map(b => `<tr><td>${U.esc(b.nom || b.dossier_id)}</td><td>${U.esc(b.owner_email)}</td><td>${U.esc(String(b.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="r"><button class="b dan sm" data-restore="${U.esc(b.id)}">Restaurer</button></td></tr>`).join("") || `<tr><td colspan="4" class="empty">Aucune sauvegarde disponible.</td></tr>`}</tbody></table></div></div>`;
+      status.textContent = "";
+    };
+    root.onclick = e => APP.action(async () => {
+      const b = e.target.closest("[data-act]");
+      if (b && b.dataset.act === "retour") return APP.ecranDossiers();
+      if (b && b.dataset.act === "backup") {
+        b.disabled = true;
+        try { await SYNC.admin("sauvegarder"); U.toast("Sauvegarde créée."); await afficher(); }
+        finally { b.disabled = false; }
+        return;
+      }
+      const reset = e.target.closest("[data-reset]");
+      if (reset) {
+        if (!(await U.confirm("Envoyer un lien de réinitialisation du mot de passe à " + reset.dataset.reset + " ?", "Envoyer le lien"))) return;
+        await SYNC.admin("reinitialiser_mot_de_passe", { email: reset.dataset.reset });
+        U.toast("Lien de réinitialisation envoyé.");
+        return;
+      }
+      const restore = e.target.closest("[data-restore]");
+      if (restore) {
+        if (!(await U.confirm("Remplacer le dossier en ligne par cette sauvegarde ? Les modifications plus récentes seront remplacées.", "Restaurer", true))) return;
+        const r = await SYNC.admin("restaurer", { id: restore.dataset.restore });
+        U.toast("Dossier « " + r.nom + " » restauré.");
+        await afficher();
+      }
+    });
+    try { await afficher(); } catch (e) { status.textContent = e.message; status.className = "banner warn"; }
+  };
+
+  APP.ecranBlocageLicence = () => {
+    document.body.className = "login-mode";
+    APP._surLicence = true;
+    const root = U.$("#root");
+    root.innerHTML = `<div class="dossiers"><div class="ph"><div>${APP.marque(true, "Licence")}<h1 style="margin-top:18px">Période d'essai terminée</h1><p>Pour continuer à utiliser NexaCompta, achetez et activez une licence illimitée. Vos dossiers restent enregistrés.</p></div>${APP.estAdmin() ? `<div class="tbtns">${U.btn("Gestion des comptes", "sec", "admin")}</div>` : ""}</div><div id="licpc"></div></div>`;
+    root.onclick = e => { if (e.target.closest("[data-act=admin]")) APP.ecranAdmin(); };
+    window.PAGES.par.lic(U.$("#licpc"));
   };
 
   // ---------- licence sans dossier ouvert (achat possible dès qu'il y a Internet) ----------
@@ -266,6 +350,7 @@
   APP.ouvrirDossier = async (id, silencieux) => {
     if (!S.estAMoi(S.app.dossiers[id])) { if (!silencieux) U.toast("Ce dossier n'appartient pas à votre compte.", "err"); return APP.ecranDossiers(); }
     try { await S.ouvrir(id); } catch (e) { if (!silencieux) U.toast(e.message, "err"); return APP.ecranDossiers(); }
+    if (LICENCE.etat().type === "fin_essai") return APP.ecranBlocageLicence();
     if (window.I18N && I18N.suivrePays(S.cur.pays)) return; // la langue du pays est différente : rechargement, le dossier se rouvre
     document.body.className = "";
     APP.migrerProprietaire();

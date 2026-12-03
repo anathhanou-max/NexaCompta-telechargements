@@ -162,10 +162,11 @@
         onSave: v => { const em = (v.email || "").toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) && em !== "local") return "E-mail invalide."; const ci = String(v.interdits || "").split(/[,;\s]+/).map(x => x.trim()).filter(Boolean); if (ci.some(x => !/^[0-9][0-9A-Za-z]*$/.test(x))) return "Préfixes de comptes invalides : chiffres attendus (ex. 66, 4211)."; S.put("users", { ...u, id: em, email: em, nom: v.nom || em, role: v.role, actif: v.actif, comptesInterdits: ["Propriétaire", "Administrateur"].includes(v.role) ? [] : ci }); setTimeout(() => P.par.usr(pc), 10); return true; } });
     });
   },
-  // offres et achat FedaPay (PC, navigateur, APK direct)
+  // achat FedaPay (PC, navigateur, APK direct)
   offres() {
-    return `<div class="ch" style="margin-top:14px">Offres (licence d'un an)</div><table class="t"><tbody>${[["Solo", "1 poste, 1 dossier", 15000], ["Pro", "3 postes, paie, stock", 35000], ["Cabinet", "10 postes, dossiers illimités", null], ["Projets", "Module Projets et bailleurs, 3 postes", 50000]].map(o => `<tr><td><b>${o[0]}</b></td><td>${o[1]}</td><td class="r">${o[2] ? `<b>${U.prix(o[2])}</b>${U.deviseCourante() !== "XOF" && U.deviseCourante() !== "XAF" ? `<br><small class="mut">${E.fmt(o[2])} F CFA</small>` : ""}` : "Sur devis"}</td><td class="r">${o[2] && SYNC.achatPossible() ? `<button class="b pri sm" data-buy="${o[0]}">Acheter</button>` : o[2] ? "" : P.contactLien("Devis NexaCompta Cabinet", "Demander un devis")}</td></tr>`).join("")}</tbody></table>
-      <p class="mut sm" style="margin-top:8px">Paiement sécurisé par FedaPay : Mobile Money (MTN, Moov…) ou carte bancaire. Il suffit d'une connexion Internet, même si vous travaillez sans compte ou hors ligne. La licence s'active automatiquement sur ce poste dès que le paiement est confirmé.</p>${navigator.onLine ? "" : `<div class="banner warn" style="margin-top:8px">Ce poste n'est pas connecté à Internet : connectez-le pour acheter ou activer une licence.</div>`}`;
+    const prix = 100000;
+    return `<div class="ch" style="margin-top:14px">Licence illimitée</div><div class="card form"><b>${E.fmt(prix)} XOF</b><p class="mut">Paiement unique, sans renouvellement. Une réduction de 30 % (70 000 XOF) est appliquée si l'achat est lancé avant la fin de votre période d'essai. L'équivalent dans la devise du dossier est calculé au taux du jour avant le paiement.</p>${SYNC.achatPossible() ? `<button class="b pri" data-buy="1">Acheter la licence illimitée</button>` : ""}</div>
+      <p class="mut sm" style="margin-top:8px">Paiement sécurisé par FedaPay : Mobile Money ou carte bancaire. La licence s'active automatiquement sur ce poste dès la confirmation du paiement.</p>${navigator.onLine ? "" : `<div class="banner warn" style="margin-top:8px">Ce poste n'est pas connecté à Internet : connectez-le pour acheter ou activer une licence.</div>`}`;
   },
   // version Google Play : aucun achat ni lien vers un autre moyen de paiement (règlement Google Play) ; on active une licence existante
   licPlay() {
@@ -173,7 +174,7 @@
   },
   lic(pc) {
     const et = LICENCE.etat(); const lic = S.app.licence;
-    pc.innerHTML = `<div class="g2e"><div class="card"><div class="ch">État de la licence</div><div class="banner ${et.type === "active" ? "ok" : et.type === "essai" ? "info" : "warn"}">${U.esc(et.texte)}</div>${lic ? `<dl><dt>E-mail</dt><dd>${U.esc(lic.payload.email)}</dd><dt>Offre</dt><dd>${U.esc(lic.payload.offre)}</dd><dt>Postes</dt><dd>${lic.payload.postes}</dd><dt>Expire le</dt><dd>${U.d(lic.payload.exp)}</dd><dt>Ce poste</dt><dd>${U.esc(S.app.device.id)}</dd><dt>Dernière vérification</dt><dd>${lic.verifieLe ? new Date(lic.verifieLe).toLocaleString("fr-FR") : "—"}</dd></dl>` : `<p class="mut">Version d'essai : toutes les fonctions pendant 1 mois (30 jours), mention « ESSAI » sur les documents imprimés. Ensuite, les données restent consultables et exportables, mais la saisie est bloquée jusqu'à l'activation.</p>`}
+    pc.innerHTML = `<div class="g2e"><div class="card"><div class="ch">État de la licence</div><div class="banner ${et.type === "active" ? "ok" : et.type === "essai" ? "info" : "warn"}">${U.esc(et.texte)}</div>    ${lic ? `<dl><dt>E-mail</dt><dd>${U.esc(lic.payload.email)}</dd><dt>Offre</dt><dd>${U.esc(lic.payload.offre)}</dd><dt>Postes</dt><dd>${lic.payload.postes}</dd><dt>Validité</dt><dd>${lic.payload.exp ? "Expire le " + U.d(lic.payload.exp) : "Illimitée"}</dd><dt>Ce poste</dt><dd>${U.esc(S.app.device.id)}</dd><dt>Dernière vérification</dt><dd>${lic.verifieLe ? new Date(lic.verifieLe).toLocaleString("fr-FR") : "—"}</dd></dl>` : `<p class="mut">Essai gratuit de 30 jours. À son expiration, l'achat d'une licence illimitée est nécessaire pour accéder à l'application.</p>`}
       ${MAJ.play() ? P.par.licPlay() : P.par.offres()}
       <div class="ch" style="margin-top:14px">Langue</div><div class="langsel" data-noi18n style="position:static;margin-bottom:6px"><button data-lang="auto" class="${I18N.mode() === "auto" ? "on" : ""}">${I18N.langue() === "en" ? "Automatic" : "Automatique"} (${I18N.NOMS[I18N.languePays(S.cur ? S.cur.pays : "")] || "Français"})</button><button data-lang="fr" class="${I18N.mode() === "fr" ? "on" : ""}">Français</button><button data-lang="en" class="${I18N.mode() === "en" ? "on" : ""}">English</button></div><p class="mut sm">Automatique : l'interface prend la langue officielle du pays du dossier ouvert.</p>
       <div class="ch" style="margin-top:14px">Version de l'application</div><p>NexaCompta <b>${U.esc(APP.version)}</b>${" · le bouton ci-dessous installe la dernière version publiée, sans désinstaller : vos dossiers sont conservés"}.</p><button class="b pri" data-majm="1">Mettre à jour l'application</button>
@@ -182,33 +183,37 @@
       ${S.app.derniereCle ? `<p class="mut sm">Votre clé : <b class="mono">${U.esc(S.app.derniereCle)}</b> (conservez-la pour un autre poste).</p>` : ""}</div>
       <div class="card form"><div class="ch">Activer une licence</div><p class="mut">Saisissez l'e-mail utilisé lors de l'achat et la clé reçue. L'activation se fait une fois en ligne ; ensuite le logiciel fonctionne hors ligne et revalide la licence quand il est connecté.</p><div class="fg">${SYNC.cloud() ? "" : U.field({ k: "url", l: "Serveur de licences", v: S.app.licenceUrl || SYNC.urlDefaut(), w: "full", ph: "https://…" })}${U.field({ k: "email", l: "E-mail de l'achat", v: S.app.sync.email || "", w: "full" })}${U.field({ k: "cle", l: "Clé de licence", ph: "NEXA-XXXX-XXXX-XXXX", w: "full" })}</div><div class="actions"><span class="grow"></span>${lic ? U.btn("Revalider maintenant", "sec", "reval") : ""}${U.btn("Activer", "pri", "act")}</div><div class="merr" id="lerr"></div></div></div>`;
     pc.onclick = e => A.action(async () => {
-      const buy = e.target.closest("[data-buy]"); if (buy) { e.preventDefault(); return P.par.acheter(buy.dataset.buy, pc); }
+      const buy = e.target.closest("[data-buy]"); if (buy) { e.preventDefault(); return P.par.acheter(pc); }
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; e.preventDefault();
       if (a === "majv") { const dd = await MAJ.verifier(true); if (dd) return MAJ.installer(); U.toast("Vous avez la dernière version (" + APP.version + ")."); return; }
       if (a === "check") { const j = await SYNC.verifierAchat(); U.toast(j && j.statut === "approved" ? "Paiement confirmé : licence activée." : j && j.statut !== "pending" ? "Paiement " + j.statut + "." : "Paiement pas encore confirmé."); return P.par.lic(pc); }
       const v = U.formVals(pc); const err = pc.querySelector("#lerr"); err.textContent = "";
       try { if (a === "act") { if ((!SYNC.cloud() && !v.url) || !v.email || !v.cle) throw new Error("Renseignez l'e-mail et la clé" + (SYNC.cloud() ? "." : " ainsi que le serveur.")); await SYNC.activerLicence((v.url || "").replace(/\/$/, ""), v.email, v.cle); } else await SYNC.revaliderLicence(); U.toast("Licence vérifiée."); A.refresh(); } catch (ex) { err.textContent = ex.message; } });
   },
-  async acheter(offre, pc) {
-    const prix = { Solo: 15000, Pro: 35000, Projets: 50000 }[offre];
-    const v = await U.modal({ title: "Acheter la licence " + offre, sub: U.prixDetail(prix) + " · licence d'un an · paiement FedaPay en F CFA", w: 520, ok: "Payer " + E.fmt(prix) + " F CFA",
+  async acheter(pc) {
+    const v = await U.modal({ title: "Acheter la licence illimitée", sub: "Prix de base : " + E.fmt(100000) + " XOF", w: 520, ok: "Continuer",
       fields: [{ k: "email", l: "E-mail du titulaire de la licence", v: S.app.sync.email || "", req: 1, w: "full", h: "La licence est rattachée à cet e-mail : il sert à l'activer sur vos autres postes." }],
       onSave: v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email) ? true : "E-mail invalide." });
     if (!v) return;
+    const tarif = await SYNC.prixLicence(v.email);
+    const confirmer = await U.modal({ title: "Confirmer l'achat", sub: "Licence illimitée · paiement FedaPay", w: 520,
+      html: `<p>Prix : <b>${E.fmt(tarif.montant)} XOF</b>${tarif.reduction_pct ? ` · réduction de ${tarif.reduction_pct} % (prix initial ${E.fmt(tarif.prix_base)} XOF)` : ""}.</p>${tarif.devise_locale !== "XOF" && tarif.montant_local != null ? `<p>Équivalent au taux du jour : <b>${E.fmt(tarif.montant_local, E.decDevise(tarif.devise_locale))} ${U.esc(tarif.devise_locale)}</b>.</p>` : tarif.erreur_taux ? `<p class="mut sm">${U.esc(tarif.erreur_taux)}</p>` : ""}<p class="mut sm">La réduction et le taux de conversion sont calculés côté serveur. FedaPay facturera en XOF.</p>`,
+      btns: [["Annuler", "sec", "cancel"], ["Payer " + E.fmt(tarif.montant) + " XOF", "pri", "ok"]] });
+    if (!confirmer) return;
     // navigateur : on ouvre l'onglet tout de suite (sinon le bloqueur de fenêtres l'empêche) ; application installée : navigateur du système
     const natif = window.NATIF && NATIF.installee();
     let win = natif ? null : window.open("about:blank", "_blank");
-    let j; try { j = await SYNC.acheter(offre, v.email); } catch (ex) { if (win) win.close(); throw ex; }
+    let j; try { j = await SYNC.acheter(v.email); } catch (ex) { if (win) win.close(); throw ex; }
     if (j.url) { if (win) win.location.href = j.url; else if (natif) { try { win = await NATIF.ouvrirExterne(j.url); } catch (e) { win = null; } } }
     let fini = false;
-    const suivi = U.modal({ title: "Paiement en cours", w: 520, html: `<p>Finalisez le paiement de <b>${E.fmt(j.montant)} F CFA</b>${U.deviseCourante() !== "XOF" && U.deviseCourante() !== "XAF" ? " (" + U.prix(j.montant) + ")" : ""} dans la page FedaPay qui vient de s'ouvrir (Mobile Money ou carte).</p><p class="mut sm">Cette fenêtre se met à jour toute seule dès que le paiement est confirmé.</p>${!win && j.url ? `<p><a href="${U.esc(j.url)}" target="_blank" rel="noopener" class="b pri">Ouvrir la page de paiement</a></p>` : ""}<p id="payst" class="mut"></p>`, btns: [["Fermer", "sec", "cancel"], ["J'ai payé, vérifier", "pri", "verif"]],
+    const suivi = U.modal({ title: "Paiement en cours", w: 520, html: `<p>Finalisez le paiement de <b>${E.fmt(j.montant)} XOF</b>${j.reduction_pct ? ` (réduction de ${j.reduction_pct} % appliquée)` : ""} dans la page FedaPay qui vient de s'ouvrir (Mobile Money ou carte).</p><p class="mut sm">Cette fenêtre se met à jour toute seule dès que le paiement est confirmé.</p>${!win && j.url ? `<p><a href="${U.esc(j.url)}" target="_blank" rel="noopener" class="b pri">Ouvrir la page de paiement</a></p>` : ""}<p id="payst" class="mut"></p>`, btns: [["Fermer", "sec", "cancel"], ["J'ai payé, vérifier", "pri", "verif"]],
       onAction: async (a, md, close) => { if (a === "verif") { const r = await SYNC.verifierAchat().catch(ex => ({ statut: ex.message })); if (r && r.statut === "approved") { fini = true; close(null); } else md.querySelector("#payst").textContent = "Statut : " + (r ? r.statut : "?"); } } });
     for (let i = 0; i < 225 && !fini && document.querySelector(".modal #payst"); i++) {
       await new Promise(r => setTimeout(r, 4000));
       try { const r = await SYNC.verifierAchat(); if (!r) break; const st = document.querySelector("#payst"); if (st) st.textContent = "Statut : " + ({ pending: "en attente du paiement…", approved: "confirmé", declined: "refusé", canceled: "annulé" }[r.statut] || r.statut); if (r.statut !== "pending") { fini = r.statut === "approved"; const x = document.querySelector(".modal [data-act=cancel]"); x && x.click(); break; } } catch (e) {}
     }
     await suivi;
-    if (LICENCE.estActive() && !S.app.achatEnCours) U.toast("Merci ! Licence " + offre + " activée sur ce poste.");
+    if (LICENCE.estActive() && !S.app.achatEnCours) U.toast("Merci ! Licence illimitée activée sur ce poste.");
     A.refresh();
   },
   async sav(pc) {

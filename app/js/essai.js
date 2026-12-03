@@ -16,6 +16,7 @@
   const ES = window.ESSAI = {
     // date du jour qui ne recule jamais (protection contre le changement d'horloge)
     aujourdhui: () => { const a = S().app || {}; const t = E().today(); return a.derniereVue && a.derniereVue > t ? a.derniereVue : t; },
+    joursRestants: (debut, aujourd, duree = 30) => duree - E().days(debut, aujourd),
     debut: () => (S().app || {}).premierLancement,
     // lit toutes les sources, retient la date de début la plus ancienne et la date vue la plus récente, puis réécrit partout
     consolider: async () => {
@@ -42,7 +43,8 @@
     // compte en ligne : la date la plus ancienne connue pour ce compte l'emporte (un nouveau téléphone ne relance pas l'essai)
     serveur: async () => {
       if (!window.SYNC || !SYNC.essaiEnLigne || !navigator.onLine) return;
-      try { const d = await SYNC.essaiEnLigne(S().app.premierLancement); if (ok(d) && d < S().app.premierLancement) { S().app.premierLancement = d; await S().saveApp(); await ES.ecrire(); } } catch (e) {}
+      const d = await SYNC.essaiEnLigne(S().app.premierLancement);
+      if (ok(d) && d < S().app.premierLancement) { S().app.premierLancement = d; await S().saveApp(); await ES.ecrire(); }
     },
     // à appeler régulièrement : mémorise la date vue (une heure par jour suffit)
     vu: async () => { const a = S().app; const t = E().today(); if (!a.derniereVue || t > a.derniereVue) { a.derniereVue = t; await S().saveApp(); await ES.ecrire(); } },

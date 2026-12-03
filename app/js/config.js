@@ -7,6 +7,7 @@
 window.NEXA_CONFIG = {
   // dépôt GitHub PUBLIC où sont publiées les versions (installateurs Windows, APK) : c'est là que l'application cherche ses mises à jour
   depotVersions: "anathhanou-max/NexaCompta-telechargements",
+  adminEmails: ["anath.hanou@gmail.com"],
   supabaseUrl: "https://selqzxmwjnaxdtvxatzd.supabase.co",
   supabaseKey: "sb_publishable_VWjCWaCKBM0xr8iTHp7RmQ_wZ_h1Sqc",
   // clé PUBLIQUE FedaPay (le paiement est créé côté serveur avec la clé secrète, stockée en secret Supabase)

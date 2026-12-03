@@ -5,13 +5,13 @@
   const d = () => S.cur;
   // natures proposées selon le référentiel (le compte reste modifiable)
   const NAT = {
-    SYSCOHADA: { dep: [["Achats de marchandises", "6011"], ["Fournitures de bureau", "6055"], ["Carburant", "6042"], ["Transport, déplacements", "6181"], ["Loyer", "6222"], ["Électricité", "6052"], ["Eau", "6051"], ["Téléphone, Internet", "6281"], ["Entretien, réparations", "6241"], ["Salaires", "6611"], ["Impôts et taxes", "6411"], ["Frais bancaires, Mobile Money", "6311"], ["Publicité", "6271"], ["Honoraires", "6324"]],
-      rec: [["Ventes de marchandises", "7011"], ["Prestations de services", "7061"], ["Autres produits", "7581"], ["Apport de l'exploitant", "1013"]] },
-    PCG: { dep: [["Achats de marchandises", "607"], ["Fournitures de bureau", "6064"], ["Carburant", "6061"], ["Transport, déplacements", "6251"], ["Loyer", "6132"], ["Électricité, eau", "6061"], ["Téléphone, Internet", "626"], ["Entretien, réparations", "615"], ["Salaires", "641"], ["Impôts et taxes", "635"], ["Frais bancaires", "627"], ["Publicité", "623"], ["Honoraires", "6226"]],
-      rec: [["Ventes de marchandises", "707"], ["Prestations de services", "706"], ["Autres produits", "758"], ["Apport de l'exploitant", "108"]] },
+    SYSCOHADA: { rec: [["Ventes de marchandises", "7011"], ["Prestations de services", "7061"], ["Autres produits", "7581"], ["Apport de l'exploitant", "1013"]] },
+    PCG: { rec: [["Ventes de marchandises", "707"], ["Prestations de services", "706"], ["Autres produits", "758"], ["Apport de l'exploitant", "108"]] },
   };
   NAT.PCGMG = NAT.PCG;
-  const natures = (D, sens) => { const n = NAT[D.ref]; return n ? n[sens] : []; };
+  const natures = (D, sens) => sens === "dep"
+    ? E.liaisonsOperation(D, "achats").map(x => [x.nom, x.compte, x.id])
+    : (NAT[D.ref]?.rec || []).map(([nom, compte], i) => [nom, compte, "rec-" + i]);
 
   P.qs = { render(host) {
     const D = d(); P._qs = P._qs || { sens: "dep" }; const st = P._qs;
@@ -21,17 +21,17 @@
     host.innerHTML = A.entete("Saisie rapide", "Une dépense ou une recette : l'écriture est passée pour vous", "") +
       `<div class="qs card"><div class="qsens"><button class="${st.sens === "dep" ? "on dep" : ""}" data-sens="dep">− Dépense</button><button class="${st.sens === "rec" ? "on rec" : ""}" data-sens="rec">+ Recette</button></div>
       <label class="qlab">Montant (${U.esc(D.devise)})</label><input class="qmt" name="mt" inputmode="decimal" autocomplete="off" placeholder="0">
-      <label class="qlab">${st.sens === "dep" ? "Pour quoi ?" : "Quelle recette ?"}</label><div class="qnat">${nat.map(([l, c], i) => `<button data-nat="${c}" class="${i === 0 ? "on" : ""}">${U.esc(l)}</button>`).join("")}<button data-nat="" class="${nat.length ? "" : "on"}">Autre…</button></div>
+      <label class="qlab">${st.sens === "dep" ? "Pour quoi ?" : "Quelle recette ?"}</label><div class="qnat">${nat.map(([l, c, id], i) => `<button data-nat="${U.esc(id)}" data-compte="${U.esc(c)}" data-nom="${U.esc(l)}" class="${i === 0 ? "on" : ""}">${U.esc(l)}</button>`).join("")}<button data-nat="" data-compte="" data-nom="" class="${nat.length ? "" : "on"}">Autre…</button></div>
       <div class="qautre" style="${nat.length ? "display:none" : ""}"><label class="qlab">Compte</label><input name="cpt" list="dl-comptes" class="mono" autocomplete="off" placeholder="N° de compte"></div>
       <label class="qlab">${st.sens === "dep" ? "Payé par" : "Encaissé sur"}</label><div class="qnat qtre">${tre.map((t, i) => `<button data-tre="${U.esc(t.v)}" class="${i === 0 ? "on" : ""}">${U.esc(t.t)}</button>`).join("")}</div>
       <div class="fg"><div class="f half"><label>Date</label><input type="date" name="date" value="${P.qsDate(D)}"></div><div class="f half"><label>Libellé (facultatif)</label><input name="lib" autocomplete="off" placeholder="ex. Carburant moto"></div>
       <div class="f full"><label>${st.sens === "dep" ? "Fournisseur" : "Client"} (facultatif)</label><input name="tiers" list="dl-tiers" autocomplete="off"></div></div>
       <button class="b pri qok" data-act="ok">Enregistrer</button><p class="mut sm" id="qinfo"></p></div>
       ${recents.length ? `<div class="ch2">Dernières saisies rapides</div><div class="card tcard"><table class="t"><tbody>${recents.map(p => { const l = p.lignes.find(x => !/^5/.test(x.compte)) || p.lignes[0]; const m = p.lignes.filter(x => /^5/.test(x.compte)).reduce((a, x) => a + E.num(x.d) - E.num(x.c), 0); return `<tr data-id="${p.id}"><td>${U.d(p.date)}</td><td>${U.esc(p.lib)}</td><td class="mono mut">${U.esc(l.compte)}</td><td class="r ${m < 0 ? "neg" : "g"}">${U.m(m)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}`;
-    const q = s => host.querySelector(s); let nature = nat.length ? nat[0][1] : "", treso = tre.length ? tre[0].v : "";
+    const q = s => host.querySelector(s); let nature = nat.length ? nat[0][1] : "", nomNat = nat.length ? nat[0][0] : "", treso = tre.length ? tre[0].v : "";
     const info = () => { const c = nature || q("[name=cpt]").value.trim(); q("#qinfo").textContent = c && treso ? "Écriture : " + (st.sens === "dep" ? "débit " + c + " / crédit " + treso : "débit " + treso + " / crédit " + c) + " · journal " + E.journalTreso(D, treso) : ""; };
     host.querySelectorAll("[data-sens]").forEach(b => b.onclick = () => { st.sens = b.dataset.sens; P.qs.render(host); });
-    host.querySelectorAll("[data-nat]").forEach(b => b.onclick = () => { host.querySelectorAll("[data-nat]").forEach(x => x.classList.remove("on")); b.classList.add("on"); nature = b.dataset.nat; q(".qautre").style.display = nature ? "none" : ""; if (!nature) q("[name=cpt]").focus(); info(); });
+    host.querySelectorAll("[data-nat]").forEach(b => b.onclick = () => { host.querySelectorAll("[data-nat]").forEach(x => x.classList.remove("on")); b.classList.add("on"); nature = b.dataset.compte; nomNat = b.dataset.nom; q(".qautre").style.display = nature ? "none" : ""; if (!nature) q("[name=cpt]").focus(); info(); });
     host.querySelectorAll("[data-tre]").forEach(b => b.onclick = () => { host.querySelectorAll("[data-tre]").forEach(x => x.classList.remove("on")); b.classList.add("on"); treso = b.dataset.tre; info(); });
     q("[name=cpt]").oninput = info; info(); setTimeout(() => q(".qmt").focus(), 50);
     host.querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = () => location.hash = "#/sai/" + tr.dataset.id);
@@ -42,7 +42,7 @@
       if (/^5/.test(c)) throw new Error("Pour un virement entre caisse et banque, utilisez la saisie d'écriture.");
       if (!treso) throw new Error("Aucun compte de trésorerie : créez-en un dans le plan comptable.");
       const date = q("[name=date]").value; if (!E.validIso(date) || date < D.exoDebut || date > D.exoFin) throw new Error("La date doit être dans l'exercice ouvert (" + U.d(D.exoDebut) + " – " + U.d(D.exoFin) + ").");
-      const nomNat = (nat.find(x => x[1] === nature) || [])[0]; const tiers = q("[name=tiers]").value.trim();
+      const tiers = q("[name=tiers]").value.trim();
       const lib = q("[name=lib]").value.trim() || nomNat || (E.libCompte(D, c) || (st.sens === "dep" ? "Dépense" : "Recette"));
       const tCode = tiers && D.tiers[tiers] ? tiers : "";
       const lignes = st.sens === "dep" ? [{ compte: c, d: mt, c: 0, lib, tiers: /^4/.test(c) ? tCode : "" }, { compte: treso, d: 0, c: mt, lib }] : [{ compte: treso, d: mt, c: 0, lib }, { compte: c, d: 0, c: mt, lib, tiers: /^4/.test(c) ? tCode : "" }];

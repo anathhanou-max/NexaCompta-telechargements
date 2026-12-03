@@ -1,7 +1,7 @@
 /* NexaCompta — application : navigation, session, licence, droits */
 (function () {
   const E = window.ENGINE, S = window.STORE, U = window.UI;
-  const APP = { nom: "NexaCompta", version: "3.7.0", slogan: "Comptabilité & gestion · avec ou sans Internet" };
+  const APP = { nom: "NexaCompta", version: "3.7.1", slogan: "Comptabilité & gestion · avec ou sans Internet" };
   window.APP = APP;
   window.PAGES = window.PAGES || {};
 
@@ -137,7 +137,7 @@
         <label class="lchk"><input type="checkbox" name="enLigne" checked><span><b>Activer la sauvegarde en ligne</b><small>Vos dossiers sont sauvegardés et disponibles sur vos autres postes. Sans Internet, tout fonctionne et l'envoi se fait au retour de la connexion.</small></span></label>
         ${U.btn("Créer mon compte", "pri wide", "new")}<div class="merr" id="nerr"></div></form>
       <p class="mut sm lsans">${ancien ? `<a href="#" data-act="sans">Continuer sans compte (${U.esc(ancien)})</a>` : `<a href="#" data-act="sans">Utiliser sans compte</a> (ce poste uniquement)`} · ${LICENCE.etat().texte}</p></div>
-      <div class="lgr"><h3>Une seule application, avec ou sans Internet</h3><ul><li>Saisie, états, factures et paie même sans connexion</li><li>Le même compte sur tous vos postes</li><li>Sauvegarde en ligne automatique dès que le réseau est là</li><li>23 pays · SYSCOHADA, PCG (dont Djibouti), IFRS, US/CA GAAP, CGNC</li></ul><div class="badge2">Vos données restent sur votre appareil et vous appartiennent</div></div></div>`;
+      <div class="lgr"><h3>Une seule application, avec ou sans Internet</h3><ul><li>Saisie, états, factures et paie même sans connexion</li><li>Le même compte sur tous vos postes</li><li>Sauvegarde en ligne automatique dès que le réseau est là</li><li>23 pays · SYSCOHADA, PCG, IFRS, US/CA GAAP, CGNC</li></ul><div class="badge2">Vos données restent sur votre appareil et vous appartiennent</div></div></div>`;
     const root = U.$("#root");
     const voir = t => { U.$$(".ltabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t)); U.$$("[data-p]").forEach(p => p.hidden = p.dataset.p !== t); };
     voir(onglet);

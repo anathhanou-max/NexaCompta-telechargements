@@ -11,9 +11,42 @@
     CGNC: ["3421","7111","4455","4411","6111","3455","5141","5161","6171","4441","4432","2355","6193","3111","6114","7513","6513","4452","4458","3453","6174","2835"],
     IFRS: ["411","707","44571","401","607","44566","512","531","641","431","421","2183","68111","37","6037","77","671","4421","447","444","645","28183"],
   };
+  const LIAISON_COMPLEMENTS = {
+    SYSCOHADA: ["6042","6181","891","444","676","776","1301","1309","121","129","111","112","1181","465","4478","4251","478","479","6971","194","7971"],
+    PCG: ["6061","6251","695","444","656","756","120","129","110","119","1061","1063","1068","457","4423","425","476","477","6865","1515","7865"],
+    CGNC: ["612","618","670","4457","633","733","118","119","116","116","114","115","115","4465","4457","343","370","470","639","450","739"],
+    IFRS: ["606","625","695","447","666","766","120","129","110","119","106","106","106","455","447","467","476","477","686","153","781"],
+  };
+  Object.keys(LIAISON_COMPLEMENTS).forEach(ref => LIAISON[ref].push(...LIAISON_COMPLEMENTS[ref]));
   LIAISON.PCG = LIAISON.PCG.map((c, i) => ({ 7: "531", 15: "775", 16: "675", 18: "447" })[i] || c);
   LIAISON.PCGMG = LIAISON.PCG; LIAISON.USGAAP = LIAISON.IFRS; LIAISON.CAGAAP = LIAISON.IFRS;
-  E.LIAISON_NOMS = ["Client","Ventes","TVA collectée","Fournisseur","Achats","TVA déductible","Banque","Caisse","Salaires bruts","Organismes sociaux","Rémunérations dues","Matériel (immobilisations)","Dotations aux amortissements","Stock de marchandises","Variation de stocks","Produits de cession d'immobilisations","VNC des immobilisations cédées","État - impôt sur salaires","État - AIB perçu (à reverser)","État - AIB supporté (acompte sur impôt)","Charges sociales patronales","Amortissements (cumul)"];
+  E.LIAISON_NOMS = ["Client","Ventes","TVA collectée","Fournisseur","Achats","TVA déductible","Banque","Caisse","Salaires bruts","Organismes sociaux","Rémunérations dues","Matériel (immobilisations)","Dotations aux amortissements","Stock de marchandises","Variation de stocks","Produits de cession d'immobilisations","VNC des immobilisations cédées","État - impôt sur salaires","État - AIB perçu (à reverser)","État - AIB supporté (acompte sur impôt)","Charges sociales patronales","Amortissements (cumul)",
+    "Carburant","Péages et stationnement","Impôt sur les sociétés (charge)","Impôt sur les sociétés à payer","Pertes de change","Gains de change","Bénéfice de l'exercice","Perte de l'exercice","Report à nouveau créditeur","Report à nouveau débiteur","Réserve légale","Réserves statutaires","Réserves facultatives","Dividendes à payer","Impôt retenu sur dividendes","Avances au personnel","Écarts de conversion actif","Écarts de conversion passif","Dotation pour perte de change latente","Provision pour perte de change","Reprise de provision pour change"];
+  const LIAISONS_OPERATION = {
+    achats: {
+      noms: ["Achats de marchandises","Matières premières","Fournitures de bureau","Carburant","Péages et stationnement","Transport et déplacements","Loyers et locations","Électricité et énergie","Eau","Téléphone et Internet","Entretien et réparations","Salaires","Impôts et taxes","Impôt sur les sociétés","Frais bancaires","Publicité et communication","Honoraires professionnels","Assurances","Frais postaux","Formation"],
+      comptes: {
+        SYSCOHADA: ["6011","6021","6055","6042","6181","6181","6226","6052","6051","6281","6241","6611","6411","891","6311","6271","6324","6251","616","6057"],
+        PCG: ["607","601","6064","6061","6251","6251","6132","6061","6061","626","615","641","635","695","627","623","6226","616","626","6333"],
+        CGNC: ["6111","612","612","612","618","618","613","612","612","613","613","6171","616","670","614","614","613","613","614","613"],
+        IFRS: ["607","601","606","606","625","625","613","606","606","626","615","641","635","695","627","623","622","616","626","658"],
+      },
+    },
+    immobilisations: {
+      noms: ["Logiciels et licences","Terrains","Aménagements de terrains","Bâtiments","Aménagements de bâtiments","Installations techniques","Matériel industriel","Outillage","Matériel agricole","Matériel d'emballage","Matériel informatique","Matériel de bureau","Mobilier","Véhicules","Autres matériels de transport","Matériel pris en location","Actifs biologiques","Droits d'utilisation","Autres immobilisations corporelles","Immobilisations en cours"],
+      comptes: {
+        SYSCOHADA: ["2131","2218","226","2313","2345","2341","2411","2412","2421","243","2442","2441","2444","2451","2452","2446","248","2471","248","2494"],
+        PCG: ["205","211","212","2131","2135","2151","2154","2155","2154","2154","2183","2183","2184","2182","2182","2188","2188","216","2188","23"],
+        CGNC: ["222","231","231","232","232","233","233","233","233","233","235","235","235","234","234","235","238","238","238","239"],
+        IFRS: ["205","211","211","213","213","215","215","215","215","215","2183","2183","2184","2182","2182","2188","2188","216","2188","23"],
+      },
+    },
+  };
+  E.liaisonsOperationDefaut = ref => {
+    const r = ref === "PCGMG" ? "PCG" : ["USGAAP","CAGAAP"].includes(ref) ? "IFRS" : ref;
+    return Object.fromEntries(Object.entries(LIAISONS_OPERATION).map(([type, group]) => [type, group.noms.map((nom, i) => ({ id: type + "-" + (i + 1), nom, compte: group.comptes[r]?.[i] || E.liaisonDefaut(ref)[4] }))]));
+  };
+  E.liaisonsOperation = (d, type) => (d.liaisonsOperation && d.liaisonsOperation[type]) || E.liaisonsOperationDefaut(d.ref)[type] || [];
   // comptes lettrables par défaut : comptes de tiers (fournisseurs, clients, personnel, organismes sociaux, État,
   // associés, débiteurs et créditeurs divers) et virements internes ; jamais les dépréciations ni les régularisations
   const LETTR = {
@@ -283,7 +316,9 @@
     const R = { SYSCOHADA: ["676", "776", "478", "479", "6971", "194", "7971"], PCG: ["656", "756", "476", "477", "6865", "1515", "7865"], PCGMG: ["656", "756", "476", "477", "6865", "1515", "7865"], CGNC: ["633", "733", "370", "470", "", "", ""], CAGAAP: ["666", "766", "476", "477", "", "", ""], USGAAP: ["666", "766", "476", "477", "", "", ""], IFRS: ["666", "766", "476", "477", "", "", ""] }[d.ref] || ["676", "776", "478", "479", "", "", ""];
     const ex = c => { if (!c) return ""; if (!d.plan || d.plan[c]) return c; const p = Object.keys(d.plan).filter(k => k.startsWith(c) || c.startsWith(k)).sort((a, b) => b.length - a.length)[0]; return p || ""; };
     const [perte, gain, ecaActif, ecaPassif, dotation, provision, reprise] = R.map(ex);
-    return { perte: perte || "676", gain: gain || "776", ecaActif, ecaPassif, dotation, provision, reprise };
+    return { perte: E.liaison(d, 27) || perte || "676", gain: E.liaison(d, 28) || gain || "776",
+      ecaActif: E.liaison(d, 39) || ecaActif, ecaPassif: E.liaison(d, 40) || ecaPassif,
+      dotation: E.liaison(d, 41) || dotation, provision: E.liaison(d, 42) || provision, reprise: E.liaison(d, 43) || reprise };
   };
   // montant d'un règlement dans la devise de sa facture
   E.regDev = (d, r) => { const f = r.facture && d.factures && d.factures[r.facture]; if (!E.facEnDevise(d, f)) return E.num(r.montant); return r.montantDev != null && r.montantDev !== "" ? E.num(r.montantDev) : E.num(r.montant) / E.facTaux(d, f); };
@@ -501,7 +536,8 @@
     const etat = E.round(E.num(b.imp) + E.num(b.ortb) + E.num(b.taxesTot), 6);
     if (etat) L.push({ compte: E.liaison(d, 18), d: 0, c: etat, lib: b.ortb || b.taxesTot ? lib + " (impôt et taxes sur salaire)" : lib });
     if (b.autres) L.push({ compte: E.liaison(d, 11), d: 0, c: b.autres, lib: lib + " (autres retenues)" });
-    L.push({ compte: E.liaison(d, 11), d: 0, c: b.net, lib, tiers: b.employe });
+    const netCompte = d.tiers && d.tiers[b.employe] && d.tiers[b.employe].compte || E.liaison(d, 11);
+    L.push({ compte: netCompte, d: 0, c: b.net, lib, tiers: b.employe });
     return { jrn: E.jrnDefaut(d, "paie"), date: b.date, lib, lignes: L.filter(l => l.d || l.c) };
   };
 
@@ -607,7 +643,8 @@
   const CPT_AFF_ANGLO = { resB: ["120", "12"], resP: ["129", "12"], ranC: ["110", "11"], ranD: ["119", "11"], legale: ["106"], statut: ["106"], facult: ["106"], divid: ["457", "455", "46"], impot: ["447", "44"], capital: ["101", "10"] };
   E.comptesAffectation = (d) => {
     const m = CPT_AFF[d.ref] || CPT_AFF_ANGLO; const o = {};
-    for (const k in m) o[k] = m[k].find(c => E.compteValide(d, c)) || m[k][0];
+    const liaison = { resB: 29, resP: 30, ranC: 31, ranD: 32, legale: 33, statut: 34, facult: 35, divid: 36, impot: 37 };
+    for (const k in m) o[k] = E.liaison(d, liaison[k]) || m[k].find(c => E.compteValide(d, c)) || m[k][0];
     return o;
   };
   // ---------- à-nouveaux ----------

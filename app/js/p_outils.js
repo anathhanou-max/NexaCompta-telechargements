@@ -23,7 +23,8 @@
     const D = d(); const pr = profil(D); const r0 = recIS(D) || {};
     // résultat comptable avant impôt : produits - charges des classes 6, 7 et 8, hors impôt sur le résultat (89)
     const resAvant = -solde(D, ["6", "7", "8"], ["89"]);
-    const isCompta = solde(D, ["89"]);
+    const compteIS = E.liaison(D, 25), compteISAPayer = E.liaison(D, 26);
+    const isCompta = solde(D, ["89", compteIS]);
     const produits = -solde(D, ["70", "71", "72", "73", "75", "77", "82", "84", "86", "88"]);
     const ca = -solde(D, ["70"]);
     const amendes = solde(D, ["647"]);
@@ -33,12 +34,12 @@
     const calc = () => E.calculIS({ resultat: resAvant, reintegrations: st.reintegrations, deductions: st.deductions, deficits: st.deficits, taux: st.taux, ca: st.baseMin, tauxMin: st.tauxMin, minimum: st.minimum, credits: st.credits, arrondi: st.arrondi });
     const pc = r0.piece && D.pieces[r0.piece] && !D.pieces[r0.piece]._del ? D.pieces[r0.piece] : null;
     // impôt déjà passé par d'autres écritures (hors celle de cet écran) : seul le complément est comptabilisé
-    const dejaAutre = isCompta - (pc ? pc.lignes.reduce((x, l) => x + (/^89/.test(l.compte) ? (+l.d || 0) - (+l.c || 0) : 0), 0) : 0);
+    const dejaAutre = isCompta - (pc ? pc.lignes.reduce((x, l) => x + (l.compte.startsWith("89") || l.compte.startsWith(compteIS) ? (+l.d || 0) - (+l.c || 0) : 0), 0) : 0);
     const lst = (k, titre) => `<div class="ch2">${titre}</div><table class="t ed" data-l="${k}"><thead><tr><th>Libellé</th><th class="r" style="width:180px">Montant</th><th></th></tr></thead><tbody>${st[k].map((x, i) => `<tr><td><input class="cell" data-f="lib" value="${U.esc(x.lib)}"></td><td><input class="cell r" data-f="montant" value="${U.esc(String(x.montant ?? ""))}"></td><td><button class="xbtn" data-rm="${k}:${i}">✕</button></td></tr>`).join("")}</tbody></table>${U.btn("+ Ligne", "ghost sm", "add:" + k)}`;
     const dessiner = () => { const c = calc();
       host.innerHTML = A.entete("Résultat fiscal et impôt sur les sociétés", "Exercice " + an(D) + (pr.is ? " · taux de l'IS " + pr.is.taux + " %" + (pr.minimum ? " · taux du minimum " + pr.minimum.taux + " %" : "") : ""), "") +
         `<div class="g2e"><div class="card form" id="isf"><div class="ch">Passage du résultat comptable au résultat fiscal</div>
-        <dl><dt>Résultat comptable avant impôt</dt><dd><b>${U.m(resAvant)}</b></dd>${isCompta ? `<dt>Impôt déjà comptabilisé (89)</dt><dd>${U.m(isCompta)}</dd>` : ""}</dl>
+        <dl><dt>Résultat comptable avant impôt</dt><dd><b>${U.m(resAvant)}</b></dd>${isCompta ? `<dt>Impôt déjà comptabilisé (${U.esc(compteIS)})</dt><dd>${U.m(isCompta)}</dd>` : ""}</dl>
         ${lst("reintegrations", "Réintégrations (charges non déductibles)")}${lst("deductions", "Déductions (produits non imposables, abattements)")}
         <div class="fg" style="margin-top:12px">${U.field({ k: "deficits", l: "Déficits antérieurs reportables", v: st.deficits })}${U.field({ k: "taux", l: "Taux de l'IS (%)", v: st.taux })}${U.field({ k: "arrondi", l: "Arrondi de la base (au … inférieur)", v: st.arrondi })}
         ${U.field({ k: "baseMin", l: "Base du minimum (produits encaissables)", v: st.baseMin })}${U.field({ k: "tauxMin", l: "Taux du minimum (%)", v: st.tauxMin })}${U.field({ k: "minimum", l: "Minimum en montant", v: st.minimum })}${U.field({ k: "credits", l: "Acomptes et retenues déjà payés", v: st.credits })}</div>
@@ -50,7 +51,7 @@
           ${dejaAutre ? `<dt>IS déjà comptabilisé par ailleurs</dt><dd>${U.m(dejaAutre)}</dd><dt>Complément à comptabiliser</dt><dd><b>${U.m(c.du - dejaAutre)}</b></dd>` : ""}
           <dt>Reste à payer après acomptes</dt><dd>${U.m(c.reste)}</dd>${c.deficitReportable ? `<dt>Déficit reportable</dt><dd>${U.m(c.deficitReportable)}</dd>` : ""}
           <dt>Résultat net après impôt</dt><dd><b>${U.m(resAvant - c.du)}</b></dd></dl>
-          ${pc ? `<p class="sm">Écriture d'IS : pièce ${U.esc(pc.num)} du ${U.d(pc.date)} (${U.m((+pc.lignes[0].d || 0) - (+pc.lignes[0].c || 0))}).</p>` : `<p class="mut sm">L'écriture passée au ${U.d(D.exoFin)} : débit 891 « Impôts sur les bénéfices » / crédit 441 « État, impôt sur les bénéfices ».</p>`}
+          ${pc ? `<p class="sm">Écriture d'IS : pièce ${U.esc(pc.num)} du ${U.d(pc.date)} (${U.m((+pc.lignes[0].d || 0) - (+pc.lignes[0].c || 0))}).</p>` : `<p class="mut sm">L'écriture passée au ${U.d(D.exoFin)} : débit ${U.esc(compteIS)} « Impôt sur les sociétés » / crédit ${U.esc(compteISAPayer)} « Impôt sur les sociétés à payer ».</p>`}
           <p class="mut sm">Les taux par défaut viennent du profil fiscal du pays : vérifiez-les avec votre déclaration avant de comptabiliser.</p></div></div>`; };
     const lire = () => { const f = host.querySelector("#isf"); const n = v => { const x = String(v || "").replace(/[\s  ]/g, "").replace(",", "."); if (x === "") return 0; if (isNaN(+x)) throw new Error("Montant invalide : " + v); return +x; };
       for (const k of ["reintegrations", "deductions"]) st[k] = [...f.querySelectorAll(`[data-l=${k}] tbody tr`)].map(tr => ({ lib: tr.querySelector("[data-f=lib]").value.trim(), montant: n(tr.querySelector("[data-f=montant]").value) })).filter(x => x.lib || x.montant);
@@ -67,10 +68,10 @@
       if (a === "save") { sauver(); U.toast("Calcul de l'IS enregistré."); return dessiner(); }
       if (a === "post") { const c = calc(); if (A.lectureSeule()) throw new Error("Accès en lecture seule.");
         const mt = Math.round(c.du - dejaAutre);
-        if (!(await U.confirm(mt >= 0 ? `Comptabiliser ${dejaAutre ? "un complément d'impôt" : "un impôt"} de ${U.m(mt)} au ${U.d(D.exoFin)} (891 / 441) ?` : `L'impôt déjà comptabilisé dépasse l'impôt dû de ${U.m(-mt)} : passer l'écriture de régularisation (441 / 891) ?`, "Comptabiliser"))) return;
+        if (!(await U.confirm(mt >= 0 ? `Comptabiliser ${dejaAutre ? "un complément d'impôt" : "un impôt"} de ${U.m(mt)} au ${U.d(D.exoFin)} (${compteIS} / ${compteISAPayer}) ?` : `L'impôt déjà comptabilisé dépasse l'impôt dû de ${U.m(-mt)} : passer l'écriture de régularisation (${compteISAPayer} / ${compteIS}) ?`, "Comptabiliser"))) return;
         const r = recIS(D); if (r && r.piece && D.pieces[r.piece] && !D.pieces[r.piece]._del) S.del("pieces", r.piece);
-        let pid = ""; if (mt !== 0) { S.assurerComptes(["891", "441"]); const cpt = c2 => E.compte(D, c2) ? c2 : (Object.keys(D.plan).filter(k => k.startsWith(c2) && !D.plan[k]._del).sort()[0] || c2);
-          const p = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: D.exoFin, lib: "Impôt sur les sociétés " + an(D), lignes: [{ compte: cpt("891"), lib: "IS " + an(D), d: mt > 0 ? mt : 0, c: mt < 0 ? -mt : 0 }, { compte: cpt("441"), lib: "IS " + an(D), d: mt < 0 ? -mt : 0, c: mt > 0 ? mt : 0 }], origine: { type: "IS", num: an(D) } }, "valide"); pid = p.id; }
+        let pid = ""; if (mt !== 0) { S.assurerComptes([compteIS, compteISAPayer]);
+          const p = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: D.exoFin, lib: "Impôt sur les sociétés " + an(D), lignes: [{ compte: compteIS, lib: "IS " + an(D), d: mt > 0 ? mt : 0, c: mt < 0 ? -mt : 0 }, { compte: compteISAPayer, lib: "IS " + an(D), d: mt < 0 ? -mt : 0, c: mt > 0 ? mt : 0 }], origine: { type: "IS", num: an(D) } }, "valide"); pid = p.id; }
         sauver({ piece: pid, du: c.du }); U.toast("Écriture d'IS enregistrée."); return P.isc.render(host); }
     });
   } };

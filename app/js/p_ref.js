@@ -24,7 +24,7 @@
   async importer() {
     const D = d(); const f = await U.lireFichier(".csv,.txt"); if (!f) return;
     const lines = f.texte.replace(/^﻿/, "").split(/\r?\n/).filter(x => x.trim()); const sep = lines[0].includes(";") ? ";" : ",";
-    let n = 0; for (const l of lines.slice(1)) { const c = l.split(sep).map(x => x.replace(/^"|"$/g, "").trim()); if (!c[1]) continue; const type = TYPES.find(t => t.toLowerCase() === (c[2] || "").toLowerCase()) || "Client"; const id = c[0] || P.nouveauCodeTiers(c[1]); S.put("tiers", { id, nom: c[1], type, compte: c[3] || E.liaison(D, type === "Fournisseur" ? 4 : 1), nif: c[4] || "", tel: c[5] || "", email: c[6] || "", adresse: c[7] || "", delai: E.num(c[8]) || 30 }, { silent: true }); n++; }
+    let n = 0; for (const l of lines.slice(1)) { const c = l.split(sep).map(x => x.replace(/^"|"$/g, "").trim()); if (!c[1]) continue; const type = TYPES.find(t => t.toLowerCase() === (c[2] || "").toLowerCase()) || "Client"; const parent = E.liaison(D, ({ Client: 1, Fournisseur: 4, Salarié: 11, Organisme: 10 })[type] || 1); const id = c[0] || P.nouveauCodeTiers(c[1]); let compte = c[3] || ""; if (!compte || compte === parent) compte = S.nouveauSousCompte(parent); S.put("tiers", { id, nom: c[1], type, compte, nif: c[4] || "", tel: c[5] || "", email: c[6] || "", adresse: c[7] || "", delai: E.num(c[8]) || 30 }, { silent: true }); n++; }
     U.alert("Import des tiers", `<p>${n} tiers importé(s).</p><p class="mut sm">Format : Code;Nom;Type;Compte;Identifiant fiscal;Téléphone;E-mail;Adresse;Délai</p>`); U.majDatalists(); A.route();
   } };
   P.nouveauCodeTiers = nom => { const D = d(); let base = (nom || "TIERS").normalize("NFD").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6) || "TIERS"; let c = base, i = 1; while (D.tiers[c] && !D.tiers[c]._del) c = base + (++i); return c; };
@@ -32,9 +32,9 @@
     const D = d(); const old = id ? D.tiers[id] : null; const nif = U.paysInfo(D.pays)[5];
     const t = old ? { ...old } : { id: "", nom: "", type: "Client", compte: E.liaison(D, 1), nif: "", tel: "", email: "", adresse: "", delai: 30, plafond: "" };
     await U.modal({ title: old ? "Tiers " + old.id : "Nouveau tiers", sub: "Client, fournisseur, salarié ou organisme", w: 720,
-      fields: [{ k: "id", l: "Code", v: t.id, ph: "Automatique si vide", ro: !!old }, { k: "type", l: "Type", t: "sel", o: TYPES, v: t.type }, { k: "nom", l: "Nom / raison sociale", v: t.nom, req: 1, w: "full" }, { k: "compte", l: "Compte collectif", t: "compte", v: t.compte, req: 1 }, { k: "nif", l: nif + " (identifiant fiscal)", v: t.nif }, { k: "tel", l: "Téléphone", v: t.tel }, { k: "email", l: "E-mail", v: t.email }, { k: "adresse", l: "Adresse", v: t.adresse, w: "full" }, { k: "delai", l: "Délai de paiement (jours)", t: "num", v: t.delai }, { k: "plafond", l: "Plafond de crédit", t: "num", v: t.plafond }],
+      fields: [{ k: "id", l: "Code", v: t.id, ph: "Automatique si vide", ro: !!old }, { k: "type", l: "Type", t: "sel", o: TYPES, v: t.type }, { k: "nom", l: "Nom / raison sociale", v: t.nom, req: 1, w: "full" }, { k: "compte", l: "Compte individuel (créé automatiquement si le compte collectif est choisi)", t: "compte", v: t.compte, req: 1 }, { k: "nif", l: nif + " (identifiant fiscal)", v: t.nif }, { k: "tel", l: "Téléphone", v: t.tel }, { k: "email", l: "E-mail", v: t.email }, { k: "adresse", l: "Adresse", v: t.adresse, w: "full" }, { k: "delai", l: "Délai de paiement (jours)", t: "num", v: t.delai }, { k: "plafond", l: "Plafond de crédit", t: "num", v: t.plafond }],
       onOpen: md => md.querySelector("[name=type]").addEventListener("change", e => { const c = { Client: 1, Fournisseur: 4, Salarié: 11, Organisme: 10 }[e.target.value]; if (c) md.querySelector("[name=compte]").value = E.liaison(D, c); }),
-      onSave: v => { if (!(E.compteValide(D, v.compte) || S.creerSousCompte(v.compte))) return "Compte collectif inconnu : " + v.compte; if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) return "E-mail invalide."; const code = old ? old.id : (v.id ? v.id.toUpperCase().replace(/\s+/g, "") : P.nouveauCodeTiers(v.nom)); if (!old && D.tiers[code] && !D.tiers[code]._del) return "Ce code existe déjà."; if (!old && S.vals("tiers").some(x => x.nom.toLowerCase() === v.nom.toLowerCase())) U.toast("Attention : un autre tiers porte déjà ce nom."); S.put("tiers", { ...t, ...v, id: code, delai: E.num(v.delai), plafond: E.num(v.plafond) }); U.majDatalists(); setTimeout(A.route, 10); return true; } });
+      onSave: v => { const parent = E.liaison(D, ({ Client: 1, Fournisseur: 4, Salarié: 11, Organisme: 10 })[v.type] || 1); let compte = v.compte; if (!compte || compte === parent) { try { compte = S.nouveauSousCompte(parent); } catch (ex) { return ex.message; } } if (!(E.compteValide(D, compte) || S.creerSousCompte(compte))) return "Compte inconnu : " + compte; if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) return "E-mail invalide."; const code = old ? old.id : (v.id ? v.id.toUpperCase().replace(/\s+/g, "") : P.nouveauCodeTiers(v.nom)); if (!old && D.tiers[code] && !D.tiers[code]._del) return "Ce code existe déjà."; if (!old && S.vals("tiers").some(x => x.nom.toLowerCase() === v.nom.toLowerCase())) U.toast("Attention : un autre tiers porte déjà ce nom."); S.put("tiers", { ...t, ...v, id: code, compte, delai: E.num(v.delai), plafond: E.num(v.plafond) }); U.majDatalists(); setTimeout(A.route, 10); return true; } });
   };
 
   // Plan comptable : voir p_v2.js
@@ -144,9 +144,46 @@
     pc.querySelector("[data-act=save]").onclick = () => A.action(() => { const v = U.formVals(pc); if (!v.nom) throw new Error("Raison sociale obligatoire."); if (v.exoFin <= v.exoDebut) throw new Error("Fin d'exercice invalide."); S.setMeta({ nom: v.nom, sigle: v.sigle, ifu: v.ifu, rccm: v.rccm, adresse: v.adresse, tel: v.tel, email: v.email, decimales: +v.decimales, notesFacture: v.notesFacture, exoDebut: v.exoDebut || D.exoDebut, exoFin: v.exoFin }); U.toast("Paramètres enregistrés."); A.majEntete(); });
   },
   lia(pc) {
-    const D = d(); const def = E.liaisonDefaut(D.ref);
-    pc.innerHTML = `<div class="card form"><p class="mut">Comptes utilisés pour générer automatiquement les écritures (factures, règlements, paie, amortissements, stock). Valeurs par défaut du référentiel ${U.esc(D.ref)}.</p><div class="fg">${E.LIAISON_NOMS.map((n, i) => U.field({ k: "l" + i, l: n, t: "compte", v: (D.liaison || [])[i] || def[i] })).join("")}</div><div class="actions"><button class="b ghost" data-act="def">Rétablir les valeurs par défaut</button><span class="grow"></span>${U.btn("Enregistrer", "pri", "save")}</div></div>`;
-    pc.onclick = e => A.action(() => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; if (a === "def") { S.setMeta({ liaison: def.slice() }); U.toast("Valeurs par défaut rétablies."); P.par.lia(pc); return; } const v = U.formVals(pc); const L = E.LIAISON_NOMS.map((_, i) => v["l" + i]); const bad = L.filter(c => !(E.compteValide(D, c) || S.creerSousCompte(c))); if (bad.length) throw new Error("Comptes inconnus : " + bad.join(", ")); S.setMeta({ liaison: L }); U.toast("Comptes de liaison enregistrés."); });
+    const D = d(); const def = E.liaisonDefaut(D.ref); const types = ["achats", "immobilisations"];
+    const maps = Object.fromEntries(types.map(type => [type, (D.liaisonsOperation && D.liaisonsOperation[type] || E.liaisonsOperationDefaut(D.ref)[type]).map(x => ({ ...x }))]));
+    const table = type => `<div class="tscroll"><table class="t ed"><thead><tr><th>Catégorie d'opération</th><th>Compte automatique</th><th></th></tr></thead><tbody data-maps="${type}"></tbody></table></div><div class="actions">${U.btn("Ajouter une catégorie", "ghost sm", "addmap")}</div>`;
+    const renderRows = type => { const body = pc.querySelector(`[data-maps="${type}"]`); if (!body) return; body.innerHTML = maps[type].map((x, i) => `<tr data-map-id="${U.esc(x.id || "")}"><td><input class="cell w" data-map-name value="${U.esc(x.nom || "")}"></td><td><input class="cell mono" data-map-account list="dl-comptes" value="${U.esc(x.compte || "")}"></td><td><button class="xbtn" data-rmmap="${type}:${i}" title="Supprimer">✕</button></td></tr>`).join("") || `<tr><td colspan="3" class="mut c">Aucune catégorie définie.</td></tr>`; };
+    const readRows = type => [...pc.querySelectorAll(`[data-maps="${type}"] tr[data-map-id]`)].map(tr => ({ id: tr.dataset.mapId || E.uid(), nom: tr.querySelector("[data-map-name]").value.trim(), compte: tr.querySelector("[data-map-account]").value.trim() }));
+    pc.innerHTML = `<div class="card form"><p class="mut">Comptes utilisés pour générer automatiquement les écritures (factures, règlements, paie, amortissements, stock, taxes et devises). Les valeurs par défaut sont adaptées au référentiel ${U.esc(D.ref)}.</p><div class="fg">${E.LIAISON_NOMS.map((n, i) => U.field({ k: "l" + i, l: n, t: "compte", v: (D.liaison || [])[i] || def[i] })).join("")}</div>
+      <details><summary>Catégories d'achats et de dépenses (maximum 20)</summary>${table("achats")}</details>
+      <details><summary>Catégories d'immobilisations (maximum 20)</summary>${table("immobilisations")}</details>
+      <div class="actions"><button class="b ghost" data-act="def">Rétablir les valeurs par défaut</button><span class="grow"></span>${U.btn("Enregistrer", "pri", "save")}</div></div>`;
+    types.forEach(renderRows);
+    pc.onclick = e => A.action(() => {
+      const target = e.target.closest("[data-act], [data-rmmap]"); if (!target) return;
+      if (target.dataset.rmmap) {
+        const [type, index] = target.dataset.rmmap.split(":"); maps[type] = readRows(type); maps[type].splice(+index, 1); renderRows(type); return;
+      }
+      const a = target.dataset.act;
+      if (a === "addmap") {
+        const type = target.closest(".actions").previousElementSibling.querySelector("[data-maps]").dataset.maps;
+        maps[type] = readRows(type); if (maps[type].length >= 20) throw new Error("Maximum de 20 catégories pour ce type d'opération.");
+        maps[type].push({ id: E.uid(), nom: "", compte: "" }); renderRows(type); return;
+      }
+      if (a === "def") { S.setMeta({ liaison: def.slice(), liaisonsOperation: E.liaisonsOperationDefaut(D.ref) }); U.toast("Valeurs par défaut rétablies."); P.par.lia(pc); return; }
+      if (a !== "save") return;
+      const v = U.formVals(pc); const L = E.LIAISON_NOMS.map((_, i) => String(v["l" + i] || "").trim());
+      const bad = L.filter(c => !(E.compteValide(D, c) || S.creerSousCompte(c))); if (bad.length) throw new Error("Comptes inconnus : " + bad.join(", "));
+      const liaisonsOperation = {};
+      for (const type of types) {
+        const rows = readRows(type).filter(x => x.nom || x.compte);
+        if (rows.length > 20) throw new Error("Maximum de 20 catégories pour ce type d'opération.");
+        if (rows.some(x => !x.nom || !x.compte)) throw new Error("Chaque catégorie doit avoir un libellé et un compte.");
+        const names = new Set();
+        for (const row of rows) {
+          const nom = row.nom.toLocaleLowerCase(); if (names.has(nom)) throw new Error("Catégorie en double : " + row.nom); names.add(nom);
+          if (!E.compteValide(D, row.compte) && !E.parentConnu(D, row.compte)) throw new Error("Compte inconnu pour « " + row.nom + " » : " + row.compte);
+          if (!E.compteValide(D, row.compte) && !S.creerSousCompte(row.compte)) throw new Error("Impossible de créer le compte " + row.compte + ".");
+        }
+        liaisonsOperation[type] = rows;
+      }
+      S.setMeta({ liaison: L, liaisonsOperation }); U.toast("Comptes de liaison enregistrés.");
+    });
   },
   usr(pc) {
     const D = d(); const rows = S.vals("users");

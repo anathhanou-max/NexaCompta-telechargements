@@ -2,7 +2,7 @@
 (function () {
   const E = window.ENGINE;
   const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
-  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions"];
+  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
 
@@ -49,7 +49,7 @@
     const seed = window.SEED;
     const paysRow = seed.pays.find(r => r[0] === p.pays) || seed.pays[0];
     const ref = p.ref || paysRow[3];
-    const d = { id: E.uid(), nom: p.nom, sigle: p.sigle || "", pays: paysRow[0], ref, devise: p.devise || paysRow[2], exoDebut: p.exoDebut, exoFin: p.exoFin, ifu: p.ifu || "", rccm: "", adresse: p.adresse || "", tel: p.tel || "", email: p.email || "", cloture: "", liaison: E.liaisonDefaut(ref), bareme: E.baremeDefaut(paysRow[0]), notesFacture: "", mode: "entreprise", seq: {}, soldesReleve: {}, exercicesClos: [], _u: Date.now() };
+    const d = { id: E.uid(), nom: p.nom, sigle: p.sigle || "", pays: paysRow[0], ref, devise: p.devise || paysRow[2], exoDebut: p.exoDebut, exoFin: p.exoFin, ifu: p.ifu || "", rccm: "", adresse: p.adresse || "", tel: p.tel || "", email: p.email || "", cloture: "", liaison: E.liaisonDefaut(ref), liaisonsOperation: E.liaisonsOperationDefaut(ref), liaisonIndividuels: true, bareme: E.baremeDefaut(paysRow[0]), notesFacture: "", mode: "entreprise", seq: {}, soldesReleve: {}, exercicesClos: [], _u: Date.now() };
     d.decimales = E.dec(d);
     COLS.forEach(c => d[c] = {});
     for (const r of (seed.plans[ref] || seed.plans.SYSCOHADA)) d.plan[r[0]] = { id: r[0], lib: r[1], classe: r[2], sens: r[3], lettrable: !!r[4] || E.lettrableDefaut(ref, r[0]), perso: false }; d.lettrDefaut = 1;
@@ -66,15 +66,37 @@
     COLS.forEach(c => d[c] = d[c] || {});
     S.cur = d; S.oplog = (await get("oplog", id)) || [];
     d.__rev = 0;
+    const liaisonDefauts = E.liaisonDefaut(d.ref);
+    if (!Array.isArray(d.liaison) || d.liaison.length < liaisonDefauts.length) {
+      d.liaison = liaisonDefauts.map((c, i) => (d.liaison || [])[i] || c); S.dirty = true;
+    }
+    if (!d.liaisonsOperation) { d.liaisonsOperation = E.liaisonsOperationDefaut(d.ref); S.dirty = true; }
     // comptes de tiers lettrables par défaut (une seule fois par dossier ; l'utilisateur peut ensuite décocher)
     if (!d.baremePays) { const pb = E.baremeDefaut(d.pays); if (!((d.bareme || {}).tranches || []).length && (pb.tranches || []).length) d.bareme = pb; d.baremePays = 1; S.dirty = true; }
     if (!d.baremeDefaut) { if (d.pays === "BJ" && !((d.bareme || {}).tranches || []).length) d.bareme = E.BAREME_BJ(); d.baremeDefaut = 1; S.dirty = true; }
     if (!d.lettrDefaut) { for (const c of Object.values(d.plan)) if (c && !c._del && !c.lettrable && E.lettrableDefaut(d.ref, c.id)) { c.lettrable = true; c._u = Date.now(); logOp("plan", c); } d.lettrDefaut = 1; S.dirty = true; }
     // dossiers créés avant la gestion des journaux : journaux par défaut + ceux déjà utilisés
     if (!Object.keys(d.journaux).length) { for (const j of E.journauxDefaut(d)) { d.journaux[j.id] = { ...j, _u: Date.now() }; logOp("journaux", d.journaux[j.id]); } for (const p of Object.values(d.pieces)) if (p && !p._del && p.jrn && !d.journaux[p.jrn]) { d.journaux[p.jrn] = { id: p.jrn, code: p.jrn, lib: p.jrn, type: "Opérations diverses", compte: "", actif: true, _u: Date.now() }; logOp("journaux", d.journaux[p.jrn]); } S.dirty = true; }
-    const manq = (d.liaison || E.liaisonDefaut(d.ref)).filter(c => !E.compte(d, c));
-    for (const c of manq) { if (!S.creerSousCompte(c)) { d.plan[c] = { id: c, lib: (E.LIAISON_NOMS[(d.liaison || E.liaisonDefaut(d.ref)).indexOf(c)] || "Compte " + c), classe: +c[0] || 0, sens: "D", lettrable: false, perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); } }
+    const manq = (d.liaison || liaisonDefauts).filter(c => c && !E.compte(d, c));
+    for (const c of manq) { if (!S.creerSousCompte(c)) { d.plan[c] = { id: c, lib: (E.LIAISON_NOMS[(d.liaison || liaisonDefauts).indexOf(c)] || "Compte " + c), classe: +c[0] || 0, sens: "D", lettrable: false, perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); } }
     if (manq.length) S.dirty = true;
+    for (const type of ["achats", "immobilisations"]) for (const mapping of E.liaisonsOperation(d, type)) {
+      const c = String(mapping.compte || "").trim();
+      if (!c || E.compte(d, c)) continue;
+      if (!S.creerSousCompte(c)) { d.plan[c] = { id: c, lib: mapping.nom || ("Compte " + c), classe: +c[0] || 0, sens: "D", lettrable: false, perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); }
+      S.dirty = true;
+    }
+    if (!d.liaisonIndividuels) {
+      const liaisonTiers = type => E.liaison(d, ({ Client: 1, Fournisseur: 4, Salarié: 11, Organisme: 10 })[type] || 1);
+      for (const t of Object.values(d.tiers)) if (t && !t._del && (!t.compte || t.compte === liaisonTiers(t.type))) {
+        S.put("tiers", { ...t, compte: S.nouveauSousCompte(liaisonTiers(t.type)) }, { silent: true });
+      }
+      for (const emp of Object.values(d.employes)) if (emp && !emp._del) {
+        const t = d.tiers[emp.id]; const base = E.liaison(d, 11);
+        if (!t || !t.compte || t.compte === base) S.put("tiers", { ...(t || {}), id: emp.id, nom: emp.nom, type: "Salarié", compte: S.nouveauSousCompte(base) }, { silent: true });
+      }
+      d.liaisonIndividuels = true; S.setMetaSilencieux();
+    }
     if (S.app.dossiers[id]) { S.app.dossiers[id].ouvertLe = new Date().toISOString(); await S.saveApp(); }
     S.app.dernierDossier = id; await S.saveApp();
     return d;
@@ -144,6 +166,18 @@
 
   // ---------- comptes ----------
   S.creerSousCompte = (c) => { const d = S.cur; if (E.compte(d, c) || !E.parentConnu(d, c)) return false; let par = null; for (let i = c.length - 1; i > 0 && !par; i--) par = E.compte(d, c.slice(0, i)); d.plan[c] = { id: c, lib: E.libCompte(d, c), classe: +c[0], sens: par ? par.sens : "D", lettrable: (par ? !!par.lettrable : false) || E.lettrableDefaut(d.ref, c), perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); return true; };
+  S.nouveauSousCompte = parent => {
+    const d = S.cur; parent = String(parent || "").trim();
+    if (!E.compte(d, parent)) throw new Error("Compte collectif inconnu : " + parent);
+    const maxLargeur = Math.min(5, 12 - parent.length), depart = Math.min(3, maxLargeur);
+    if (maxLargeur < 1) throw new Error("Le compte " + parent + " est trop long pour créer un sous-compte.");
+    const existants = new Set(Object.keys(d.plan));
+    for (let largeur = depart; largeur <= maxLargeur; largeur++) for (let n = 1; n < 10 ** largeur; n++) {
+      const c = parent + String(n).padStart(largeur, "0");
+      if (!existants.has(c) && S.creerSousCompte(c)) return c;
+    }
+    throw new Error("Aucun sous-compte disponible sous " + parent + ".");
+  };
   S.assurerComptes = (comptes) => { let n = 0; for (const c of comptes) if (S.creerSousCompte(String(c || "").trim())) n++; if (n) S.touch(); return n; };
 
   // ---------- pièces comptables ----------

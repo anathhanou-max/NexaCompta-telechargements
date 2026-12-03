@@ -3,6 +3,7 @@
   const E = window.ENGINE;
   const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
   const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions"];
+  const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
 
@@ -45,6 +46,24 @@
   S.proprio = () => S.session && S.session.compte ? S.session.email : undefined;
   S.estAMoi = m => !!m && (S.proprio() ? m.compte === S.proprio() : !m.compte);
   S.listeDossiers = () => Object.values(S.app.dossiers).filter(S.estAMoi).sort((a, b) => (b.ouvertLe || "").localeCompare(a.ouvertLe || ""));
+  S.dossierContientDonnees = d => {
+    if (!d) return false;
+    if (DONNEES.some(col => Object.values(d[col] || {}).some(Boolean))) return true;
+    if (["ifu", "rccm", "adresse", "tel", "email", "notesFacture", "activite"].some(k => String(d[k] || "").trim())) return true;
+    if (d.cloture || d.verrou || d.arrete || Object.keys(d.soldesReleve || {}).length || (d.exercicesClos || []).length || Object.values(d.seq || {}).some(Boolean)) return true;
+    if (d.liaison && JSON.stringify(d.liaison) !== JSON.stringify(E.liaisonDefaut(d.ref))) return true;
+    if (d.liaisonsOperation && E.liaisonsOperationDefaut && JSON.stringify(d.liaisonsOperation) !== JSON.stringify(E.liaisonsOperationDefaut(d.ref))) return true;
+    if (d.liaisonIndividuels === false || (d.mode && d.mode !== "entreprise")) return true;
+    if (d.bareme && E.baremeDefaut && JSON.stringify(d.bareme) !== JSON.stringify(E.baremeDefaut(d.pays))) return true;
+    if (["fiscal", "extournes", "repartitions", "jrnDefaut"].some(k => d[k] && (Array.isArray(d[k]) ? d[k].length : Object.keys(d[k]).length))) return true;
+    if (Object.values(d.plan || {}).some(x => x && (x._del || x.perso || x._u))) return true;
+    if (Object.values(d.taxes || {}).some(x => x && (x._del || x._u))) return true;
+    const userRows = Object.values(d.users || {}).filter(x => x && !x._del);
+    if (userRows.length > 1 || userRows.some(x => x._u)) return true;
+    const journauxDefaut = new Map((E.journauxDefaut ? E.journauxDefaut(d) : []).map(x => [x.id, JSON.stringify(Object.fromEntries(Object.entries(x).filter(([k]) => k !== "_u")))]));
+    if (Object.entries(d.journaux || {}).some(([id, x]) => !x || x._del || !journauxDefaut.has(id) || JSON.stringify(Object.fromEntries(Object.entries(x).filter(([k]) => k !== "_u"))) !== journauxDefaut.get(id))) return true;
+    return false;
+  };
   S.nouveauDossier = async (p) => {
     const seed = window.SEED;
     const paysRow = seed.pays.find(r => r[0] === p.pays) || seed.pays[0];
@@ -102,7 +121,19 @@
     return d;
   };
   S.fermer = async () => { await S.flush(); S.cur = null; };
-  S.supprimerDossier = async (id) => { await del("dossiers", id); await del("oplog", id); delete S.app.dossiers[id]; if (S.app.dernierDossier === id) S.app.dernierDossier = null; await S.saveApp(); };
+  const retirerDossierLocal = async id => {
+    if (S.cur && S.cur.id === id) { S.cur = null; S.oplog = []; S.dirty = false; }
+    await del("dossiers", id); await del("oplog", id);
+    delete S.app.dossiers[id];
+    if (S.app.dernierDossier === id) S.app.dernierDossier = null;
+    await S.saveApp();
+  };
+  S.supprimerDossier = async id => {
+    const d = await get("dossiers", id);
+    if (S.dossierContientDonnees(d)) throw new Error("Ce dossier contient des informations. Sa suppression est protégée et nécessite une demande approuvée par le propriétaire du logiciel.");
+    await retirerDossierLocal(id);
+  };
+  S.appliquerSuppressionApprouvee = retirerDossierLocal;
 
   // ---------- écriture des données ----------
   const user = () => (S.session && S.session.email) || "local";

@@ -1,7 +1,7 @@
 /* NexaCompta — application : navigation, session, licence, droits */
 (function () {
   const E = window.ENGINE, S = window.STORE, U = window.UI;
-  const APP = { nom: "NexaCompta", version: "3.7.3", slogan: "Comptabilité & gestion · avec ou sans Internet" };
+  const APP = { nom: "NexaCompta", version: "3.7.4", slogan: "Comptabilité & gestion · avec ou sans Internet" };
   window.APP = APP;
   window.PAGES = window.PAGES || {};
 
@@ -113,6 +113,10 @@
     window.addEventListener("online", () => APP.majSync()); window.addEventListener("offline", () => APP.majSync());
     try { if (window.nexaNatif && nexaNatif.deconnexionDemandee && await nexaNatif.deconnexionDemandee()) { S.app.session = null; if (S.app.sync) { S.app.sync.actif = false; S.app.sync.token = ""; S.app.sync.refresh = ""; } await S.saveApp(); await ESSAI.local(); } } catch (e) {}
     S.session = S.app.session || null; if (S.session && S.session.compte) setTimeout(() => SYNC.planifier(), 500);
+    if (S.session && S.session.compte) {
+      try { await SYNC.appliquerSuppressionsApprouvees(); }
+      catch (e) { S.app.suppressionErreur = e.message; console.error("Vérification des suppressions approuvées impossible", e); }
+    }
     if (!S.session) return APP.ecranConnexion();
     if (S.app.dernierDossier && S.app.dossiers[S.app.dernierDossier]) { try { await APP.ouvrirDossier(S.app.dernierDossier, true); return; } catch (e) { console.error(e); } }
     APP.ecranDossiers();
@@ -199,24 +203,49 @@
     return `<div class="banner info">La sauvegarde en ligne de votre compte n'est pas encore active sur ce poste${navigator.onLine ? "" : " (pas de connexion Internet)"}. ${navigator.onLine ? `<a href="#" data-act="activer">Activer maintenant</a>` : ""}</div>`;
   };
   APP.ecranDossiers = async () => {
-    document.body.className = "login-mode"; APP._surLicence = false; if (S.cur) await S.fermer();
+    document.body.className = "login-mode"; APP._surLicence = false;
+    try { await SYNC.appliquerSuppressionsApprouvees(); S.app.suppressionErreur = ""; }
+    catch (e) { S.app.suppressionErreur = e.message; console.error("Vérification des suppressions approuvées impossible", e); }
+    if (S.cur) await S.fermer();
     const L = S.listeDossiers();
     const etat = LICENCE.etat();
+    const folders = await Promise.all(L.map(async d => ({ ...d, contientDonnees: S.dossierContientDonnees(await S.rawGet("dossiers", d.id)) })));
+    let demandes = (S.app.demandesSuppression || {})[S.session.email] || {};
+    if (S.session.compte && SYNC.cloud() && navigator.onLine) {
+      try { demandes = await SYNC.majDemandesSuppression(); S.app.suppressionErreur = ""; }
+      catch (e) { S.app.suppressionErreur = e.message; console.error("Chargement des demandes de suppression impossible", e); }
+    }
     if (etat.type === "fin_essai") return APP.ecranBlocageLicence();
     const sousTitre = U.esc(S.session.nom) + (S.session.compte ? " · " + U.esc(S.session.email) : "") + " · " + (SYNC.actif() ? "sauvegarde en ligne activée" : S.session.compte ? "sauvegarde en ligne désactivée" : "sans compte (ce poste uniquement)");
     U.$("#root").innerHTML = `<div class="dossiers"><div class="ph"><div>${APP.marque(true, sousTitre)}<h1 style="margin-top:18px">Mes dossiers</h1><p>Choisissez l'entreprise sur laquelle travailler</p></div>
       <div class="tbtns">${APP.estAdmin() ? U.btn("Gestion des comptes", "sec", "admin") : ""}${!S.session.compte ? U.btn("Créer un compte", "sec", "creer") : ""}${U.btn("Restaurer une sauvegarde", "sec", "restore")}${U.btn("Dossier de démonstration", "sec", "demo")}${U.btn("+ Nouveau dossier", "pri", "new")}${U.btn("Licence", "ghost", "licence")}${U.btn("Se déconnecter", "ghost", "logout")}</div></div>
       ${S.app.essaiErreur ? `<div class="banner warn">${U.esc(S.app.essaiErreur)}. Reconnectez-vous pour vérifier le décompte de l'essai.</div>` : ""}
+      ${S.app.suppressionErreur ? `<div class="banner warn">${U.esc(S.app.suppressionErreur)}. La vérification des demandes de suppression sera réessayée à la prochaine actualisation en ligne.</div>` : ""}
       ${etat.type !== "active" ? `<div class="banner ${etat.type === "essai" ? "info" : "warn"}">${U.esc(etat.texte)}${etat.type !== "essai" ? " — " : " · "}<a href="#" data-act="licence">Acheter une licence</a></div>` : ""}
       ${SYNC.aActiver() ? APP.bandeauEnLigne() : ""}
       ${!S.persistant ? `<div class="banner warn">Le stockage local est indisponible dans ce navigateur : vos données seront perdues à la fermeture. Utilisez Chrome, Edge ou Firefox récents.</div>` : ""}
-      <div class="grid3">${L.length ? L.map(d => `<div class="card dc" data-id="${d.id}"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}</small></div></div><div class="dcm"><span>Exercice ${U.esc(d.exo)}</span>${d.partage ? U.pill("Synchronisé") : U.pill("Local")}</div><div class="dcf"><button class="b ghost sm" data-del="${d.id}">Supprimer</button>${U.btn("Ouvrir", "pri sm", "", `data-open="${d.id}"`)}</div></div>`).join("") : `<div class="card empty-big" id="vide">Aucun dossier sur ce poste pour l'instant. Créez votre premier dossier ou chargez le dossier de démonstration.</div>`}</div><div id="enligne"></div></div>`;
+      <div class="grid3">${folders.length ? folders.map(d => { const statut = demandes[d.id] && demandes[d.id].statut; const action = d.partage ? (statut === "en_attente" ? `<span class="mut sm">Demande envoyée · en attente d'approbation</span>` : statut === "approuvee" ? `<span class="mut sm">Suppression approuvée · synchronisation requise</span>` : `<button class="b dan sm" data-demande-del="${U.esc(d.id)}">Demander la suppression</button>`) : d.contientDonnees ? `<button class="b ghost sm" data-protect="${U.esc(d.id)}">Suppression protégée</button>` : `<button class="b ghost sm" data-del="${U.esc(d.id)}">Supprimer</button>`; return `<div class="card dc" data-id="${U.esc(d.id)}"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}</small></div></div><div class="dcm"><span>Exercice ${U.esc(d.exo)}</span>${d.partage ? U.pill("Synchronisé") : U.pill("Local")}</div><div class="dcf">${action}${U.btn("Ouvrir", "pri sm", "", `data-open="${U.esc(d.id)}"`)}</div></div>`; }).join("") : `<div class="card empty-big" id="vide">Aucun dossier sur ce poste pour l'instant. Créez votre premier dossier ou chargez le dossier de démonstration.</div>`}</div><div id="enligne"></div></div>`;
     SYNC.enLigneNonLocaux().then(R => { const h = U.$("#enligne"); if (!h || !R.length) return; APP._distants = R; h.innerHTML = `<h3 style="margin:26px 0 10px">Vos dossiers en ligne, pas encore sur ce poste</h3><div class="grid3">${R.map(d => `<div class="card dc"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(d.pays || "")} · ${U.esc(d.ref || "")} · ${U.esc(d.role || "")}</small></div></div><div class="dcm"><span>Sauvegardé en ligne</span>${U.pill("En ligne")}</div><div class="dcf"><span></span>${U.btn("Télécharger et ouvrir", "pri sm", "", `data-dl="${U.esc(d.id)}"`)}</div></div>`).join("")}</div>`; });
     const root = U.$("#root");
     root.onclick = async e => {
       const o = e.target.closest("[data-open]"); if (o) return APP.ouvrirDossier(o.dataset.open);
       const g = e.target.closest("[data-dl]"); if (g) { g.disabled = true; g.textContent = "Téléchargement…"; try { await SYNC.telecharger(APP._distants.find(x => x.id === g.dataset.dl)); } catch (ex) { U.toast(ex.message, "err"); g.disabled = false; g.textContent = "Télécharger et ouvrir"; } return; }
-      const dl = e.target.closest("[data-del]"); if (dl) { const m = S.app.dossiers[dl.dataset.del]; if (await U.confirm(`Supprimer définitivement le dossier « ${m.nom} » de cet ordinateur ? Pensez à l'exporter avant.`, "Supprimer", true)) { await S.supprimerDossier(dl.dataset.del); APP.ecranDossiers(); } return; }
+      const dl = e.target.closest("[data-del]"); if (dl) { const m = S.app.dossiers[dl.dataset.del]; if (await U.confirm(`Supprimer le dossier vide « ${m.nom} » de cet ordinateur ?`, "Supprimer", true)) { await S.supprimerDossier(dl.dataset.del); APP.ecranDossiers(); } return; }
+      const protect = e.target.closest("[data-protect]"); if (protect) { U.toast("Ce dossier contient des informations. Activez sa sauvegarde en ligne, puis envoyez une demande avec le mot de passe de son compte. Le propriétaire du logiciel devra l'approuver.", "err"); return; }
+      const demande = e.target.closest("[data-demande-del]");
+      if (demande) {
+        const id = demande.dataset.demandeDel, m = S.app.dossiers[id];
+        if (!m) throw new Error("Dossier introuvable. Actualisez la liste.");
+        await U.modal({ title: "Demander la suppression du dossier", sub: "Le propriétaire du logiciel devra approuver la demande. Le mot de passe sert uniquement à confirmer votre identité et n'est pas enregistré.", w: 520,
+          fields: [{ k: "mdp", l: "Mot de passe de votre compte en ligne", t: "pwd", req: 1, w: "full" }],
+          ok: "Vérifier et envoyer la demande",
+          onSave: async v => {
+            try { await SYNC.demanderSuppressionDossier(id, m.nom, v.mdp); return true; }
+            catch (ex) { return ex.message; }
+          } });
+        await APP.ecranDossiers();
+        return;
+      }
       const b = e.target.closest("[data-act]"); if (!b) return; e.preventDefault();
       const a = b.dataset.act;
       if (a === "new") { const d = await APP.assistantDossier(); if (d) APP.ouvrirDossier(d.id); }
@@ -244,7 +273,9 @@
       const data = await SYNC.admin("liste");
       users = data.users || [];
       const dossiers = data.dossiers || [], backups = data.sauvegardes || [];
+      const demandes = data.demandes_suppression || [];
       content.innerHTML = `<div class="card"><div class="ch">Utilisateurs (${users.length})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}</td><td class="r"><button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
+        <div class="card"><div class="ch">Demandes de suppression (${demandes.filter(d => d.statut === "en_attente").length} en attente)</div><p class="mut sm">L'approbation sauvegarde le dossier, puis le supprime du serveur. Les appareils synchronisés effaceront leur copie lors de leur prochaine connexion.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Demandeur</th><th>Demandée le</th><th>État</th><th>Décision</th></tr></thead><tbody>${demandes.map(d => { const statut = { en_attente: "En attente", approuvee: "Approuvée", refusee: "Refusée" }[d.statut] || d.statut; return `<tr><td>${U.esc(d.nom_dossier || d.dossier_id)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.demandeur_email)}</td><td>${U.esc(String(d.demande_le || "").replace("T", " ").slice(0, 16))}</td><td>${U.esc(statut)}</td><td class="r">${d.statut === "en_attente" ? `<button class="b dan sm" data-suppression-decision="refuser" data-id="${U.esc(d.id)}">Refuser</button> <button class="b dan solid sm" data-suppression-decision="approuver" data-id="${U.esc(d.id)}">Approuver et supprimer</button>` : "—"}</td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">Aucune demande.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Dossiers en ligne (${dossiers.length})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Pays</th><th>Créé le</th><th class="r">Opérations</th></tr></thead><tbody>${dossiers.map(d => `<tr><td>${U.esc(d.nom)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.pays || "—")}</td><td>${U.esc(String(d.cree_le || "").slice(0, 10))}</td><td class="r">${d.operations}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">Aucun dossier en ligne.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Sauvegardes administrateur (${backups.length}, 30 jours)</div><p class="mut sm">Les restaurations remplacent les données en ligne du dossier par l'état sauvegardé. Les appareils synchronisés récupèrent ensuite cet état.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Date</th><th></th></tr></thead><tbody>${backups.map(b => `<tr><td>${U.esc(b.nom || b.dossier_id)}</td><td>${U.esc(b.owner_email)}</td><td>${U.esc(String(b.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="r"><button class="b dan sm" data-restore="${U.esc(b.id)}">Restaurer</button></td></tr>`).join("") || `<tr><td colspan="4" class="empty">Aucune sauvegarde disponible.</td></tr>`}</tbody></table></div></div>`;
       status.textContent = "";
@@ -286,6 +317,18 @@
         if (!(await U.confirm((suspendre ? "Suspendre" : "Réactiver") + " l'accès du compte " + cible + " ?", suspendre ? "Suspendre le compte" : "Réactiver le compte", suspendre))) return;
         await SYNC.admin("suspendre_utilisateur", { email: cible, suspendu: suspendre });
         U.toast(suspendre ? "Compte suspendu." : "Compte réactivé.");
+        await afficher();
+        return;
+      }
+      const decision = e.target.closest("[data-suppression-decision]");
+      if (decision) {
+        const approuver = decision.dataset.suppressionDecision === "approuver";
+        const message = approuver
+          ? "Approuver la demande et supprimer le dossier en ligne ? Une sauvegarde de récupération sera conservée 30 jours."
+          : "Refuser la demande de suppression ?";
+        if (!(await U.confirm(message, approuver ? "Approuver et supprimer" : "Refuser", approuver))) return;
+        await SYNC.admin("decider_suppression_dossier", { id: decision.dataset.id, approuver });
+        U.toast(approuver ? "Demande approuvée. Le dossier a été sauvegardé puis supprimé du serveur." : "Demande refusée.");
         await afficher();
         return;
       }

@@ -146,6 +146,54 @@
     if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir();
     return SupaB.fonction("admin", { action, ...data }, true);
   };
+  Y.demanderSuppressionDossier = async (id, nom, mdp) => {
+    const s = S.session;
+    if (!Y.cloud() || !s || !s.compte || !cfg().token) throw new Error("Connectez-vous à un compte en ligne pour demander la suppression.");
+    if (!navigator.onLine) throw new Error("Connexion Internet requise pour envoyer la demande.");
+    if (!mdp) throw new Error("Saisissez le mot de passe de votre compte en ligne.");
+    await SupaB.auth(C.supabaseUrl, "login", s.email, mdp, s.nom);
+    const meta = S.app.dossiers[id];
+    if (!meta || !meta.partage || meta.compte !== s.email) throw new Error("Ce dossier n'est pas synchronisé avec le compte en ligne connecté.");
+    const pending = (await S.rawGet("oplog", id)) || [];
+    if (pending.length) {
+      if (!Y.actif()) throw new Error("Des modifications locales ne sont pas synchronisées. Activez la sauvegarde en ligne et synchronisez le dossier avant de demander sa suppression.");
+      if (S.cur && S.cur.id !== id) await S.fermer();
+      try {
+        if (!S.cur) await S.ouvrir(id);
+        await Y.synchroniser(true);
+      } finally {
+        if (S.cur && S.cur.id === id) await S.fermer();
+      }
+    }
+    const result = await SupaB.rpc("nexa_demander_suppression_dossier", { p_dossier: id, p_nom: nom });
+    await Y.majDemandesSuppression();
+    return result;
+  };
+  Y.majDemandesSuppression = async () => {
+    const s = S.session;
+    if (!Y.cloud() || !navigator.onLine || !cfg().token || !s || !s.compte || cfg().email !== s.email) return {};
+    const demandes = await SupaB.rpc("nexa_mes_demandes_suppression", {});
+    if (!Array.isArray(demandes)) throw new Error("Réponse invalide du service des demandes de suppression.");
+    S.app.demandesSuppression = S.app.demandesSuppression || {};
+    S.app.demandesSuppression[s.email] = Object.fromEntries(demandes.map(d => [d.dossier_id, d]));
+    await S.saveApp();
+    return S.app.demandesSuppression[s.email];
+  };
+  Y.appliquerSuppressionsApprouvees = async () => {
+    const s = S.session;
+    if (!Y.cloud() || !navigator.onLine || !cfg().token || !s || !s.compte || cfg().email !== s.email) return [];
+    const ids = await SupaB.rpc("nexa_dossiers_supprimes", {});
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== "string")) throw new Error("Réponse invalide des suppressions approuvées.");
+    const retires = [];
+    for (const id of ids) {
+      const meta = S.app.dossiers[id];
+      if (meta && meta.compte === s.email) {
+        await S.appliquerSuppressionApprouvee(id);
+        retires.push(id);
+      }
+    }
+    return retires;
+  };
   Y.demanderReset = async email => {
     if (!Y.cloud() || !navigator.onLine) throw new Error("Connectez-vous à Internet pour réinitialiser le mot de passe.");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email || ""))) throw new Error("E-mail invalide.");

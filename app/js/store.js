@@ -200,7 +200,7 @@
   S.exporter = () => JSON.stringify({ format: "nexacompta", version: 1, exporteLe: new Date().toISOString(), essai: S.app.premierLancement, dossier: S.cur }, null, 0);
   S.importer = async (txt) => {
     const o = JSON.parse(txt); if (!o || o.format !== "nexacompta" || !o.dossier) throw new Error("Fichier de sauvegarde NexaCompta invalide.");
-    if (o.essai && window.ESSAI) await ESSAI.integrer(o.essai);
+    if (o.essai && window.ESSAI && !S.proprio()) await ESSAI.integrer(o.essai);
     const d = o.dossier; const exists = !!S.app.dossiers[d.id];
     if (exists) d.id = E.uid(), d.nom = d.nom + " (restauré)";
     COLS.forEach(c => d[c] = d[c] || {});

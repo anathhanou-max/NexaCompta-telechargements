@@ -125,8 +125,10 @@
   const B = () => Y.cloud() ? SupaB : NodeB;
   const ancrerEssai = async j => {
     if (!window.ESSAI) return;
+    const email = String((j && j.user && j.user.email) || cfg().email || "").trim().toLowerCase();
     const dateCompte = j && j.user && String(j.user.created_at || "").slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateCompte)) await ESSAI.integrer(dateCompte);
+    const dateLocale = Y.comptes()[email] && String(Y.comptes()[email].creeLe || "").slice(0, 10);
+    if (email) await ESSAI.compte(email, /^\d{4}-\d{2}-\d{2}$/.test(dateCompte) ? dateCompte : dateLocale);
     try { await ESSAI.serveur(); S.app.essaiErreur = ""; }
     catch (e) { S.app.essaiErreur = e.message; console.error("Vérification de l'essai en ligne impossible", e); }
   };
@@ -172,7 +174,7 @@
   };
 
   // date de début d'essai la plus ancienne connue pour ce compte (Supabase uniquement)
-  Y.essaiEnLigne = async (d) => { if (!Y.cloud() || !cfg().token || !B().essai) return null; const r = await B().essai(d); return typeof r === "string" ? r.slice(0, 10) : null; };
+  Y.essaiEnLigne = async () => { if (!Y.cloud() || !cfg().token || !B().essai) return null; const r = await B().essai(null); return typeof r === "string" ? r.slice(0, 10) : null; };
   // adresse à confirmer : saisie du code à 6 chiffres, ou clic sur le lien puis « J'ai confirmé » ; renvoi de l'e-mail
   Y.confirmerEmail = async (email, mdp) => {
     if (!Y.cloud()) return false; let ok = false;
@@ -229,6 +231,7 @@
     if ((mdp || "").length < 6) throw new Error("Le mot de passe doit contenir au moins 6 caractères.");
     if (Y.comptes()[email]) throw new Error("Ce compte existe déjà sur ce poste : utilisez « Se connecter ».");
     let info = "", c = await memoriser(email, mdp, nom, { enLigne: false, synchro: !!enLigne });
+    if (window.ESSAI) await ESSAI.compte(email, String(c.creeLe || "").slice(0, 10));
     if (enLigne) {
       if (!enLigneDispo()) { info = "Compte créé sur ce poste. Il sera créé en ligne automatiquement dès que l'appareil sera connecté à Internet."; await garderSecret(email, mdp); }
       else try { await relier(email, mdp, nom, true, url); c.enLigne = true; } catch (e) { info = e.code === "invalide" ? "Ce compte existe déjà en ligne avec un autre mot de passe : connectez-vous avec le mot de passe de votre compte en ligne." : e.code === "confirmer" ? "Compte créé en ligne : confirmez votre adresse (lien ou code reçu par e-mail). La sauvegarde en ligne démarrera toute seule ensuite." : e.reseau ? "Service en ligne injoignable : le compte sera créé en ligne automatiquement dès que possible." : e.message; if (e.code === "invalide") { delete Y.comptes()[email]; await S.saveApp(); throw new Error(info); } await garderSecret(email, mdp); }
@@ -256,6 +259,7 @@
       if (c.synchro !== false && !c.enLigne) await garderSecret(email, mdp);
     }
     if (!(await bonMdp(c, mdp))) throw new Error("E-mail ou mot de passe incorrect.");
+    if (window.ESSAI) await ESSAI.compte(email, String(c.creeLe || "").slice(0, 10));
     return { email, nom: c.nom, mode: Y.connecte() && cfg().actif !== false && cfg().email === email ? "cloud" : "local", compte: true, info };
   };
   // activer / désactiver la sauvegarde en ligne sur ce poste

@@ -1,7 +1,7 @@
 /* NexaCompta — application : navigation, session, licence, droits */
 (function () {
   const E = window.ENGINE, S = window.STORE, U = window.UI;
-  const APP = { nom: "NexaCompta", version: "3.7.2", slogan: "Comptabilité & gestion · avec ou sans Internet" };
+  const APP = { nom: "NexaCompta", version: "3.7.3", slogan: "Comptabilité & gestion · avec ou sans Internet" };
   window.APP = APP;
   window.PAGES = window.PAGES || {};
 
@@ -111,7 +111,7 @@
     if (window.MAJ) MAJ.demarrer();
     window.addEventListener("hashchange", () => { document.body.classList.remove("menu-ouvert"); APP.route(); });
     window.addEventListener("online", () => APP.majSync()); window.addEventListener("offline", () => APP.majSync());
-    try { if (window.nexaNatif && nexaNatif.deconnexionDemandee && await nexaNatif.deconnexionDemandee()) { S.app.session = null; if (S.app.sync) { S.app.sync.actif = false; S.app.sync.token = ""; S.app.sync.refresh = ""; } await S.saveApp(); } } catch (e) {}
+    try { if (window.nexaNatif && nexaNatif.deconnexionDemandee && await nexaNatif.deconnexionDemandee()) { S.app.session = null; if (S.app.sync) { S.app.sync.actif = false; S.app.sync.token = ""; S.app.sync.refresh = ""; } await S.saveApp(); await ESSAI.local(); } } catch (e) {}
     S.session = S.app.session || null; if (S.session && S.session.compte) setTimeout(() => SYNC.planifier(), 500);
     if (!S.session) return APP.ecranConnexion();
     if (S.app.dernierDossier && S.app.dossiers[S.app.dernierDossier]) { try { await APP.ouvrirDossier(S.app.dernierDossier, true); return; } catch (e) { console.error(e); } }
@@ -143,6 +143,8 @@
     const voir = t => { U.$$(".ltabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t)); U.$$("[data-p]").forEach(p => p.hidden = p.dataset.p !== t); };
     voir(onglet);
     const entrer = async (sess) => {
+      if (sess.compte && sess.email !== "local") await ESSAI.compte(sess.email);
+      else await ESSAI.local();
       S.session = sess; S.app.session = sess; S.app.dernierEmail = sess.email; await S.saveApp();
       await APP.ecranDossiers(); if (sess.info) U.toast(sess.info, "info");
     };
@@ -356,7 +358,7 @@
       clearInterval(SYNC._iv); clearTimeout(SYNC._deb);
       if (S.cur) await S.fermer();
       // la session en ligne reste attachée au compte : à la reconnexion (même hors ligne), la sauvegarde reprend toute seule
-      S.session = null; S.app.session = null; await S.saveApp();
+      S.session = null; S.app.session = null; await S.saveApp(); await ESSAI.local();
       try { APP.canal && APP.canal.postMessage({ type: "deconnexion", tab: APP.tabId }); } catch (e) {}
     } catch (e) { console.error(e); }
     history.replaceState(null, "", location.pathname + location.search);
@@ -492,7 +494,7 @@
     APP.canal = new BroadcastChannel("nexacompta");
     APP.canal.onmessage = async ev => {
       const m = ev.data || {};
-      if (m.type === "deconnexion" && m.tab !== APP.tabId && S.session) { clearInterval(SYNC._iv); if (S.cur) await S.fermer(); S.session = null; S.app.session = null; history.replaceState(null, "", location.pathname); APP.ecranConnexion(); U.toast("Vous avez été déconnecté depuis un autre onglet."); return; }
+      if (m.type === "deconnexion" && m.tab !== APP.tabId && S.session) { clearInterval(SYNC._iv); if (S.cur) await S.fermer(); S.session = null; S.app.session = null; await ESSAI.local(); history.replaceState(null, "", location.pathname); APP.ecranConnexion(); U.toast("Vous avez été déconnecté depuis un autre onglet."); return; }
       if (!S.cur || m.id !== S.cur.id || m.tab === APP.tabId) return;
       if (m.type === "ouvert") APP.canal.postMessage({ type: "deja", id: S.cur.id, tab: APP.tabId });
       if (m.type === "deja") { const b = U.$("#banner"); if (b) b.innerHTML = `<div class="banner warn">Ce dossier est aussi ouvert dans un autre onglet ou une autre fenêtre. Les changements sont partagés automatiquement ; évitez de modifier la même pièce aux deux endroits.</div>`; }

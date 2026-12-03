@@ -56,6 +56,8 @@ section{padding:64px 0}section h2{font-size:30px;margin:0 0 8px;letter-spacing:-
 .plate ol{margin:0 0 18px;padding-left:20px;color:#334155;font-size:15px}.plate ol li{margin:4px 0}
 .plate .btn{margin-top:auto;justify-content:center}
 .plate .btn.pri{color:#062b27}.plate .btn.out{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
+.win-arch{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px;font-size:13px}.win-arch a{color:var(--navy);text-decoration:underline}
+.win-note{margin:8px 0 0;text-align:center;color:var(--mut);font-size:12px}
 .tag[hidden]{display:none}.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--teal);background:#e6f7f4;padding:2px 9px;border-radius:99px;margin-left:6px;vertical-align:middle}
 .fonctions{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .f{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}.f b{display:block;font-size:17px;margin-bottom:4px}.f p{margin:0;color:var(--mut);font-size:15px}
@@ -115,7 +117,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
       <a class="btn pri" id="btnPrincipal" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg><span>Télécharger NexaCompta</span></a>
       <a class="btn sec" id="btnSecond" href="#telecharger">Autres plateformes</a>
     </div>
-    <div class="version" id="version">Windows 10 et 11 · Android 7 et plus · navigateur</div>
+    <div class="version" id="version">Windows 10 et versions ultérieures · PC x86, x64 et ARM64 · Android 7 et plus · navigateur</div>
   </div>
   <div class="ecran" aria-hidden="true"><div class="barre"><i></i><i></i><i></i></div><div class="corps">
     <div class="menu"><b class="on"></b><b></b><b></b><b></b><b></b><b></b></div>
@@ -131,9 +133,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
     <div class="plate" id="p-windows">
       <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l7.5-1v7H3zM11.5 4.3L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg></div>
       <h3>Windows <span class="tag" data-reco="windows" hidden>Recommandé</span></h3>
-      <div class="meta" id="m-windows">Windows 10 et 11 · 64 bits</div>
+      <div class="meta" id="m-windows">Windows 10 et versions ultérieures · x86 (32 bits), x64 (64 bits) ou ARM64</div>
       <ol><li>Ouvrez le fichier téléchargé.</li><li>Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur <b>Informations complémentaires</b> puis <b>Exécuter quand même</b>.</li><li>NexaCompta s'ouvre : créez votre dossier.</li></ol>
-      <a class="btn pri" id="dl-windows" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows.exe">Télécharger pour Windows</a>
+      <a class="btn pri" id="dl-windows" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows.exe">Télécharger pour PC x64</a>
+      <div class="win-arch" aria-label="Autres architectures Windows">
+        <a id="dl-windows-x86" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows-x86.exe">PC x86 · 32 bits</a>
+        <a id="dl-windows-arm64" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows-ARM64.exe">PC ARM64</a>
+      </div>
+      <p class="win-note">Windows 7 et 8 ne sont pas compatibles. Choisissez le fichier correspondant à l'architecture de votre PC.</p>
     </div>
     <div class="plate" id="p-android">
       <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18c0 .55.45 1 1 1h1v3.5a1.5 1.5 0 003 0V19h2v3.5a1.5 1.5 0 003 0V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8A1.5 1.5 0 002 9.5v7a1.5 1.5 0 003 0v-7A1.5 1.5 0 003.5 8zm17 0A1.5 1.5 0 0019 9.5v7a1.5 1.5 0 003 0v-7A1.5 1.5 0 0020.5 8zm-4.97-5.84l1.3-1.3a.5.5 0 00-.7-.7l-1.48 1.48A5.96 5.96 0 0012 1c-.96 0-1.86.23-2.66.63L7.85.15a.5.5 0 00-.7.7l1.31 1.31A5.97 5.97 0 006 7h12a5.97 5.97 0 00-2.47-4.84zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg></div>
@@ -458,12 +465,16 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
     .then(function (rel) {
       if (!rel || !rel.assets) return;
       var a = rel.assets, pick = function (re, exclu) { for (var i = 0; i < a.length; i++) if (re.test(a[i].name) && !(exclu && exclu.test(a[i].name))) return a[i]; return null; };
-      var win = pick(/^NexaCompta-Windows\.exe$/) || pick(/\.exe$/i, /blockmap/i);
+      var win = pick(/^NexaCompta-Windows\.exe$/) || pick(/NexaCompta-Installation-.*-x64\.exe$/i);
+      var winX86 = pick(/^NexaCompta-Windows-x86\.exe$/);
+      var winArm64 = pick(/^NexaCompta-Windows-ARM64\.exe$/);
       var apk = pick(/^NexaCompta-Android\.apk$/) || pick(/\.apk$/i, /-test\.apk$/i);
       var v = (rel.tag_name || "").replace(/^v/, ""), d = rel.published_at ? new Date(rel.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
-      if (win) { document.getElementById("dl-windows").href = win.browser_download_url; document.getElementById("m-windows").textContent = "Windows 10 et 11 · 64 bits · " + Mo(win.size); }
+      if (win) { document.getElementById("dl-windows").href = win.browser_download_url; document.getElementById("dl-windows").textContent = "Télécharger pour PC x64 · " + Mo(win.size); }
+      if (winX86) { document.getElementById("dl-windows-x86").href = winX86.browser_download_url; document.getElementById("dl-windows-x86").textContent += " · " + Mo(winX86.size); }
+      if (winArm64) { document.getElementById("dl-windows-arm64").href = winArm64.browser_download_url; document.getElementById("dl-windows-arm64").textContent += " · " + Mo(winArm64.size); }
       if (apk) { document.getElementById("dl-android").href = apk.browser_download_url; document.getElementById("m-android").textContent = "Android 7 et plus · " + Mo(apk.size); }
-      if (v) document.getElementById("version").textContent = "Version " + v + (d ? " · publiée le " + d : "") + " · Windows, Android et navigateur";
+      if (v) document.getElementById("version").textContent = "Version " + v + (d ? " · publiée le " + d : "") + " · Windows x86 / x64 / ARM64, Android et navigateur";
       majPrincipal();
     }).catch(function () {});
 })();

@@ -1,7 +1,7 @@
 /* NexaCompta — application : navigation, session, licence, droits */
 (function () {
   const E = window.ENGINE, S = window.STORE, U = window.UI;
-  const APP = { nom: "NexaCompta", version: "3.7.1", slogan: "Comptabilité & gestion · avec ou sans Internet" };
+  const APP = { nom: "NexaCompta", version: "3.7.2", slogan: "Comptabilité & gestion · avec ou sans Internet" };
   window.APP = APP;
   window.PAGES = window.PAGES || {};
 
@@ -31,7 +31,7 @@
   APP.MENU = MENU;
 
   APP.marque = (grand, sous) => `<div class="brand ${grand ? "big" : ""}"><img src="icons/logo-mark.svg" alt="NexaCompta"><div><b>Nexa<span>Compta</span></b><small>${sous || ""}</small></div></div>`;
-  APP.estAdmin = () => (window.NEXA_CONFIG && NEXA_CONFIG.adminEmails || []).includes(String(S.session && S.session.email || "").toLowerCase());
+  APP.estAdmin = () => (window.NEXA_CONFIG && NEXA_CONFIG.adminEmails || []).some(email => String(email).trim().toLowerCase() === String(S.session && S.session.email || "").trim().toLowerCase());
 
   // ---------- droits ----------
   const ROLES = ["Propriétaire", "Administrateur", "Comptable", "Aide-comptable", "Caissier", "Gestionnaire paie", "Responsable projets", "Auditeur"];
@@ -60,6 +60,7 @@
   // ---------- licence ----------
   const L = window.LICENCE = {};
   L.etat = () => {
+    if (APP.estAdmin()) return { type: "active", texte: "Accès administrateur du logiciel · illimité", offre: "Administrateur du logiciel" };
     const lic = S.app.licence;
     if (lic && lic.payload) {
       const p = lic.payload;
@@ -73,7 +74,7 @@
   };
   L.estActive = () => L.etat().type === "active";
   // module Projets : pendant l'essai, ou avec une licence Projets ou Cabinet
-  L.projets = () => { const e = L.etat(); return e.type === "essai" || (["active", "revalider"].includes(e.type) && ["Projets", "Cabinet"].includes(e.offre)); };
+  L.projets = () => { const e = L.etat(); return APP.estAdmin() || e.type === "essai" || (["active", "revalider"].includes(e.type) && ["Projets", "Cabinet"].includes(e.offre)); };
   L.ecritureAutorisee = () => ["active", "essai", "revalider"].includes(L.etat().type);
   L.verifierSignature = async (lic) => {
     try {
@@ -235,11 +236,13 @@
     const root = U.$("#root");
     root.innerHTML = `<div class="dossiers"><div class="ph"><div>${APP.marque(true, "Administration")}<h1 style="margin-top:18px">Gestion des comptes et sauvegardes</h1><p>Comptes en ligne, dossiers et restauration</p></div><div class="tbtns">${U.btn("← Mes dossiers", "sec", "retour")}${U.btn("Sauvegarder tous les dossiers", "pri", "backup")}</div></div><div id="admin-status" class="mut">Chargement…</div><div id="admin-content"></div></div>`;
     const status = root.querySelector("#admin-status"), content = root.querySelector("#admin-content");
+    let users = [];
     const afficher = async () => {
       status.textContent = "Chargement…";
       const data = await SYNC.admin("liste");
-      const users = data.users || [], dossiers = data.dossiers || [], backups = data.sauvegardes || [];
-      content.innerHTML = `<div class="card"><div class="ch">Utilisateurs (${users.length})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom</th><th>Créé le</th><th>Dossiers</th><th></th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td class="r">${u.dossiers}</td><td class="r"><button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button></td></tr>`).join("") || `<tr><td colspan="5" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau.</p></div>
+      users = data.users || [];
+      const dossiers = data.dossiers || [], backups = data.sauvegardes || [];
+      content.innerHTML = `<div class="card"><div class="ch">Utilisateurs (${users.length})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}</td><td class="r"><button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
         <div class="card"><div class="ch">Dossiers en ligne (${dossiers.length})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Pays</th><th>Créé le</th><th class="r">Opérations</th></tr></thead><tbody>${dossiers.map(d => `<tr><td>${U.esc(d.nom)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.pays || "—")}</td><td>${U.esc(String(d.cree_le || "").slice(0, 10))}</td><td class="r">${d.operations}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">Aucun dossier en ligne.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Sauvegardes administrateur (${backups.length}, 30 jours)</div><p class="mut sm">Les restaurations remplacent les données en ligne du dossier par l'état sauvegardé. Les appareils synchronisés récupèrent ensuite cet état.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Date</th><th></th></tr></thead><tbody>${backups.map(b => `<tr><td>${U.esc(b.nom || b.dossier_id)}</td><td>${U.esc(b.owner_email)}</td><td>${U.esc(String(b.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="r"><button class="b dan sm" data-restore="${U.esc(b.id)}">Restaurer</button></td></tr>`).join("") || `<tr><td colspan="4" class="empty">Aucune sauvegarde disponible.</td></tr>`}</tbody></table></div></div>`;
       status.textContent = "";
@@ -258,6 +261,30 @@
         if (!(await U.confirm("Envoyer un lien de réinitialisation du mot de passe à " + reset.dataset.reset + " ?", "Envoyer le lien"))) return;
         await SYNC.admin("reinitialiser_mot_de_passe", { email: reset.dataset.reset });
         U.toast("Lien de réinitialisation envoyé.");
+        return;
+      }
+      const editUser = e.target.closest("[data-edit-user]");
+      if (editUser) {
+        const user = users.find(u => u.email === editUser.dataset.editUser);
+        if (!user) throw new Error("Utilisateur introuvable. Actualisez la liste.");
+        const v = await U.modal({ title: "Modifier le nom affiché", sub: "Le nom n'est pas un identifiant de connexion.", w: 480,
+          fields: [{ k: "nom", l: "Nom affiché", v: user.nom || "", req: 1, w: "full" }], ok: "Enregistrer",
+          onSave: async values => {
+            const nom = String(values.nom || "").trim();
+            if (!nom || nom.length > 100 || /[\u0000-\u001f\u007f]/.test(nom)) return "Saisissez un nom de 1 à 100 caractères.";
+            try { await SYNC.admin("modifier_utilisateur", { email: user.email, nom }); return true; }
+            catch (ex) { return ex.message; }
+          } });
+        if (v) { U.toast("Nom affiché modifié."); await afficher(); }
+        return;
+      }
+      const ban = e.target.closest("[data-ban]");
+      if (ban) {
+        const suspendre = ban.dataset.bloque !== "1", cible = ban.dataset.ban;
+        if (!(await U.confirm((suspendre ? "Suspendre" : "Réactiver") + " l'accès du compte " + cible + " ?", suspendre ? "Suspendre le compte" : "Réactiver le compte", suspendre))) return;
+        await SYNC.admin("suspendre_utilisateur", { email: cible, suspendu: suspendre });
+        U.toast(suspendre ? "Compte suspendu." : "Compte réactivé.");
+        await afficher();
         return;
       }
       const restore = e.target.closest("[data-restore]");

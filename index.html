@@ -89,19 +89,21 @@ section{padding:64px 0}section h2{font-size:30px;margin:0 0 8px;letter-spacing:-
 .flow-step{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);border-radius:12px;padding:14px}
 .flow-step b{display:block;color:var(--teal2);margin-bottom:3px}
 .flow-note{margin:18px 0 0;color:#c9d6ea;font-size:13px}.ref-note{margin:18px 0 0;color:var(--mut);font-size:13px}
+.modules{background:linear-gradient(180deg,#f5f7fb,#eaf0f8)}.modules h2{color:var(--navy)}.modules .sous{color:var(--mut)}.modules .screen-card{border-color:var(--line);box-shadow:0 10px 26px rgba(15,23,42,.08)}
+.module-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 0}.module-step{padding:7px;background:#f1f5f9;border-radius:7px;color:var(--mut);font-size:11px;line-height:1.35}.module-step b{display:block;color:var(--navy);margin-bottom:2px}
 .faq details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:10px 0}
 .faq summary{font-weight:700;cursor:pointer}.faq p{margin:10px 0 0;color:#334155}
 .alt{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 footer{background:var(--navy);color:#9fb2cf;padding:34px 0;font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:center}footer a{color:#dbe6f5;text-decoration:none;margin-right:18px}
 @media (max-width:900px){.hero .wrap{grid-template-columns:1fr}.ecran{display:none}h1{font-size:34px}.plates,.fonctions,.screens{grid-template-columns:1fr}.flow-steps{grid-template-columns:repeat(2,1fr)}.nav{display:none}}
-@media (max-width:480px){.flow-steps{grid-template-columns:1fr}.screen-card{padding:12px}.mock{font-size:10px}.mock-lines th,.mock-lines td{padding:5px 3px}}
+@media (max-width:480px){.flow-steps,.module-steps{grid-template-columns:1fr}.screen-card{padding:12px}.mock{font-size:10px}.mock-lines th,.mock-lines td{padding:5px 3px}}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
   <a class="marque" href="./"><img src="logo.png" alt=""><b>Nexa<span>Compta</span></b></a>
-  <nav class="nav"><a href="#telecharger">Télécharger</a><a href="#fonctions">Fonctions</a><a href="#referentiels">Référentiels</a><a href="#questions">Questions</a><a href="mailto:anath.hanou@gmail.com">Contact</a></nav>
+  <nav class="nav"><a href="#telecharger">Télécharger</a><a href="#fonctions">Fonctions</a><a href="#modules">Modules</a><a href="#referentiels">Référentiels</a><a href="#questions">Questions</a><a href="mailto:anath.hanou@gmail.com">Contact</a></nav>
 </div></header>
 
 <div class="hero"><div class="wrap">
@@ -186,18 +188,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
   <p class="sous">Pas de ressaisie entre la facturation et la comptabilité : NexaCompta conserve le lien entre le document, sa pièce comptable et son règlement.</p>
   <div class="screens">
     <article class="screen-card">
-      <h3>1. Le tableau de bord</h3>
-      <div class="mock" aria-label="Aperçu illustratif du tableau de bord">
-        <div class="mock-top"><span>NexaCompta</span><small>Tableau de bord · Exercice en cours</small></div>
-        <div class="mock-body">
-          <div class="mock-kpis"><div class="mock-kpi"><small>Chiffre d'affaires</small><b>45 176 500</b></div><div class="mock-kpi"><small>Charges</small><b>22 130 800</b></div><div class="mock-kpi"><small>Résultat</small><b class="positive">23 045 700</b></div></div>
-          <div class="mock-chart"><i style="height:36%"></i><i style="height:61%"></i><i style="height:48%"></i><i style="height:78%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:68%"></i><i style="height:82%"></i></div>
-        </div>
-      </div>
-      <p class="screen-caption">Suivez les indicateurs clés et retrouvez les données calculées depuis vos opérations comptabilisées.</p>
-    </article>
-    <article class="screen-card">
-      <h3>2. La facture de vente</h3>
+      <h3>1. La facture de vente</h3>
       <div class="mock" aria-label="Aperçu illustratif d'une facture">
         <div class="mock-top"><span>Facture de vente · FV-2026-0042</span><small>Brouillon</small></div>
         <div class="mock-body">
@@ -210,7 +201,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
       <p class="screen-caption">Ajoutez les lignes, remises, taxes et échéances. Vérifiez le document, puis choisissez de le comptabiliser.</p>
     </article>
     <article class="screen-card">
-      <h3>3. L'écriture liée à la facture</h3>
+      <h3>2. L'écriture liée à la facture</h3>
       <div class="mock" aria-label="Aperçu illustratif d'une écriture comptable équilibrée">
         <div class="mock-top"><span>Pièce de vente · FV-2026-0042</span><small>Comptabilisée</small></div>
         <div class="mock-body">
@@ -225,6 +216,21 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
       </div>
       <p class="screen-caption">La pièce est rattachée à la facture et alimente les journaux, le grand livre, la balance et les états.</p>
     </article>
+    <article class="screen-card">
+      <h3>3. Le règlement et son écriture</h3>
+      <div class="mock" aria-label="Aperçu illustratif du règlement d'une facture">
+        <div class="mock-top"><span>Encaissement · RE-2026-0018</span><small>Rattaché à FV-2026-0042</small></div>
+        <div class="mock-body">
+          <div class="mock-form"><div class="mock-field"><small>Mode</small>Virement bancaire</div><div class="mock-field"><small>Compte</small>Banque principale</div></div>
+          <div class="mock-entry"><span>Montant reçu</span><span>1 180 000 XOF</span></div>
+          <table class="mock-lines"><thead><tr><th>Compte (exemple)</th><th>Écriture générée</th><th class="num">Débit</th><th class="num">Crédit</th></tr></thead><tbody>
+            <tr><td>Banque</td><td>Encaissement client</td><td class="num">1 180 000</td><td class="num">—</td></tr>
+            <tr><td>Client</td><td>Lettrage facture</td><td class="num">—</td><td class="num">1 180 000</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <p class="screen-caption">Le règlement génère sa propre écriture, solde la créance et peut être rapproché avec le relevé bancaire.</p>
+    </article>
   </div>
   <div class="flow-steps" aria-label="Étapes du traitement d'une facture">
     <div class="flow-step"><b>Créer</b>Renseignez le client ou fournisseur et les lignes du document.</div>
@@ -233,6 +239,192 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
     <div class="flow-step"><b>Régler et rapprocher</b>Enregistrez le paiement ; son écriture peut ensuite être pointée sur le relevé bancaire.</div>
   </div>
   <p class="flow-note">Aperçus illustratifs avec des données d'exemple. Les comptes, taux et montants réellement utilisés dépendent du pays, du référentiel et des paramètres de votre dossier. Un devis reste un devis jusqu'à sa transformation en facture.</p>
+</div></section>
+
+<section class="modules" id="modules"><div class="wrap">
+  <h2>Découvrez les autres modules, étape par étape</h2>
+  <p class="sous">Des aperçus illustratifs reprennent les écrans et les opérations du logiciel. Chaque parcours montre ce que vous saisissez, ce que NexaCompta calcule et le résultat obtenu.</p>
+  <div class="screens">
+    <article class="screen-card">
+      <h3>Tableau de bord</h3>
+      <div class="mock" aria-label="Aperçu illustratif du tableau de bord">
+        <div class="mock-top"><span>Tableau de bord</span><small>Exercice en cours</small></div>
+        <div class="mock-body">
+          <div class="mock-kpis"><div class="mock-kpi"><small>Produits</small><b>45 176 500</b></div><div class="mock-kpi"><small>Charges</small><b>22 130 800</b></div><div class="mock-kpi"><small>Résultat</small><b class="positive">23 045 700</b></div></div>
+          <div class="mock-chart"><i style="height:36%"></i><i style="height:61%"></i><i style="height:48%"></i><i style="height:78%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:68%"></i><i style="height:82%"></i></div>
+        </div>
+      </div>
+      <p class="screen-caption">Les indicateurs évoluent avec les opérations comptabilisées et la période sélectionnée.</p>
+      <div class="module-steps"><div class="module-step"><b>Choisir</b>La période à analyser.</div><div class="module-step"><b>Consulter</b>Produits, charges et résultat.</div><div class="module-step"><b>Agir</b>Accéder aux opérations à suivre.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Comptabilité et clôture</h3>
+      <div class="mock" aria-label="Aperçu illustratif des écritures et de la balance">
+        <div class="mock-top"><span>Balance générale</span><small>Exercice · Équilibrée</small></div>
+        <div class="mock-body">
+          <table class="mock-lines"><thead><tr><th>Compte</th><th>Intitulé</th><th class="num">Débit</th><th class="num">Crédit</th></tr></thead><tbody>
+            <tr><td>411</td><td>Clients</td><td class="num">1 180 000</td><td class="num">0</td></tr>
+            <tr><td>701</td><td>Ventes</td><td class="num">0</td><td class="num">1 000 000</td></tr>
+            <tr><td>443</td><td>TVA collectée</td><td class="num">0</td><td class="num">180 000</td></tr>
+            <tr><th colspan="2">Totaux</th><th class="num">1 180 000</th><th class="num">1 180 000</th></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <p class="screen-caption">Écritures, brouillons, journaux, grand livre, balances, contrôle des équilibres, à-nouveaux et clôture ; consolidation de plusieurs entités. Import CSV et reprise Hypersoft disponibles.</p>
+      <div class="module-steps"><div class="module-step"><b>Saisir</b>À la main, rapidement ou par import.</div><div class="module-step"><b>Contrôler</b>Valider les pièces et les équilibres.</div><div class="module-step"><b>Clôturer</b>Préparer les reports à nouveau.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Trésorerie et banque</h3>
+      <div class="mock" aria-label="Aperçu illustratif du rapprochement bancaire">
+        <div class="mock-top"><span>Pointage bancaire</span><small>Banque principale</small></div>
+        <div class="mock-body">
+          <table class="mock-lines"><thead><tr><th>Date</th><th>Opération</th><th class="num">Montant</th><th>État</th></tr></thead><tbody>
+            <tr><td>02/12</td><td>Virement client</td><td class="num">1 180 000</td><td>Pointé</td></tr>
+            <tr><td>03/12</td><td>Loyer</td><td class="num">−250 000</td><td>À vérifier</td></tr>
+          </tbody></table>
+          <div class="mock-entry"><span>Solde rapproché</span><span>Concordant</span></div>
+        </div>
+      </div>
+      <p class="screen-caption">Saisissez encaissements et décaissements, importez le relevé et comparez-le aux écritures de banque.</p>
+      <div class="module-steps"><div class="module-step"><b>Enregistrer</b>Le paiement et son mode.</div><div class="module-step"><b>Importer</b>Le relevé bancaire CSV.</div><div class="module-step"><b>Pointer</b>Les lignes et archiver l'état.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Gestion des stocks</h3>
+      <div class="mock" aria-label="Aperçu illustratif des articles et mouvements de stock">
+        <div class="mock-top"><span>Stock · Articles</span><small>Valorisation CMUP</small></div>
+        <div class="mock-body">
+          <table class="mock-lines"><thead><tr><th>Article</th><th class="num">Entrées</th><th class="num">Sorties</th><th class="num">Disponible</th></tr></thead><tbody>
+            <tr><td>Carton A4</td><td class="num">120</td><td class="num">35</td><td class="num">85</td></tr>
+            <tr><td>Encre noire</td><td class="num">40</td><td class="num">12</td><td class="num">28</td></tr>
+          </tbody></table>
+          <div class="mock-entry"><span>Valeur du stock</span><span>Au CMUP</span></div>
+        </div>
+      </div>
+      <p class="screen-caption">Suivez articles et mouvements, faites l'inventaire et valorisez le stock au coût moyen unitaire pondéré.</p>
+      <div class="module-steps"><div class="module-step"><b>Créer</b>Les articles et leurs comptes.</div><div class="module-step"><b>Suivre</b>Entrées, sorties et inventaires.</div><div class="module-step"><b>Valoriser</b>Le stock selon le CMUP.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Paie</h3>
+      <div class="mock" aria-label="Aperçu illustratif d'un bulletin de paie">
+        <div class="mock-top"><span>Bulletin de paie</span><small>Décembre 2026</small></div>
+        <div class="mock-body">
+          <div class="mock-form"><div class="mock-field"><small>Salarié</small>Salarié Exemple</div><div class="mock-field"><small>Période</small>01/12 au 31/12</div></div>
+          <table class="mock-lines"><tbody>
+            <tr><td>Salaire brut</td><td class="num">350 000</td></tr>
+            <tr><td>Retenues et cotisations</td><td class="num">−42 000</td></tr>
+            <tr><th>Net à payer</th><th class="num">308 000 XOF</th></tr>
+          </tbody></table>
+          <div class="mock-action">Bulletin calculé · Écriture de paie prête</div>
+        </div>
+      </div>
+      <p class="screen-caption">Gérez employés, barèmes du pays, retenues et cotisations. Préparez les bulletins, le livre de paie et les écritures.</p>
+      <div class="module-steps"><div class="module-step"><b>Paramétrer</b>Le salarié et son profil fiscal.</div><div class="module-step"><b>Calculer</b>Le bulletin pour la période.</div><div class="module-step"><b>Comptabiliser</b>Les salaires et cotisations.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Immobilisations</h3>
+      <div class="mock" aria-label="Aperçu illustratif du plan d'amortissement">
+        <div class="mock-top"><span>Registre des immobilisations</span><small>Exercice 2026</small></div>
+        <div class="mock-body">
+          <table class="mock-lines"><thead><tr><th>Bien</th><th class="num">Valeur</th><th>Méthode</th><th class="num">Dotation</th></tr></thead><tbody>
+            <tr><td>Ordinateur</td><td class="num">600 000</td><td>Linéaire</td><td class="num">150 000</td></tr>
+            <tr><td>Véhicule</td><td class="num">8 000 000</td><td>Dégressif</td><td class="num">1 600 000</td></tr>
+          </tbody></table>
+          <div class="mock-action">Plan d'amortissement disponible</div>
+        </div>
+      </div>
+      <p class="screen-caption">Tenez le registre des biens, calculez leurs amortissements et suivez les cessions.</p>
+      <div class="module-steps"><div class="module-step"><b>Enregistrer</b>Le bien et sa valeur d'origine.</div><div class="module-step"><b>Calculer</b>La dotation selon la méthode.</div><div class="module-step"><b>Comptabiliser</b>Ou enregistrer une cession.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Fiscalité et déclarations</h3>
+      <div class="mock" aria-label="Aperçu illustratif des déclarations fiscales">
+        <div class="mock-top"><span>Déclarations fiscales</span><small>Décembre · À déposer</small></div>
+        <div class="mock-body">
+          <table class="mock-lines"><thead><tr><th>Déclaration</th><th class="num">Base / montant</th><th>État</th></tr></thead><tbody>
+            <tr><td>TVA</td><td class="num">180 000</td><td>À déposer</td></tr>
+            <tr><td>Retenues sur achats</td><td class="num">25 000</td><td>À vérifier</td></tr>
+            <tr><td>Cotisations sociales</td><td class="num">72 000</td><td>À payer</td></tr>
+          </tbody></table>
+          <div class="mock-entry"><span>Barèmes et échéances</span><span>Selon le pays</span></div>
+        </div>
+      </div>
+      <p class="screen-caption">Consultez les taxes et barèmes par pays, suivez les échéances et comptabilisez les déclarations et paiements.</p>
+      <div class="module-steps"><div class="module-step"><b>Calculer</b>TVA, impôts et cotisations.</div><div class="module-step"><b>Déclarer</b>Suivre les dates et dépôts.</div><div class="module-step"><b>Enregistrer</b>Les écritures de liquidation et paiement.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Liasse et états SYSCOHADA</h3>
+      <div class="mock" aria-label="Aperçu illustratif des états financiers SYSCOHADA">
+        <div class="mock-top"><span>États financiers</span><small>SYSCOHADA révisé</small></div>
+        <div class="mock-body">
+          <table class="mock-lines"><thead><tr><th>Document</th><th>Contenu</th><th>État</th></tr></thead><tbody>
+            <tr><td>Bilan</td><td>Actif et passif</td><td>Calculé</td></tr>
+            <tr><td>Résultat</td><td>Charges et produits</td><td>Calculé</td></tr>
+            <tr><td>TFT et notes</td><td>Tableaux normalisés</td><td>À contrôler</td></tr>
+          </tbody></table>
+          <div class="mock-action">Contrôler · Exporter la liasse</div>
+        </div>
+      </div>
+      <p class="screen-caption">Générez la liasse SYSCOHADA et ses états financiers à partir des écritures, avec contrôles avant export. Le format e-services DGI illustré concerne le Bénin.</p>
+      <div class="module-steps"><div class="module-step"><b>Préparer</b>Les données de l'exercice.</div><div class="module-step"><b>Contrôler</b>Les totaux et cohérences.</div><div class="module-step"><b>Exporter</b>Le classeur ou dossier complet.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Projets et bailleurs</h3>
+      <div class="mock" aria-label="Aperçu illustratif du suivi budgétaire d'un projet">
+        <div class="mock-top"><span>Projet · Suivi budgétaire</span><small>Bailleur Exemple</small></div>
+        <div class="mock-body">
+          <table class="mock-lines"><thead><tr><th>Ligne budgétaire</th><th class="num">Budget</th><th class="num">Réalisé</th><th class="num">Reste</th></tr></thead><tbody>
+            <tr><td>Personnel</td><td class="num">4 000 000</td><td class="num">2 100 000</td><td class="num">1 900 000</td></tr>
+            <tr><td>Équipements</td><td class="num">2 500 000</td><td class="num">1 200 000</td><td class="num">1 300 000</td></tr>
+          </tbody></table>
+          <div class="mock-entry"><span>Fonds reçus</span><span>Disponibles par projet</span></div>
+        </div>
+      </div>
+      <p class="screen-caption">Suivez conventions, budgets par ligne, dépenses imputées, fonds reçus et rapports financiers des bailleurs.</p>
+      <div class="module-steps"><div class="module-step"><b>Créer</b>Le projet et son budget.</div><div class="module-step"><b>Imputer</b>Les dépenses par ligne.</div><div class="module-step"><b>Rapporter</b>Le réalisé et les fonds.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Analytique et budgets</h3>
+      <div class="mock" aria-label="Aperçu illustratif du budget analytique">
+        <div class="mock-top"><span>Budget annuel</span><small>Suivi par période</small></div>
+        <div class="mock-body">
+          <table class="mock-lines"><thead><tr><th>Poste</th><th class="num">Budget</th><th class="num">Réalisé</th><th class="num">Écart</th></tr></thead><tbody>
+            <tr><td>Déplacements</td><td class="num">800 000</td><td class="num">520 000</td><td class="num">280 000</td></tr>
+            <tr><td>Fournitures</td><td class="num">500 000</td><td class="num">540 000</td><td class="num">−40 000</td></tr>
+          </tbody></table>
+          <div class="mock-action">Répartition · Mois / trimestres / années</div>
+        </div>
+      </div>
+      <p class="screen-caption">Comparez budgets et dépenses par poste, projet ou période, et suivez les imputations analytiques sans modifier les écritures comptables.</p>
+      <div class="module-steps"><div class="module-step"><b>Définir</b>Les postes et montants prévus.</div><div class="module-step"><b>Répartir</b>Par mois, trimestre ou année.</div><div class="module-step"><b>Comparer</b>Le réalisé et les écarts.</div></div>
+    </article>
+
+    <article class="screen-card">
+      <h3>Paramètres, équipe et sauvegardes</h3>
+      <div class="mock" aria-label="Aperçu illustratif des paramètres du dossier">
+        <div class="mock-top"><span>Paramètres du dossier</span><small>SYSCOHADA · XOF</small></div>
+        <div class="mock-body">
+          <div class="mock-form"><div class="mock-field"><small>Comptes de liaison</small>Clients · Banque · TVA</div><div class="mock-field"><small>Équipe</small>Comptable · Auditeur</div></div>
+          <table class="mock-lines"><tbody>
+            <tr><td>Plan comptable</td><td>Comptes et sous-comptes</td></tr>
+            <tr><td>Synchronisation</td><td>Sauvegarde en ligne activée</td></tr>
+            <tr><td>Export de sauvegarde</td><td>JSON · CSV · FEC</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <p class="screen-caption">Configurez société, référentiel, comptes de liaison, tiers, taxes, utilisateurs et rôles ; exportez vos données et réglez la synchronisation.</p>
+      <div class="module-steps"><div class="module-step"><b>Configurer</b>Le dossier et ses comptes.</div><div class="module-step"><b>Protéger</b>Les accès par utilisateur.</div><div class="module-step"><b>Sauvegarder</b>Sur l'appareil ou en ligne.</div></div>
+    </article>
+  </div>
+  <p class="ref-note">Tous les écrans et montants montrés sont des exemples illustratifs. Les calculs, comptes, taux, états et options disponibles dépendent du pays, du référentiel, des droits et du paramétrage du dossier. Les états financiers et la liasse normalisés générés sont SYSCOHADA.</p>
 </div></section>
 
 <section id="questions" class="faq"><div class="wrap">

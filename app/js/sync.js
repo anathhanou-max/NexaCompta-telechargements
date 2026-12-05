@@ -135,10 +135,10 @@
 
   // ---------- achat de licence (FedaPay) ----------
   Y.achatPossible = () => Y.cloud() && !(window.NEXA_CONFIG && NEXA_CONFIG.canal === "play");
-  Y.prixLicence = async email => {
+  Y.prixLicence = async (email, offre) => {
     if (!Y.achatPossible()) throw new Error("L'achat en ligne n'est pas disponible sur ce canal.");
     if (!navigator.onLine) throw new Error("Connexion Internet requise pour vérifier le tarif.");
-    return SupaB.fonction("paiement", { action: "prix", email: email.toLowerCase().trim(), devise: window.UI.deviseCourante() });
+    return SupaB.fonction("paiement", { action: "prix", offre: offre || "Entreprise", email: email.toLowerCase().trim(), devise: window.UI.deviseCourante() });
   };
   Y.admin = async (action, data = {}) => {
     if (!Y.cloud() || !cfg().token) throw new Error("Connectez-vous au compte administrateur.");
@@ -204,11 +204,11 @@
     if (String(mdp || "").length < 6) throw new Error("Le mot de passe doit contenir au moins 6 caractères.");
     return SupaB.reinitialiser(email.toLowerCase().trim(), code, mdp);
   };
-  Y.acheter = async (email) => {
+  Y.acheter = async (email, offre) => {
     if (!Y.cloud()) throw new Error("L'achat en ligne nécessite le service NexaCompta en ligne.");
     if (!navigator.onLine) throw new Error("Connexion Internet requise pour payer.");
     const retour = location.protocol.startsWith("http") ? location.origin + location.pathname + "#/par/lic" : undefined;
-    const j = await SupaB.fonction("paiement", { action: "creer", offre: "Illimitée", email: email.toLowerCase().trim(), poste: S.app.device.id, retour });
+    const j = await SupaB.fonction("paiement", { action: "creer", offre: offre || "Entreprise", email: email.toLowerCase().trim(), poste: S.app.device.id, retour });
     S.app.achatEnCours = { id: j.achat, offre: j.offre, email: email.toLowerCase().trim(), le: new Date().toISOString(), url: j.url }; await S.saveApp();
     return j;
   };
@@ -416,7 +416,7 @@
     finally { Y.enCours = false; }
   };
 
-  Y.demarrer = () => { Y.planifier();
+  Y.demarrer = () => { Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
     clearInterval(Y._iv); Y._iv = setInterval(() => Y.synchroniser(), 30000);
     Y.auto().then(() => Y.synchroniser()); if (!Y._enLigneEcoute) { Y._enLigneEcoute = true; window.addEventListener("online", () => Y.auto().then(() => Y.synchroniser())); }
     S.listeners.push(() => { clearTimeout(Y._deb); Y._deb = setTimeout(() => Y.synchroniser(), 4000); });
@@ -454,8 +454,26 @@
     if (j.payload.poste !== S.app.device.id) throw new Error("Licence émise pour un autre poste.");
     S.app.licence = lic; await S.saveApp();
   };
+  // licence de l'e-mail du compte (achetée ou créée par l'administrateur) : activée automatiquement sur cet appareil
+  Y.licenceDuCompte = async () => {
+    if (!Y.cloud() || !cfg().token || !navigator.onLine || !S.session || !S.session.compte) return false;
+    const l = S.app.licence; if (l && l.payload && l.payload.email === S.session.email && (!l.payload.exp || l.payload.exp >= E.today())) return false;
+    try { if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir();
+      const j = await SupaB.fonction("licence", { action: "compte", poste: S.app.device.id, nomPoste: S.app.device.nom }, true);
+      if (j && j.payload) { await garderLicence(j); return true; } } catch (e) { console.warn("Licence du compte", e.message); }
+    return false;
+  };
   Y.activerLicence = async (url, email, cle) => { const j = await B().licence("activer", { email: email.toLowerCase().trim(), cle: cle.trim().toUpperCase(), poste: S.app.device.id, nomPoste: S.app.device.nom }, url); if (!Y.cloud()) S.app.licenceUrl = url; await garderLicence(j); };
-  Y.revaliderLicence = async () => { const l = S.app.licence; if (!l) throw new Error("Aucune licence."); const j = await B().licence("verifier", { cle: l.payload.cle, poste: S.app.device.id }, S.app.licenceUrl || S.app.sync.url); await garderLicence(j); };
+  Y.revaliderLicence = async () => { const l = S.app.licence; if (!l) throw new Error("Aucune licence."); let j; try { j = await B().licence("verifier", { cle: l.payload.cle, poste: S.app.device.id }, S.app.licenceUrl || S.app.sync.url); } catch (e) { if (/révoquée|inconnu|expirée/i.test(e.message)) { S.app.licence = null; await S.saveApp(); if (window.APP) APP.refresh(); } throw e; } await garderLicence(j); };
 
+  // analyse en ligne d'une pièce scannée (compte connecté requis)
+  Y.analyserPiece = async (b) => { if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", b, true); };
+  // relais e-MECeF (API de la DGI du Bénin)
+  Y.emecef = async (env, methode, chemin, corps, jeton) => {
+    if (!navigator.onLine) { const x = new Error("Pas de connexion Internet."); x.horsLigne = true; throw x; }
+    const { r, j } = await appel(C.supabaseUrl + "/functions/v1/emecef", { method: "POST", headers: { ...SupaB.h(false), "x-emecef-jeton": jeton }, body: JSON.stringify({ env, methode, chemin, corps }) });
+    if (!r.ok) throw new Error((j && j.erreur) || "Relais e-MECeF indisponible (" + r.status + ").");
+    return j;
+  };
   window.SYNC = Y;
 })();

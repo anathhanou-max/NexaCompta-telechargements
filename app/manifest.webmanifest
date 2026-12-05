@@ -40,5 +40,19 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scanner une pièce",
+      "short_name": "Scanner",
+      "description": "Photographier une facture ou un reçu et proposer l'écriture",
+      "url": "./index.html#/scan",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

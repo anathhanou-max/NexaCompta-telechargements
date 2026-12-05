@@ -2,7 +2,7 @@
 (function () {
   const E = window.ENGINE;
   const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
-  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions"];
+  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef"];
   const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
@@ -120,7 +120,17 @@
     S.app.dernierDossier = id; await S.saveApp();
     return d;
   };
-  S.fermer = async () => { await S.flush(); S.cur = null; };
+  S.fermer = async () => { if (!S.consultation) await S.flush(); S.cur = null; S.consultation = null; S.dirty = false; };
+  // exercice clos ouvert en consultation : mêmes données, bornées à cet exercice, sans aucun enregistrement
+  S.ouvrirExercice = async (id, exo) => {
+    const d = await S.ouvrir(id);
+    if (exo && exo.debut && exo.fin && exo.fin < d.exoDebut) {
+      S.consultation = { debut: exo.debut, fin: exo.fin, courant: { debut: d.exoDebut, fin: d.exoFin } };
+      d.exoDebut = exo.debut; d.exoFin = exo.fin; S.dirty = false;
+      d.exercicesClos = (d.exercicesClos || []).filter(x => x.fin < exo.debut); // les exercices postérieurs n'existent pas encore pour celui-ci
+    } else S.consultation = null;
+    return d;
+  };
   const retirerDossierLocal = async id => {
     if (S.cur && S.cur.id === id) { S.cur = null; S.oplog = []; S.dirty = false; }
     await del("dossiers", id); await del("oplog", id);
@@ -157,8 +167,9 @@
     for (const rec of recs) { if (!rec.id) rec.id = E.uid(); const old = d[col][rec.id]; rec._u = t; rec._by = user(); rec._dev = S.app.device.id; if (!rec._c) rec._c = (old && old._c) || t; d[col][rec.id] = rec; logOp(col, rec); }
     if (recs.length) S.audit("Import", col, { id: "lot", lib: (libAudit || "Import") + " : " + recs.length }); S.touch(); return recs.length;
   };
-  S.del = (col, id) => {
+  S.del = (col, id, opt = {}) => {
     const d = S.cur; const old = d[col][id]; if (!old) return;
+    if (col === "pieces" && S.intangible(old) && !opt.systeme) throw new Error("La pièce " + old.num + " est validée : elle ne peut pas être supprimée. Utilisez la contre-passation.");
     if (col === "pieces") S.verifierEcriture(null, old);
     const rec = { id, _del: true, _u: Date.now(), _by: user(), _dev: S.app.device.id };
     d[col][id] = rec; logOp(col, rec); S.audit("Suppression", col, old); S.touch();
@@ -171,15 +182,23 @@
   };
   // modification simultanée : l'enregistrement a-t-il été changé (par un autre poste ou utilisateur) depuis son ouverture ?
   S.modifieDepuis = (col, id, u0) => { const r = S.cur && S.cur[col] && S.cur[col][id]; if (!r || !u0 || !r._u || r._u <= u0) return null; if (r._dev === S.app.device.id && r._by === user()) return null; return { par: r._by || "un autre poste", le: r._u, supprime: !!r._del }; };
+  // piste d'audit chaînée : chaque entrée porte l'empreinte de la précédente (une entrée modifiée ou retirée casse la chaîne)
   S.audit = (action, col, rec) => {
     const d = S.cur; d.journal = d.journal || [];
-    d.journal.push({ t: new Date().toISOString(), u: user(), a: action, col, id: rec.id, lib: rec.num || rec.nom || rec.lib || rec.code || rec.id });
-    if (d.journal.length > 5000) d.journal = d.journal.slice(-5000);
+    const prec = d.journal.length ? d.journal[d.journal.length - 1].h || "" : (d.journalAncre || "");
+    const e = { t: new Date().toISOString(), u: user(), dev: S.app.device.id, a: action, col, id: rec.id, lib: rec.num || rec.nom || rec.lib || rec.code || rec.id };
+    e.h = E.sha256(prec + "|" + JSON.stringify([e.t, e.u, e.dev, e.a, e.col, e.id, e.lib])).slice(0, 32);
+    d.journal.push(e);
+    if (d.journal.length > 20000) { const ret = d.journal.splice(0, d.journal.length - 20000); d.journalAncre = ret[ret.length - 1].h || ""; }
   };
+  // contrôle de la chaîne : index de la première entrée altérée, ou -1
+  S.verifierAudit = (d = S.cur) => { const J = d.journal || []; let prec = d.journalAncre || "";
+    for (let i = 0; i < J.length; i++) { const e = J[i]; if (!e.h) { prec = ""; continue; } const h = E.sha256(prec + "|" + JSON.stringify([e.t, e.u, e.dev, e.a, e.col, e.id, e.lib])).slice(0, 32); if (h !== e.h) return i; prec = e.h; } return -1; };
   S.vals = col => Object.values(S.cur[col] || {}).filter(r => r && !r._del);
   S.touch = () => { if (S.cur) S.cur.__rev = (S.cur.__rev || 0) + 1; S.dirty = true; clearTimeout(S._t); S._t = setTimeout(S.flush, 300); S.listeners.forEach(f => { try { f(); } catch (e) {} }); };
   S.flush = async () => {
     if (!S.cur || !S.dirty) return; S.dirty = false;
+    if (S.consultation) return; // exercice clos en consultation : rien n'est enregistré
     try { await put("dossiers", S.cur.id, S.cur); await put("oplog", S.cur.id, S.oplog); }
     catch (e) { S.dirty = true; console.error(e); if (window.UI) UI.toast("Échec d'enregistrement local : " + e.message, "err"); }
   };
@@ -217,20 +236,48 @@
     if (v && ((p && p.date && p.date <= v) || (old && old.date && old.date <= v))) throw new Error("Période verrouillée jusqu'au " + E.fdate(v) + " : écriture non modifiable.");
     const ci = [p, old].filter(Boolean).flatMap(x => (x.lignes || []).map(l => l.compte)).filter(c => c && E.compteInterdit(d, c));
     if (ci.length) throw new Error("Compte(s) interdit(s) pour votre accès : " + [...new Set(ci)].join(", ") + "."); };
-  S.enregistrerPiece = (p, statut) => {
+  // une écriture validée saisie à la main est intangible (SYSCOHADA, AUDCIF art. 19) : on la corrige par contre-passation.
+  // Les écritures générées par un module (facture, paie, clôture…) restent gérées par leur module ; les à-nouveaux par le Report à nouveau.
+  S.intangible = old => !!(old && !old._del && old.statut === "valide" && !old.origine && old.jrn !== "AN");
+  S.enregistrerPiece = (p, statut, opt = {}) => {
     const d = S.cur; const old = p.id && d.pieces[p.id];
+    if (S.intangible(old) && !opt.systeme && E.empreintePiece(old) !== E.empreintePiece({ ...p, num: old.num })) throw new Error("La pièce " + old.num + " est validée : elle ne peut plus être modifiée. Corrigez-la par une contre-passation.");
     S.verifierEcriture(p, old);
     if (!p.num || (old && old.jrn !== p.jrn)) p.num = S.prochainNumero("P" + p.jrn, p.jrn + "-");
     p.statut = statut || p.statut || "valide";
+    if (p.statut === "valide" && !p.valideLe) { p.valideLe = new Date().toISOString(); p.validePar = user(); }
     p.lignes = p.lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c)).map(l => ({ compte: String(l.compte || "").trim(), tiers: l.tiers || "", lib: l.lib || "", d: E.round(E.num(l.d), 6), c: E.round(E.num(l.c), 6), lettre: l.lettre || "", ...(l.proj ? { proj: l.proj, lb: l.lb || "" } : {}), ...(l.ana ? { ana: String(l.ana).trim().toUpperCase() } : {}) }));
-    return S.put("pieces", p);
+    if (p.statut === "valide") p.empreinte = E.empreintePiece(p).slice(0, 32);
+    const r = S.put("pieces", p); if (p.statut === "valide" && (!old || old.statut !== "valide")) S.audit("Validation", "pieces", r); return r;
   };
   S.posterAuto = (ecr, origine) => (S.assurerComptes(ecr.lignes.map(l => l.compte)), S.enregistrerPiece({ jrn: ecr.jrn, date: ecr.date, lib: ecr.lib, lignes: ecr.lignes, origine, ref: origine && origine.num }, "valide"));
 
   // ---------- sauvegarde / restauration ----------
   S.exporter = () => JSON.stringify({ format: "nexacompta", version: 1, exporteLe: new Date().toISOString(), essai: S.app.premierLancement, dossier: S.cur }, null, 0);
-  S.importer = async (txt) => {
-    const o = JSON.parse(txt); if (!o || o.format !== "nexacompta" || !o.dossier) throw new Error("Fichier de sauvegarde NexaCompta invalide.");
+  // tous les dossiers du compte en un fichier (droit à la portabilité)
+  S.exporterTout = async () => {
+    const L = []; for (const m of S.listeDossiers()) { const d = await get("dossiers", m.id); if (d) L.push(d); }
+    const txt = JSON.stringify({ format: "nexacompta-lot", version: 1, exporteLe: new Date().toISOString(), dossiers: L });
+    if (window.UI) UI.download("NexaCompta_tous_mes_dossiers_" + E.today() + ".json", txt, "application/json"); return L.length;
+  };
+  // sauvegarde chiffrée (AES-256-GCM, clé dérivée du mot de passe par PBKDF2-SHA-256, 310 000 itérations)
+  const b64e = u => btoa(String.fromCharCode(...new Uint8Array(u))), b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const cleMdp = async (mdp, sel) => crypto.subtle.deriveKey({ name: "PBKDF2", salt: sel, iterations: 310000, hash: "SHA-256" }, await crypto.subtle.importKey("raw", new TextEncoder().encode(mdp), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  S.chiffrer = async (txt, mdp) => {
+    if (!mdp || mdp.length < 8) throw new Error("Mot de passe de la sauvegarde : 8 caractères minimum.");
+    const sel = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await cleMdp(mdp, sel), new TextEncoder().encode(txt));
+    return JSON.stringify({ format: "nexacompta-chiffre", version: 1, algo: "AES-256-GCM/PBKDF2-SHA256-310000", sel: b64e(sel), iv: b64e(iv), data: b64e(ct) });
+  };
+  S.dechiffrer = async (o, mdp) => {
+    try { const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64d(o.iv) }, await cleMdp(mdp || "", b64d(o.sel)), b64d(o.data)); return new TextDecoder().decode(pt); }
+    catch (e) { throw new Error("Mot de passe incorrect ou fichier endommagé."); }
+  };
+  S.importer = async (txt, mdp) => {
+    let o = JSON.parse(txt);
+    if (o && o.format === "nexacompta-chiffre") { if (mdp == null && window.UI) { const v = await UI.modal({ title: "Sauvegarde chiffrée", w: 440, fields: [{ k: "mdp", l: "Mot de passe de la sauvegarde", t: "pwd", req: 1, w: "full" }], ok: "Déchiffrer" }); if (!v) throw new Error("Restauration annulée."); mdp = v.mdp; } o = JSON.parse(await S.dechiffrer(o, mdp)); }
+    if (o && o.format === "nexacompta-lot") { let dern = null; for (const dd of o.dossiers || []) dern = await S.importer(JSON.stringify({ format: "nexacompta", version: 1, dossier: dd })); if (!dern) throw new Error("Aucun dossier dans ce fichier."); return dern; }
+    if (!o || o.format !== "nexacompta" || !o.dossier) throw new Error("Fichier de sauvegarde NexaCompta invalide.");
     if (o.essai && window.ESSAI && !S.proprio()) await ESSAI.integrer(o.essai);
     const d = o.dossier; const exists = !!S.app.dossiers[d.id];
     if (exists) d.id = E.uid(), d.nom = d.nom + " (restauré)";

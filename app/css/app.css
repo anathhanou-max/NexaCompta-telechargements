@@ -260,3 +260,12 @@ header{padding-top:env(safe-area-inset-top)}
 .rapb table.ent td{border:0;padding:2px 6px}.rapb h2{font-size:15px;margin:16px 0 4px;color:#0B2547}
 
 .supcompte{color:#b91c1c;text-decoration:underline}
+/* entités et exercices */
+.exo-liste{display:grid;gap:10px}.exo-l{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.exo-l .grow{flex:1}.exo-l b{font-size:14px}.exo-l small{display:block;color:var(--mut)}
+.consult-bandeau{background:#fff7ed;border-bottom:1px solid #fed7aa;color:#9a3412;padding:7px 14px;font-size:12.5px}
+/* outil de scan */
+.scan-zone{display:grid;grid-template-columns:minmax(260px,1fr) 1.2fr;gap:16px}.scan-zone video,.scan-zone img{width:100%;border-radius:10px;background:#0b1f3a;max-height:60vh;object-fit:contain}
+.scan-res dl{margin-top:8px}.scan-conf{height:6px;border-radius:3px;background:#e2e8f0;overflow:hidden}.scan-conf i{display:block;height:100%;background:#16a34a}
+@media (max-width:800px){.scan-zone{grid-template-columns:1fr}}
+.acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:260px}

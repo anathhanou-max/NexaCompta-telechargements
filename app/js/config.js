@@ -17,4 +17,5 @@ window.NEXA_CONFIG = {
   contactTel: "+229 01 63 15 78 94",
   // pages publiques (GitHub Pages du dépôt des téléchargements)
   confidentialite: "https://anathhanou-max.github.io/NexaCompta-telechargements/confidentialite.html",
+  cgu: "https://anathhanou-max.github.io/NexaCompta-telechargements/cgu.html",
 };

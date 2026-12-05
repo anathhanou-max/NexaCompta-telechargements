@@ -588,6 +588,31 @@
   // ---------- clôture ----------
   // ---------- vérification des équilibres (comme « Vérification des équilibres » d'Hypersoft) ----------
   // renvoie [{ ok, niveau: "bloquant" | "attention", titre, detail: [texte…] }]
+  // ---------- conformité de la tenue (Acte uniforme OHADA relatif au droit comptable, AUDCIF 2017) ----------
+  // art. 17 : chaque écriture cite sa pièce justificative ; art. 20 et 22 : ni blanc ni insertion intercalaire, validation au
+  // moins mensuelle, clôture informatique au moins trimestrielle (au plus tard à la fin du trimestre suivant) ; art. 24 : 10 ans.
+  E.conformite = (d, auj) => {
+    const R = []; const add = (ok, niveau, titre, detail) => R.push({ ok, niveau, titre, detail: (detail || []).slice(0, 50), n: (detail || []).length, regle: true });
+    auj = auj || E.today(); const debutMois = auj.slice(0, 8) + "01";
+    const pieces = Object.values(d.pieces || {}).filter(p => p && !p._del); const val = pieces.filter(p => p.statut === "valide");
+    const vieux = pieces.filter(p => p.statut !== "valide" && p.date < debutMois && p.date >= d.exoDebut);
+    add(!vieux.length, "attention", "Écritures validées au moins chaque mois (AUDCIF art. 22)", vieux.map(p => (p.num || "brouillon") + " · " + E.fdate(p.date) + " : brouillon d'un mois révolu"));
+    // trimestre T : clôture exigée au plus tard à la fin du trimestre T+1 → aujourd'hui, tout trimestre terminé avant le trimestre précédent doit être clos
+    const y = +auj.slice(0, 4), q = Math.floor((+auj.slice(5, 7) - 1) / 3); const finTrim = (yy, qq) => { while (qq < 0) { qq += 4; yy--; } const m = qq * 3 + 3; return E.addDays(yy + "-" + String(m === 12 ? 12 : m + 1).padStart(2, "0") + "-01", m === 12 ? 30 : -1); };
+    let exige = finTrim(y, q - 2); if (exige > d.exoFin) exige = d.exoFin; const v = E.verrou(d);
+    const aClore = exige >= d.exoDebut && (!v || v < exige) && val.concat(pieces).some(p => p.date <= exige && p.date >= d.exoDebut);
+    add(!aClore, "attention", "Clôture informatique au moins trimestrielle (AUDCIF art. 22)", aClore ? ["Les écritures jusqu'au " + E.fdate(exige) + " doivent être verrouillées (Clôture › Verrouiller jusqu'au) ; verrou actuel : " + (v ? E.fdate(v) : "aucun")] : []);
+    const aJ = id => typeof window !== "undefined" && window.STORE && window.STORE.aJustif && window.STORE.aJustif(id);
+    const sansRef = val.filter(p => (!p.origine || p.origine.type === "Saisie rapide") && p.jrn !== "AN" && !String(p.ref || "").trim() && !p.justif && !p.scan && !aJ(p.id) && p.date >= d.exoDebut);
+    add(!sansRef.length, "attention", "Chaque écriture cite sa pièce justificative (AUDCIF art. 17)", sansRef.map(p => p.num + " · " + E.fdate(p.date) + " · " + (p.lib || "")));
+    // numérotation continue des pièces validées, par journal (les numéros attribués à des brouillons en attente ne sont pas des trous)
+    const trous = []; const parJ = {}; for (const p of Object.values(d.pieces || {})) { if (!p) continue; const m = /^([A-Z0-9]+)-(?:[A-Z0-9]+-)?(\d+)$/.exec(p.num || ""); if (!m || m[1] === "BR") continue; (parJ[p.num.replace(/\d+$/, "")] = parJ[p.num.replace(/\d+$/, "")] || []).push({ n: +m[2], del: !!p._del, val: p.statut === "valide", num: p.num }); }
+    const liberes = new Set(d.numerosLiberes || []); const justifies = [];
+    for (const [pre, L] of Object.entries(parJ)) { const vus = new Set(L.filter(x => !x.del).map(x => x.n)); const brSup = new Set(L.filter(x => x.del && !x.val).map(x => x.n)); const max = Math.max(0, ...L.filter(x => x.val && !x.del).map(x => x.n));
+      for (let n = 1; n <= max && trous.length < 50; n++) { if (vus.has(n)) continue; const num = pre + String(n).padStart(6, "0"); if (liberes.has(num) || brSup.has(n)) justifies.push(num); else trous.push(num); } }
+    add(!trous.length, "attention", "Numérotation des pièces validées sans rupture (AUDCIF art. 20 et 22)" + (justifies.length ? " · " + justifies.length + " numéro(s) d'anciens brouillons justifié(s)" : ""), trous.map(x => x + " : numéro absent, sans brouillon d'origine retrouvé"));
+    return R;
+  };
   E.verifEquilibres = (d) => {
     const R = []; const add = (ok, niveau, titre, detail) => R.push({ ok, niveau, titre, detail: (detail || []).slice(0, 50), n: (detail || []).length });
     const pieces = Object.values(d.pieces || {}).filter(p => p && !p._del); const val = pieces.filter(p => p.statut === "valide");
@@ -618,6 +643,7 @@
     const an = +d.exoFin.slice(0, 4); const immos = Object.values(d.immos || {}).filter(i => i && !i._del && !i.cession);
     const sansDot = immos.filter(i => { const a = E.amortExercice(i, an); return a.dot > 0.5 && !((i.dotations || {})[an] && d.pieces[i.dotations[an]] && !d.pieces[i.dotations[an]]._del); });
     add(!sansDot.length, "attention", "Dotations aux amortissements de l'exercice comptabilisées", sansDot.map(i => (i.code || "") + " " + (i.des || "") + " : " + E.fmt(E.amortExercice(i, an).dot)));
+    R.push(...E.conformite(d));
     return R;
   };
 

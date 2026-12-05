@@ -2,7 +2,7 @@
 (function () {
   const E = window.ENGINE;
   const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
-  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef"];
+  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures"];
   const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
@@ -96,6 +96,12 @@
     if (!d.lettrDefaut) { for (const c of Object.values(d.plan)) if (c && !c._del && !c.lettrable && E.lettrableDefaut(d.ref, c.id)) { c.lettrable = true; c._u = Date.now(); logOp("plan", c); } d.lettrDefaut = 1; S.dirty = true; }
     // dossiers créés avant la gestion des journaux : journaux par défaut + ceux déjà utilisés
     if (!Object.keys(d.journaux).length) { for (const j of E.journauxDefaut(d)) { d.journaux[j.id] = { ...j, _u: Date.now() }; logOp("journaux", d.journaux[j.id]); } for (const p of Object.values(d.pieces)) if (p && !p._del && p.jrn && !d.journaux[p.jrn]) { d.journaux[p.jrn] = { id: p.jrn, code: p.jrn, lib: p.jrn, type: "Opérations diverses", compte: "", actif: true, _u: Date.now() }; logOp("journaux", d.journaux[p.jrn]); } S.dirty = true; }
+    if (!d.brouillonsBR) { const lib = (d.numerosLiberes || []).slice();
+      for (const p of Object.values(d.pieces)) if (p && !p._del && p.statut !== "valide" && p.num && !/^BR-/.test(p.num)) { lib.push(p.num); p.num = S.prochainNumero("BR", "BR-"); p._u = Date.now(); logOp("pieces", p); }
+      if (lib.length) d.numerosLiberes = [...new Set(lib)]; d.brouillonsBR = 1; S.dirty = true; }
+    S._justifs = (await get("app", "justifidx_" + id)) || {};
+    if (!d.justifsIndexes) { for (const p of Object.values(d.pieces)) if (p && !p._del && !S._justifs[p.id] && (p.justif || p.scan)) { const v = await get("app", "cle_justif_" + p.id).catch(() => null); if (v) S._justifs[p.id] = { ...(p.justif || { nom: "photo scannée" }), enLigne: false }; }
+      await put("app", "justifidx_" + id, S._justifs); d.justifsIndexes = 1; S.dirty = true; }
     const manq = (d.liaison || liaisonDefauts).filter(c => c && !E.compte(d, c));
     for (const c of manq) { if (!S.creerSousCompte(c)) { d.plan[c] = { id: c, lib: (E.LIAISON_NOMS[(d.liaison || liaisonDefauts).indexOf(c)] || "Compte " + c), classe: +c[0] || 0, sens: "D", lettrable: false, perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); } }
     if (manq.length) S.dirty = true;
@@ -242,9 +248,18 @@
   S.enregistrerPiece = (p, statut, opt = {}) => {
     const d = S.cur; const old = p.id && d.pieces[p.id];
     if (S.intangible(old) && !opt.systeme && E.empreintePiece(old) !== E.empreintePiece({ ...p, num: old.num })) throw new Error("La pièce " + old.num + " est validée : elle ne peut plus être modifiée. Corrigez-la par une contre-passation.");
+    // AUDCIF art. 22 : une opération dont la date de valeur tombe dans une période close est enregistrée au premier jour
+    // de la période ouverte, sa date de valeur étant mentionnée à part
+    const v = E.verrou(d); if (!old && v && p.date && p.date <= v && !opt.sansReport) { p.dateValeur = p.dateValeur || p.date; p.date = E.addDays(v, 1); }
     S.verifierEcriture(p, old);
-    if (!p.num || (old && old.jrn !== p.jrn)) p.num = S.prochainNumero("P" + p.jrn, p.jrn + "-");
     p.statut = statut || p.statut || "valide";
+    // AUDCIF art. 17 et 22 : toute écriture cite la pièce justificative qui l'appuie
+    if (opt.exigerRef && p.statut === "valide" && !p.origine && p.jrn !== "AN" && !String(p.ref || "").trim() && !p.justif && !p.scan) throw new Error("Indiquez la référence de la pièce justificative (n° de facture, de reçu, de relevé…) ou joignez-la : chaque écriture doit la citer (AUDCIF art. 17 et 22).");
+    // numérotation : le brouillon a un numéro provisoire ; le numéro définitif, continu par journal, est donné à la validation
+    // (AUDCIF art. 20 et 22 : ni blanc ni insertion intercalaire dans la suite des écritures validées)
+    const definitif = n => n && !/^BR-/.test(n);
+    if (p.statut === "valide" && (!definitif(p.num) || (old && old.jrn !== p.jrn))) p.num = S.prochainNumero("P" + p.jrn, p.jrn + "-");
+    else if (p.statut !== "valide" && !p.num) p.num = S.prochainNumero("BR", "BR-");
     if (p.statut === "valide" && !p.valideLe) { p.valideLe = new Date().toISOString(); p.validePar = user(); }
     p.lignes = p.lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c)).map(l => ({ compte: String(l.compte || "").trim(), tiers: l.tiers || "", lib: l.lib || "", d: E.round(E.num(l.d), 6), c: E.round(E.num(l.c), 6), lettre: l.lettre || "", ...(l.proj ? { proj: l.proj, lb: l.lb || "" } : {}), ...(l.ana ? { ana: String(l.ana).trim().toUpperCase() } : {}) }));
     if (p.statut === "valide") p.empreinte = E.empreintePiece(p).slice(0, 32);
@@ -255,9 +270,12 @@
   // ---------- sauvegarde / restauration ----------
   S.exporter = () => JSON.stringify({ format: "nexacompta", version: 1, exporteLe: new Date().toISOString(), essai: S.app.premierLancement, dossier: S.cur }, null, 0);
   // tous les dossiers du compte en un fichier (droit à la portabilité)
+  // pièces justificatives (photos, PDF) des écritures d'un dossier, pour les sauvegardes (conservation 10 ans, AUDCIF art. 24)
+  S.justificatifs = async (d) => { const J = {}; for (const p of Object.values((d || S.cur).pieces || {})) { if (!p || p._del) continue; const v = await get("app", "cle_justif_" + p.id).catch(() => null); if (v) J[p.id] = v; } return J; };
+  S.exporterComplet = async () => { const o = JSON.parse(S.exporter()); o.justificatifs = await S.justificatifs(S.cur); return JSON.stringify(o); };
   S.exporterTout = async () => {
-    const L = []; for (const m of S.listeDossiers()) { const d = await get("dossiers", m.id); if (d) L.push(d); }
-    const txt = JSON.stringify({ format: "nexacompta-lot", version: 1, exporteLe: new Date().toISOString(), dossiers: L });
+    const L = [], J = {}; for (const m of S.listeDossiers()) { const d = await get("dossiers", m.id); if (d) { L.push(d); Object.assign(J, await S.justificatifs(d)); } }
+    const txt = JSON.stringify({ format: "nexacompta-lot", version: 1, exporteLe: new Date().toISOString(), dossiers: L, justificatifs: J });
     if (window.UI) UI.download("NexaCompta_tous_mes_dossiers_" + E.today() + ".json", txt, "application/json"); return L.length;
   };
   // sauvegarde chiffrée (AES-256-GCM, clé dérivée du mot de passe par PBKDF2-SHA-256, 310 000 itérations)
@@ -276,13 +294,15 @@
   S.importer = async (txt, mdp) => {
     let o = JSON.parse(txt);
     if (o && o.format === "nexacompta-chiffre") { if (mdp == null && window.UI) { const v = await UI.modal({ title: "Sauvegarde chiffrée", w: 440, fields: [{ k: "mdp", l: "Mot de passe de la sauvegarde", t: "pwd", req: 1, w: "full" }], ok: "Déchiffrer" }); if (!v) throw new Error("Restauration annulée."); mdp = v.mdp; } o = JSON.parse(await S.dechiffrer(o, mdp)); }
-    if (o && o.format === "nexacompta-lot") { let dern = null; for (const dd of o.dossiers || []) dern = await S.importer(JSON.stringify({ format: "nexacompta", version: 1, dossier: dd })); if (!dern) throw new Error("Aucun dossier dans ce fichier."); return dern; }
+    if (o && o.format === "nexacompta-lot") { let dern = null; for (const dd of o.dossiers || []) dern = await S.importer(JSON.stringify({ format: "nexacompta", version: 1, dossier: dd, justificatifs: o.justificatifs || {} })); if (!dern) throw new Error("Aucun dossier dans ce fichier."); return dern; }
     if (!o || o.format !== "nexacompta" || !o.dossier) throw new Error("Fichier de sauvegarde NexaCompta invalide.");
     if (o.essai && window.ESSAI && !S.proprio()) await ESSAI.integrer(o.essai);
     const d = o.dossier; const exists = !!S.app.dossiers[d.id];
     if (exists) d.id = E.uid(), d.nom = d.nom + " (restauré)";
     COLS.forEach(c => d[c] = d[c] || {});
     await put("dossiers", d.id, d); await put("oplog", d.id, []);
+    const ji = {}; for (const [pid, v] of Object.entries(o.justificatifs || {})) if (d.pieces && d.pieces[pid]) { await put("app", "cle_justif_" + pid, v); ji[pid] = { nom: "restaurée", enLigne: false }; }
+    if (Object.keys(ji).length) await put("app", "justifidx_" + d.id, ji);
     S.app.dossiers[d.id] = { id: d.id, nom: d.nom, pays: d.pays, ref: d.ref, devise: d.devise, exo: (d.exoDebut || "").slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: false, ...(S.proprio() ? { compte: S.proprio() } : {}) };
     await S.saveApp(); return d;
   };
@@ -295,6 +315,16 @@
   S.sauvegardes = async () => (await get("app", "bk_" + S.cur.id)) || [];
   // petites valeurs persistantes (poignée du dossier de sauvegarde, marqueurs d'essai…)
   S.lireCle = k => get("app", "cle_" + k);
+  // index des pièces justificatives du dossier ouvert (sur l'appareil et en ligne) : { pièce: { nom, type, le, enLigne } }
+  S._justifs = {}; S.indexJustifs = async () => (S._justifs = (S.cur && (await get("app", "justifidx_" + S.cur.id))) || S._justifs || {});
+  S.ecrireIndexJustifs = async idx => { S._justifs = idx; if (S.cur) await put("app", "justifidx_" + S.cur.id, idx); };
+  S.aJustif = pid => !!(S._justifs && S._justifs[pid]);
+  // joindre une pièce : gardée sur l'appareil, puis déposée en ligne (sans remplacement ni suppression possible)
+  S.joindreJustif = async (pid, data, info) => {
+    await put("app", "cle_justif_" + pid, data); const idx = await S.indexJustifs(); idx[pid] = { ...(info || {}), enLigne: false }; await S.ecrireIndexJustifs(idx);
+    if (window.SYNC && SYNC.envoyerJustif) { try { if (await SYNC.envoyerJustif(S.cur.id, pid, data)) { idx[pid].enLigne = true; await S.ecrireIndexJustifs(idx); } } catch (e) {} }
+  };
+  S.lireJustif = async pid => { let v = await get("app", "cle_justif_" + pid); if (v) return v; if (window.SYNC && SYNC.lireJustif) { v = await SYNC.lireJustif(S.cur.id, pid); if (v) await put("app", "cle_justif_" + pid, v); } return v || null; };
   S.ecrireCle = (k, v) => put("app", "cle_" + k, v);
 
   // ---------- application des opérations distantes (synchro) ----------

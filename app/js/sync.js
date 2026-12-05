@@ -416,7 +416,8 @@
     finally { Y.enCours = false; }
   };
 
-  Y.demarrer = () => { Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
+  setInterval(() => { try { Y.synchroniserJustifs(); } catch (e) {} }, 120000);
+  Y.demarrer = () => { setTimeout(() => Y.synchroniserJustifs(), 4000); Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
     clearInterval(Y._iv); Y._iv = setInterval(() => Y.synchroniser(), 30000);
     Y.auto().then(() => Y.synchroniser()); if (!Y._enLigneEcoute) { Y._enLigneEcoute = true; window.addEventListener("online", () => Y.auto().then(() => Y.synchroniser())); }
     S.listeners.push(() => { clearTimeout(Y._deb); Y._deb = setTimeout(() => Y.synchroniser(), 4000); });
@@ -468,6 +469,36 @@
 
   // analyse en ligne d'une pièce scannée (compte connecté requis)
   Y.analyserPiece = async (b) => { if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", b, true); };
+  // ----- pièces justificatives en ligne (stockage privé « justificatifs », <dossier>/<pièce>, sans suppression) -----
+  const enLigne = (dossier) => { const m = S.app.dossiers[dossier] || {}; return !!(m.partage && Y.cloud() && cfg() && cfg().token && navigator.onLine); };
+  const urlJ = (dossier, piece) => C.supabaseUrl + "/storage/v1/object/justificatifs/" + encodeURIComponent(dossier) + "/" + encodeURIComponent(piece);
+  const jeton = async () => { if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return { apikey: C.supabaseKey, Authorization: "Bearer " + cfg().token }; };
+  Y.envoyerJustif = async (dossier, piece, dataUrl) => {
+    if (!enLigne(dossier)) return false; const blob = await (await fetch(dataUrl)).blob();
+    const r = await fetch(urlJ(dossier, piece), { method: "POST", headers: { ...(await jeton()), "Content-Type": blob.type || "application/octet-stream", "x-upsert": "false" }, body: blob });
+    if (r.ok) return true; const t = await r.text().catch(() => ""); if (r.status === 409 || /exist/i.test(t)) return true; // déjà déposée (une pièce ne se remplace pas)
+    throw new Error("Dépôt de la pièce justificative refusé (" + r.status + ").");
+  };
+  Y.lireJustif = async (dossier, piece) => {
+    if (!enLigne(dossier)) return null; const r = await fetch(C.supabaseUrl + "/storage/v1/object/authenticated/justificatifs/" + encodeURIComponent(dossier) + "/" + encodeURIComponent(piece), { headers: await jeton() });
+    if (!r.ok) return null; const b = await r.blob(); return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
+  };
+  Y.listeJustifs = async (dossier) => {
+    if (!enLigne(dossier)) return null; const r = await fetch(C.supabaseUrl + "/storage/v1/object/list/justificatifs", { method: "POST", headers: { ...(await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ prefix: dossier + "/", limit: 10000, offset: 0 }) });
+    if (!r.ok) return null; const j = await r.json().catch(() => []); return (Array.isArray(j) ? j : []).map(x => x.name).filter(Boolean);
+  };
+  // envoie les pièces jointes sur l'appareil qui ne sont pas encore en ligne, et apprend celles déposées depuis d'autres postes
+  Y.synchroniserJustifs = async () => {
+    const D = S.cur; if (!D || !enLigne(D.id) || Y._justifsEnCours) return; Y._justifsEnCours = true;
+    try { const idx = await S.indexJustifs(); let n = 0;
+      for (const [pid, e] of Object.entries(idx)) if (!e.enLigne) { const v = await S.lireCle("justif_" + pid); if (v && await Y.envoyerJustif(D.id, pid, v)) { e.enLigne = true; n++; } }
+      const distants = await Y.listeJustifs(D.id); if (distants) for (const pid of distants) if (!idx[pid]) idx[pid] = { enLigne: true, distant: true };
+      await S.ecrireIndexJustifs(idx); return n;
+    } catch (e) { console.warn("justificatifs", e.message); } finally { Y._justifsEnCours = false; }
+  };
+  // existence d'une facture normalisée e-MECeF auprès du service public de la DGI (code MECeF/DGI + NIM) ; null si pas de compte en ligne
+  Y.verifierMecef = async (b) => { if (!navigator.onLine || !Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "verifier_mecef", ...b }, true); };
+  Y.peutAnalyser = () => !!(Y.cloud() && cfg().token && S.session && S.session.compte);
   // relais e-MECeF (API de la DGI du Bénin)
   Y.emecef = async (env, methode, chemin, corps, jeton) => {
     if (!navigator.onLine) { const x = new Error("Pas de connexion Internet."); x.horsLigne = true; throw x; }

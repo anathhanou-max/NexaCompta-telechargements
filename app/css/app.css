@@ -269,3 +269,7 @@ header{padding-top:env(safe-area-inset-top)}
 .scan-res dl{margin-top:8px}.scan-conf{height:6px;border-radius:3px;background:#e2e8f0;overflow:hidden}.scan-conf i{display:block;height:100%;background:#16a34a}
 @media (max-width:800px){.scan-zone{grid-template-columns:1fr}}
 .acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:260px}
+/* 3.9.5 — contrôles du scanner */
+.banner.err{background:#fef2f2;color:#991b1b}
+.scan-ctl{list-style:none;margin:8px 0 6px;padding:0}.scan-ctl li{display:flex;gap:8px;padding:4px 0;font-size:13px;border-bottom:1px solid #f1f5f9}.scan-ctl li span{width:16px;flex:none;font-weight:700}
+.scan-ctl li.ok span{color:#16a34a}.scan-ctl li.warn span{color:#d97706}.scan-ctl li.ko span{color:#dc2626}

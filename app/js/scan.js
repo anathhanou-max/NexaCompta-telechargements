@@ -8,33 +8,47 @@
 
   // ---------- catégories d'opérations ----------
   // o : comptes SYSCOHADA (et référentiels OHADA) ; p : PCG (France, Madagascar) ; s : service (TVA sur services) ; i : immobilisation ; nd : TVA non récupérable (Bénin)
+  // tr : transport (TVA sur transport) ; v : véhicule utilitaire ; nd : TVA non récupérable (règles du pays, SC.regle)
   SC.CAT = {
-    marchandises: { l: "Achat de marchandises", o: ["6011", "601"], p: ["607"] },
+    marchandises: { l: "Achat de marchandises (revente)", o: ["6011", "601"], p: ["607"] },
     matieres: { l: "Matières premières", o: ["6021", "602"], p: ["601"] },
+    frais_achat: { l: "Frais sur achats : droits de douane, fret, assurance import", o: ["6015", "601"], p: ["6087", "608"] },
+    frais_transit: { l: "Frais sur achats : honoraires du transitaire, manutention", o: ["6015", "601"], p: ["6087", "608"], s: 1 },
     consommables: { l: "Matières et fournitures consommables", o: ["6041", "604"], p: ["6022", "602", "606"] },
+    produits_entretien: { l: "Produits d'entretien", o: ["6043", "604"], p: ["6063", "606"] },
     fournitures_bureau: { l: "Fournitures de bureau", o: ["6047", "604"], p: ["6064", "606"] },
-    carburant: { l: "Carburant et combustibles", o: ["6042", "604"], p: ["6061", "606"], nd: "TVA sur produits pétroliers non récupérable (sauf revente et cas prévus par la loi)" },
+    petit_materiel: { l: "Petit matériel et outillage (sous le seuil d'immobilisation)", o: ["6056", "605"], p: ["6063", "606"] },
+    carburant: { l: "Carburant des véhicules", o: ["6042", "604"], p: ["6061", "606"], nd: "TVA sur le carburant des véhicules non récupérable (CGI Bénin art. 247-2°)" },
+    carburant_groupe: { l: "Carburant d'un groupe électrogène ou d'une machine", o: ["6042", "604"], p: ["6061", "606"] },
     eau: { l: "Eau", o: ["6051", "605"], p: ["6061", "606"] },
     electricite: { l: "Électricité", o: ["6052", "605"], p: ["6061", "606"] },
+    transport: { l: "Transport sur achats", o: ["611"], p: ["6241", "624"], s: 1, tr: 1 },
     loyer: { l: "Loyer de bâtiment", o: ["6222", "622"], p: ["6132", "613"], s: 1 },
-    entretien: { l: "Entretien et réparations", o: ["624"], p: ["615"], s: 1 },
-    assurance: { l: "Primes d'assurance", o: ["625"], p: ["616"], s: 1 },
-    transport: { l: "Transport", o: ["618"], p: ["624"], s: 1 },
+    entretien: { l: "Entretien et réparations (véhicules, matériel), pièces comprises", o: ["6242", "624"], p: ["6155", "615"], s: 1 },
+    entretien_batiment: { l: "Entretien et réparations des locaux", o: ["6241", "624"], p: ["6152", "615"], s: 1 },
+    assurance: { l: "Assurance multirisque, responsabilité", o: ["6251", "625"], p: ["616"] },
+    assurance_vehicule: { l: "Assurance des véhicules", o: ["6252", "625"], p: ["6163", "616"] },
     deplacement: { l: "Voyages et déplacements", o: ["6181", "618"], p: ["6251", "625"], s: 1 },
-    telecom: { l: "Téléphone et Internet", o: ["6281", "628"], p: ["626"], s: 1 },
-    honoraires: { l: "Honoraires", o: ["6324", "632"], p: ["6226", "622"], s: 1 },
+    telecom: { l: "Téléphone", o: ["6281", "628"], p: ["626"], s: 1 },
+    internet: { l: "Internet et autres télécommunications", o: ["6288", "628"], p: ["626"], s: 1 },
+    honoraires: { l: "Honoraires (expert-comptable, avocat, notaire)", o: ["6324", "632"], p: ["6226", "622"], s: 1 },
     publicite: { l: "Publicité", o: ["627"], p: ["623"], s: 1 },
     frais_bancaires: { l: "Frais bancaires", o: ["631"], p: ["627"], s: 1 },
     reception: { l: "Réceptions, restauration, hébergement", o: ["6383", "638"], p: ["6257", "625"], s: 1, nd: "TVA sur réceptions, restauration et hébergement non récupérable" },
-    formation: { l: "Formation", o: ["633"], p: ["6333", "633"], s: 1 },
-    logiciel: { l: "Logiciels et abonnements", o: ["634"], p: ["6516", "651"], s: 1 },
-    autres_services: { l: "Autres services extérieurs", o: ["6327", "638"], p: ["6228", "622"], s: 1 },
+    formation: { l: "Formation du personnel", o: ["633"], p: ["6333", "633"], s: 1 },
+    logiciel: { l: "Abonnement ou maintenance de logiciel", o: ["6343", "634"], p: ["6516", "651"], s: 1 },
+    autres_services: { l: "Autres prestataires (gardiennage, nettoyage…)", o: ["6327", "638"], p: ["6228", "622"], s: 1 },
     immo_informatique: { l: "Immobilisation : matériel informatique", o: ["2442", "244"], p: ["2183"], i: 1 },
-    immo_bureau: { l: "Immobilisation : matériel de bureau", o: ["2441", "244"], p: ["2183"], i: 1 },
+    immo_bureau: { l: "Immobilisation : matériel de bureau, climatisation", o: ["2441", "244"], p: ["2183"], i: 1 },
     immo_mobilier: { l: "Immobilisation : mobilier", o: ["2444", "244"], p: ["2184"], i: 1 },
-    immo_vehicule: { l: "Immobilisation : véhicule", o: ["2451", "245"], p: ["2182"], i: 1, nd: "TVA sur véhicules de tourisme non récupérable" },
-    immo_batiment: { l: "Immobilisation : construction", o: ["2313", "231"], p: ["213"], i: 1 },
+    immo_materiel: { l: "Immobilisation : matériel et outillage industriel", o: ["2411", "241"], p: ["2154", "215"], i: 1 },
+    immo_vehicule: { l: "Immobilisation : véhicule de tourisme", o: ["2451", "245"], p: ["2182"], i: 1, nd: "TVA sur véhicules de tourisme non récupérable (CGI Bénin art. 247-1°)" },
+    immo_vehicule_utilitaire: { l: "Immobilisation : véhicule utilitaire (camion, pick-up, moto de livraison)", o: ["2451", "245"], p: ["2182"], i: 1, v: 1 },
+    immo_logiciel: { l: "Immobilisation : logiciel (licence perpétuelle)", o: ["2131", "213"], p: ["2051", "205"], i: 1 },
+    immo_batiment: { l: "Immobilisation : construction achevée", o: ["2313", "231"], p: ["213"], i: 1 },
+    immo_en_cours: { l: "Immobilisation en cours (construction)", o: ["2391", "239"], p: ["231"], i: 1 },
   };
+
   SC.TYPES = [["auto", "Détecter automatiquement"], ["achat", "Achat / dépense"], ["immo", "Immobilisation"], ["vente", "Vente"], ["salaire", "Salaire (bulletin)"], ["impot", "Impôt ou déclaration payée"], ["banque", "Frais bancaires"], ["autre", "Autre"]];
   SC.PAIEMENTS = [["credit", "À crédit (fournisseur / client)"], ["caisse", "Payé en espèces"], ["banque", "Payé par banque"], ["mobile", "Payé par Mobile Money"]];
 
@@ -59,16 +73,16 @@
     [/d[ée]claration|quittance|direction g[ée]n[ée]rale des imp[ôo]ts|re[çc]u de paiement.*imp[ôo]t|tva due|patente/i, "impot"],
     [/frais (bancaires|de tenue)|agios|commission(s)? bancaire/i, "frais_bancaires"],
     [/ordinateur|laptop|portable hp|dell|lenovo|imprimante|serveur|onduleur/i, "immo_informatique"],
-    [/v[ée]hicule|voiture|moto(cyclette)?|camion|pick-?up/i, "immo_vehicule"],
+    [/camion|pick-?up|fourgon|moto(cyclette)? de livraison/i, "immo_vehicule_utilitaire"], [/v[ée]hicule|voiture|berline/i, "immo_vehicule"],
     [/bureau en bois|armoire|chaise|fauteuil|mobilier|table de r[ée]union/i, "immo_mobilier"],
-    [/essence|gasoil|gas-oil|carburant|super sans plomb|station[- ]service/i, "carburant"],
+    [/groupe [ée]lectrog[èe]ne/i, "carburant_groupe"], [/essence|gasoil|gas-oil|carburant|super sans plomb|station[- ]service/i, "carburant"],
     [/sbee|[ée]lectricit[ée]|kwh/i, "electricite"], [/soneb|eau potable|m3/i, "eau"],
     [/loyer|bail|location de (bureau|local|magasin)/i, "loyer"],
-    [/mtn|moov|celtiis|internet|forfait|t[ée]l[ée]phon/i, "telecom"],
+    [/internet|fibre|wifi/i, "internet"], [/mtn|moov|celtiis|forfait|t[ée]l[ée]phon/i, "telecom"],
     [/h[ôo]tel|restaurant|r[ée]ception|traiteur|repas/i, "reception"],
     [/assurance|prime d'assurance/i, "assurance"], [/honoraires|cabinet|avocat|notaire|expert-comptable/i, "honoraires"],
     [/billet d'avion|transport a[ée]rien|voyage|mission/i, "deplacement"], [/transport|fret|livraison/i, "transport"],
-    [/r[ée]paration|entretien|maintenance|vidange/i, "entretien"], [/publicit|affiche|spot|impression de banderole/i, "publicite"],
+    [/r[ée]paration|entretien|maintenance|vidange|pneu/i, "entretien"], [/publicit|affiche|spot|impression de banderole/i, "publicite"],
     [/formation|s[ée]minaire/i, "formation"], [/licence|abonnement|logiciel|saas|h[ée]bergement web/i, "logiciel"],
     [/papier|rame|stylo|cartouche|toner|fournitures de bureau/i, "fournitures_bureau"],
   ];
@@ -84,6 +98,12 @@
     a.tva = chercheMontant(t, ["total\\s*tva", "montant\\s*tva", "tva\\s*\\(?\\s*18\\s*%?\\)?", "tva"]);
     a.ht = chercheMontant(t, ["total\\s*h\\.?t", "montant\\s*h\\.?t", "sous-total", "base\\s*imposable"]);
     a.aib = chercheMontant(t, ["aib"]);
+    a.ifusTexte = [...new Set((t.match(/\b\d{13}\b/g) || []))];
+    const cl = t.match(/client[\s\S]{0,160}?\b(\d{13})\b/i); if (cl) a.client = { nom: "", ifu: cl[1] };
+    const cp = t.match(/compteurs?[^0-9]{0,12}(\d+\s*\/\s*\d+\s*(?:FV|FA|EV|EA))/i); if (cp) a.compteurs = cp[1].replace(/\s+/g, " ");
+    const rg = t.match(/(?:type de paiement|r[ée]partition des paiements|mode de (?:paiement|r[èe]glement)|pay[ée] par)[\s\S]{0,80}?(esp[eè]ces|mobile money|momo|virement|ch[eè]que|carte|cr[ée]dit)/i);
+    if (rg) a.paiement = /esp/i.test(rg[1]) ? "caisse" : /mobile|momo/i.test(rg[1]) ? "mobile" : /cr[ée]dit/i.test(rg[1]) ? "credit" : "banque";
+    if (/\bE\s*[-–]\s*TPS\b|\[E\]/i.test(t) && !/\bB\s*[-–]\s*TAXABLE\b|\[B\]/i.test(t)) { a.tva = 0; a.tauxTva = 0; a.ventilation = [{ groupe: "E", total: a.ttc }]; }
     if (/\bfacture\b|\bre[çc]u\b|\bticket\b|invoice/i.test(t) && a.comptabilisable !== false && (a.ttc || a.ht)) a.comptabilisable = true;
     const premiere = t.split(/\n/).map(x => x.trim()).find(x => /[A-Za-z]{3}/.test(x) && x.length < 60); if (premiere) a.tiersNom = premiere;
     return a;
@@ -91,6 +111,11 @@
 
   // ---------- montants cohérents ----------
   SC.completer = (D, a) => {
+    const V = (a.ventilation || []).filter(v => v && E.num(v.total));
+    if (V.length) { const imp = v => ["B", "D"].includes(String(v.groupe).toUpperCase()) ? E.num(v.impot) : 0;
+      if (a.ttc == null) a.ttc = V.reduce((x, v) => x + E.num(v.total), 0);
+      if (a.tva == null) a.tva = V.reduce((x, v) => x + imp(v), 0);
+      if (a.ht == null) a.ht = V.reduce((x, v) => x + (imp(v) ? E.num(v.imposable) || E.num(v.total) - imp(v) : E.num(v.total)), 0); }
     const taux = a.tauxTva != null ? a.tauxTva : (a.tva === 0 ? 0 : E.tvaDefaut(D) || 0);
     const r = x => E.round(x, E.dec(D));
     if (a.ttc != null && a.ht == null && a.tva == null) { a.ht = r(a.ttc / (1 + taux / 100)); a.tva = r(a.ttc - a.ht); }
@@ -103,6 +128,179 @@
     if (a.ht != null && a.tva != null && a.ttc != null && Math.abs(a.ht + a.tva - a.ttc) > 1) alertes.push("Les montants lus ne sont pas cohérents (HT + TVA ≠ TTC) : vérifiez-les.");
     return alertes;
   };
+
+  // ---------- contrôle de la pièce, comme un comptable : est-ce la pièce de l'entreprise ? est-elle authentique ? déjà comptabilisée ? ----------
+  const chiffres = x => String(x || "").replace(/\D/g, "");
+  const codeNet = x => String(x || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+  SC.groupes4 = c => codeNet(c).replace(/(.{4})(?=.)/g, "$1-");
+  const normNom = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\b(SARLU?|SUARL|SAS|SA|ETS|ETABLISSEMENTS?|STE|SOCIETE|GIE|SCI|ENTREPRISE)\b/g, " ").replace(/[^A-Z0-9]+/g, " ").trim();
+  // nom proche de la raison sociale (ou du sigle) du dossier : inclusion, ou au moins 60 % des mots
+  SC.nomProche = (x, D) => { const n = normNom(x); if (!n) return false; const c = n.replace(/ /g, ""); const mots = new Set(n.split(" ").filter(w => w.length > 2));
+    for (const ref of [D.nom, D.sigle]) { const m = normNom(ref); if (!m) continue; const mc = m.replace(/ /g, ""); if (mc.length >= 3 && (c.includes(mc) || (c.length >= 4 && mc.includes(c)))) return true;
+      const B = m.split(" ").filter(w => w.length > 2); if (B.length && B.filter(w => mots.has(w)).length / B.length >= 0.6) return true; } return false; };
+  SC.controler = (D, a) => {
+    const C = { items: [], bloquants: [], refus: null, role: null, derog: null };
+    const ok = l => C.items.push(["ok", l]), av = l => C.items.push(["warn", l]);
+    if (a.comptabilisable === false || !a.lu || !["achat", "immo", "vente", "banque"].includes(a.sens)) return C;
+    const dg = a.derogations || {}; const ifuD = chiffres(D.ifu); const lib = D.pays === "BJ" ? "IFU" : "identifiant fiscal";
+    const v = a.vendeur || {}, c = a.client || {}; const vI = chiffres(v.ifu || a.qrIfu), cI = chiffres(c.ifu);
+    // 1. la pièce est-elle au nom de l'entreprise (côté vendeur = vente, côté client = achat) ?
+    if (!ifuD) { const m = "Renseignez l'" + lib + " de l'entreprise (Paramètres › Société) : sans lui, impossible de vérifier que la pièce est au nom de " + D.nom + "."; if (D.pays === "BJ") C.bloquants.push(m); else av(m); }
+    else {
+      const tous = new Set([vI, cI, chiffres(a.ifu), ...(a.ifusTexte || []).map(chiffres)].filter(Boolean));
+      const cote = vI === ifuD ? "vendeur" : cI === ifuD ? "client" : tous.has(ifuD) ? "?" : null;
+      const autres = [v.nom || vI ? "vendeur : " + (v.nom || "?") + (vI ? " (" + lib + " " + vI + ")" : "") : "", c.nom || cI ? "client : " + (c.nom || "?") + (cI ? " (" + lib + " " + cI + ")" : "") : ""].filter(Boolean).join(" ; ");
+      if (cote) {
+        C.role = cote === "vendeur" ? "vente" : cote === "client" ? "achat" : null;
+        ok(lib + " de l'entreprise (" + ifuD + ") présent" + (cote === "vendeur" ? " côté vendeur : c'est une vente" : cote === "client" ? " côté client : c'est un achat" : " sur la pièce"));
+        const nomLu = cote === "vendeur" ? v.nom : cote === "client" ? c.nom : "";
+        if (nomLu ? SC.nomProche(nomLu, D) : a.texte && SC.nomProche(a.texte, D)) ok("Nom de l'entreprise reconnu" + (nomLu ? " (« " + nomLu + " »)" : ""));
+        else if (nomLu && !dg.nom) { C.bloquants.push("Le nom sur la pièce (« " + nomLu + " ») ne correspond pas à la raison sociale « " + D.nom + " ». Corrigez la lecture, ou confirmez qu'il s'agit bien de l'entreprise."); C.derog = "nom"; }
+        else if (nomLu) av("Nom « " + nomLu + " » accepté par l'utilisateur comme celui de l'entreprise.");
+        else av("Nom de l'entreprise non lu sur la pièce : vérifiez qu'il y figure.");
+        if (C.role === "achat" && a.sens === "vente") C.bloquants.push("L'entreprise est le client sur cette pièce : c'est un achat, pas une vente.");
+        if (C.role === "vente" && a.sens !== "vente") C.bloquants.push("L'entreprise est le vendeur sur cette pièce : c'est une vente, pas un achat.");
+      } else if (c.nom || cI) C.refus = "Cette pièce n'est pas au nom de " + D.nom + " : son " + lib + " (" + ifuD + ") n'y figure ni côté vendeur ni côté client" + (autres ? " (" + autres + ")" : "") + ". Aucune écriture n'est proposée.";
+      else if (!dg.ifu || a.sens === "vente") { C.refus = "L'" + lib + " de " + D.nom + " (" + ifuD + ") ne figure pas sur la pièce" + (autres ? " (" + autres + ")" : "") + " : elle ne peut pas être rattachée à l'entreprise."; C.derog = a.sens === "vente" ? null : "ifu"; }
+      else av("Pièce sans identification de l'entreprise acceptée par l'utilisateur : TVA non récupérable, charge à justifier en cas de contrôle.");
+    }
+    // 2. authenticité : facture normalisée (code MECeF/DGI, NIM, compteurs) et existence à la DGI
+    const code = codeNet(a.codeMecef);
+    if (code) {
+      if (D.pays === "BJ" && code.length !== 24) av("Code MECeF lu sur " + code.length + " caractères (24 attendus) : vérifiez la lecture.");
+      else ok("Facture normalisée : code " + SC.groupes4(code) + (a.nim ? " · NIM " + a.nim : "") + (a.compteurs ? " · compteurs " + a.compteurs : ""));
+      if (a.nim && !/^[A-Z]{2}\d{8}$/i.test(a.nim)) av("NIM « " + a.nim + " » au format inattendu (2 lettres et 8 chiffres).");
+      if (a.qrIfu && chiffres(v.ifu) && chiffres(v.ifu) !== chiffres(a.qrIfu)) C.bloquants.push("Le QR code porte l'" + lib + " " + a.qrIfu + " alors que le vendeur imprimé a l'" + lib + " " + chiffres(v.ifu) + " : pièce suspecte.");
+      const vf = a.mecefVerif || {};
+      if (vf.statut === "existe") { ok("Facture trouvée à la DGI (vérification code MECeF + NIM)"); if (vf.ifuConcorde === false || vf.totalConcorde === false) C.bloquants.push("La DGI connaît ce code mais " + (vf.ifuConcorde === false ? "l'" + lib + " du vendeur" : "le montant") + " ne concorde pas avec la pièce : pièce suspecte."); }
+      else if (vf.statut === "introuvable" && !dg.mecef) { C.bloquants.push("La DGI ne trouve pas cette facture (code MECeF + NIM) : elle peut être fausse ou mal lue. Vérifiez le code et le NIM."); C.derog = C.derog || "mecef"; }
+      else if (vf.statut === "introuvable") av("Facture introuvable à la DGI, acceptée par l'utilisateur.");
+      else if (D.pays === "BJ") av("Existence à vérifier à la DGI" + (!a.nim ? " (NIM non lu)" : vf.statut === "hors_ligne" ? " (hors connexion : relancez la vérification une fois en ligne)" : vf.erreur ? " (" + vf.erreur + ")" : "") + ".");
+    } else if (D.pays === "BJ" && a.sens !== "vente") av("Aucun code MECeF : facture non normalisée, la TVA n'est pas récupérable.");
+    // 3. doublon : même code MECeF, ou même référence et même montant
+    const dbl = (code && (S.vals("pieces").find(p => p.scan && codeNet(p.scan.mecef) === code) || S.vals("factures").find(f => f.mecef && codeNet(f.mecef.code) === code)))
+      || (a.numero && a.ttc && S.vals("pieces").find(p => p.ref && p.ref === a.numero && Math.abs(E.pieceTotaux(p).td - a.ttc) <= 1));
+    if (dbl) C.bloquants.push("Pièce déjà comptabilisée (" + (dbl.mecef ? "facture " : "pièce ") + (dbl.num || dbl.id) + (dbl.date ? " du " + E.fdate(dbl.date) : "") + ") : doublon.");
+    else ok("Pas de doublon dans le dossier");
+    // 4. totaux : somme des lignes, HT + TVA (+ AIB) = TTC
+    const L = (a.lignesDetail || []).filter(l => E.num(l.montant)); if (L.length && (a.ht != null || a.ttc != null)) { const s0 = L.reduce((x, l) => x + E.num(l.montant), 0); if ([a.ht, a.ttc].some(x => x != null && Math.abs(s0 - x) <= 1)) ok("Somme des " + L.length + " ligne(s) conforme au total"); else av("Somme des lignes (" + E.fmt(s0) + ") différente du total lu : vérifiez les montants."); }
+    return C;
+  };
+  // rôle de l'entreprise sur la pièce → opération et tiers (le fournisseur pour un achat, le client pour une vente)
+  SC.appliquerRole = (D, a) => {
+    if (!a.sens) a.sens = (SC.CAT[a.categorie] || {}).i ? "immo" : "achat";
+    const C = SC.controler(D, a);
+    if (C.role === "vente") a.sens = "vente"; else if (C.role === "achat" && (!a.sens || a.sens === "vente")) a.sens = (SC.CAT[a.categorie] || {}).i ? "immo" : "achat";
+    const t = a.sens === "vente" ? a.client : a.vendeur; if (t && (t.nom || t.ifu)) { a.tiersNom = t.nom || a.tiersNom; a.tiersIfu = chiffres(t.ifu) || (a.sens === "vente" ? "" : chiffres(a.qrIfu)); }
+  };
+
+  // ---------- achats : une ligne par nature de dépense, la TVA dans son compte, la dette chez le bon fournisseur ----------
+  // Lignes de la pièce réparties par groupe de taxe (e-MECeF) ; chaque ligne garde sa nature (charge, petit matériel, immobilisation,
+  // prestation…) ; l'écriture regroupe par compte. Immobilisations : TVA 4451 et fournisseur d'investissements ; services : 4454 ;
+  // transport : 4453 ; biens : TVA des achats. Règles du Bénin : TVA exclue (art. 247), facture normalisée (art. 244), paiement en
+  // espèces d'un achat de 100 000 HT ou plus (art. 245), retenue de 12 % sur les loyers. Douane, acompte déduit, avoir, régularisation.
+  const moisOuJours = (deb, fin, coupure) => { // part de la période située après la coupure (mois entiers si la période est en mois)
+    const d0 = new Date(deb + "T00:00:00Z"), d1 = new Date(fin + "T00:00:00Z"), c = new Date(coupure + "T00:00:00Z"); if (!(d1 > c) || d0 > c) return 0;
+    const finMois = x => new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate() === x.getUTCDate();
+    if (d0.getUTCDate() === 1 && finMois(d1) && finMois(c)) { const m = x => x.getUTCFullYear() * 12 + x.getUTCMonth(); return (m(d1) - m(c)) / (m(d1) - m(d0) + 1); }
+    return (d1 - c) / (d1 - d0 + 864e5);
+  };
+  SC.effCat = (a, c) => { const def = a.categorie || (a.sens === "immo" ? "immo_informatique" : a.sens === "banque" ? "frais_bancaires" : "marchandises"); c = SC.CAT[c] ? c : def;
+    if ((c === "frais_achat" || c === "frais_transit") && (a.douane || {}).nature === "immobilisation") return SC.CAT[a.categorieImmo] ? a.categorieImmo : "immo_materiel"; return c; };
+  SC.compteLigne = (D, a, cat) => {
+    if (cat === "marchandises" && a.horsRegion) return SC.cpt(D, ["6012", "601"], ["607"]) || SC.compteCat(D, cat);
+    if (cat === "matieres" && a.horsRegion) return SC.cpt(D, ["6022", "602"], ["601"]) || SC.compteCat(D, cat);
+    if (cat === "frais_achat" || cat === "frais_transit") { const n = (a.douane || {}).nature; if (n === "matieres") return SC.cpt(D, ["6025", "602"], ["601"]) || SC.compteCat(D, cat); if (n === "fournitures") return SC.compteCat(D, "fournitures_bureau"); }
+    return SC.compteCat(D, cat);
+  };
+  SC.ventiler = (D, a, ht, tva) => {
+    const r = x => E.round(E.num(x), E.dec(D)); const taxable = g => ["B", "D"].includes(String(g || "").toUpperCase());
+    const V = (a.ventilation || []).filter(x => x && E.num(x.total));
+    const G = V.length ? V.map(x => { const g = String(x.groupe || "").toUpperCase(); const im = taxable(g) ? r(E.num(x.impot)) : 0; return { g, base: im ? r(E.num(x.imposable) || E.num(x.total) - im) : r(E.num(x.total)), tva: im }; }) : [{ g: tva ? "B" : "E", base: r(ht), tva: r(tva) }];
+    const LD = (a.lignesDetail || []).filter(l => E.num(l.montant)); const parts = []; const pris = new Set();
+    G.forEach((X, gi) => {
+      let ls = LD.filter(l => !pris.has(l) && (G.length === 1 || String(l.groupe || "").toUpperCase() === X.g));
+      if (!ls.length && gi === 0) ls = LD.filter(l => !pris.has(l) && !G.some(y => y.g === String(l.groupe || "").toUpperCase()));
+      ls.forEach(l => pris.add(l));
+      if (!ls.length) { parts.push({ cat: SC.effCat(a, null), base: X.base, tva: X.tva }); return; }
+      const W = ls.reduce((x, l) => x + Math.abs(E.num(l.montant)), 0) || 1; let rb = X.base, rt = X.tva;
+      ls.forEach((l, i) => { const k = Math.abs(E.num(l.montant)) / W, der = i === ls.length - 1; const b = der ? rb : r(X.base * k), t = der ? rt : r(X.tva * k); rb -= b; rt -= t; parts.push({ cat: SC.effCat(a, l.categorie), base: b, tva: t, des: l.des }); });
+    });
+    return parts;
+  };
+  SC.ecritureAchat = (D, a, o) => {
+    const r = x => E.round(E.num(x), E.dec(D)); const R = SC.regle(D); const al = [], motifs = [];
+    const avance = SC.cpt(D, ["4091"], ["4091"]) || E.liaison(D, 4), avImmo = SC.cpt(D, ["252"], ["238"]) || avance;
+    const treso = { caisse: E.liaison(D, 8), banque: E.liaison(D, 7), mobile: E.liaison(D, 7) }[a.paiement];
+    const cTiers = E.tiersCompte(D, o.tiers, E.liaison(D, 4)), cImmo = SC.cpt(D, ["481"], ["404"]) || cTiers;
+    const L = []; const add = (c, d, cr, t) => { if (r(d) || r(cr)) L.push({ compte: c, tiers: t || "", d: r(d), c: r(cr) }); };
+    // reçu d'avance (bons de carburant prépayés, acompte à la commande) : une avance au fournisseur, pas une charge
+    if (a.typeDocument === "recu_avance") {
+      const m = r(a.ttc || o.ht + o.tva); const cAv = (SC.CAT[SC.effCat(a, null)] || {}).i ? avImmo : avance;
+      add(cAv, m, 0, cAv === avance ? o.tiers : ""); add(treso || cTiers, 0, m, treso ? "" : o.tiers);
+      al.push("Avance au fournisseur : la charge sera constatée à la facture ou au relevé de consommation (l'avance y sera imputée)."); return { L, al };
+    }
+    const parts = SC.ventiler(D, a, o.ht, o.tva); const dz = a.douane || null;
+    const totHt = parts.reduce((x, p) => x + p.base, 0), totTva = parts.reduce((x, p) => x + p.tva, 0) + (dz ? r(dz.tva) : 0);
+    if (R.facture && totTva && !a.codeMecef && !(dz && dz.justifie !== false)) motifs.push("Pas de " + R.facture + " lue : la TVA n'est déductible que sur ce type de facture (CGI art. 244).");
+    if (totTva && a.derogations && a.derogations.ifu) motifs.push("Pièce sans l'identifiant fiscal de l'entreprise : TVA non déductible.");
+    if (D.pays === "BJ" && a.paiement === "caisse" && totHt >= 100000 && totTva) motifs.push("Achat de 100 000 HT ou plus payé en espèces : TVA non déductible (CGI art. 245) ; payez par banque, chèque ou carte.");
+    const global = !motifs.length; if (!global && a.tvaDeductible == null) al.push("TVA incorporée au coût : " + motifs.join(" "));
+    const charges = {}, tvas = {}, dette = {}; const ordre = []; const nd = new Set(); let loyer = 0;
+    const plus = (m, c, v) => { if (!(c in m)) { m[c] = 0; if (m === charges) ordre.push(c); } m[c] += v; };
+    for (const p of parts) {
+      const C = SC.CAT[p.cat] || {}; const exclu = R.nd.includes(p.cat); if (exclu && p.tva && a.tvaDeductible == null) nd.add(p.cat);
+      const ded = a.tvaDeductible != null ? a.tvaDeductible : global && !exclu;
+      plus(charges, SC.compteLigne(D, a, p.cat), p.base + (ded ? 0 : p.tva));
+      if (ded && p.tva) { const ct = C.i ? SC.cpt(D, ["4451"], ["44562"]) : C.tr ? SC.cpt(D, ["4453"], ["44566"]) : C.s ? SC.cpt(D, ["4454"], ["44566"]) : null; plus(tvas, ct || E.compteTVA(D, "A", p.base ? E.round(p.tva / p.base * 100, 0) : o.taux), p.tva); }
+      plus(dette, C.i ? cImmo : cTiers, p.base + p.tva); if (p.cat === "loyer") loyer += p.base;
+    }
+    for (const c of nd) al.push(SC.CAT[c].nd + (R.source ? " (" + R.source + ")." : "."));
+    // déclaration en douane payée par le transitaire : TVA (déductible sur la déclaration et sa quittance) et AIB d'importation
+    if (dz) { const imm = dz.nature === "immobilisation"; const ded = global && dz.justifie !== false && a.tvaDeductible !== false;
+      const cdz = imm ? cImmo : cTiers;
+      if (r(dz.tva)) { if (ded) plus(tvas, imm ? SC.cpt(D, ["4451"], ["44562"]) || E.liaison(D, 6) : E.liaison(D, 6), r(dz.tva)); else { plus(charges, SC.compteLigne(D, a, SC.effCat(a, "frais_achat")), r(dz.tva)); if (dz.justifie === false) al.push("TVA d'importation sans déclaration en douane ni quittance : non déductible tant que le justificatif manque (CGI art. 244)."); } plus(dette, cdz, r(dz.tva)); }
+      if (r(dz.aib)) { plus(tvas, E.liaison(D, 20), r(dz.aib)); plus(dette, cdz, r(dz.aib)); } }
+    const princ = () => Object.keys(dette).sort((x, y) => dette[y] - dette[x])[0] || cTiers;
+    if (o.aib > 0) { plus(tvas, E.liaison(D, 20), o.aib); plus(dette, princ(), o.aib); }
+    // loyer : retenue de 12 % du loyer brut par le locataire, reversée aux impôts (Bénin)
+    let ret = 0; if (D.pays === "BJ" && loyer && a.retenueLoyer !== false) { ret = r(loyer * 0.12); al.push("Retenue de 12 % sur le loyer (" + E.fmt(ret) + ") à reverser aux impôts ; le bailleur reçoit le net."); }
+    for (const c of ordre) add(c, charges[c], 0); for (const c in tvas) add(c, tvas[c], 0);
+    if (ret) { add(SC.cpt(D, ["4478", "447"], ["4471"]) || E.liaison(D, 19), 0, ret); dette[cTiers in dette ? cTiers : princ()] -= ret; }
+    for (const c in dette) add(c, 0, dette[c], o.tiers);
+    // acompte déjà versé, imputé sur la facture
+    const reste = { ...dette }; const acp = r(a.acompteDeduit || 0);
+    if (acp > 0) { const c = princ(); add(c, acp, 0, o.tiers); add(c === cImmo && c !== cTiers ? avImmo : avance, 0, acp, c === cImmo && c !== cTiers ? "" : o.tiers); reste[c] -= acp; al.push("Acompte de " + E.fmt(acp) + " imputé sur la facture."); }
+    // payé comptant : le fournisseur est soldé par la caisse ou la banque
+    if (treso) for (const c in reste) if (r(reste[c]) > 0) { add(c, reste[c], 0, o.tiers); add(treso, 0, reste[c]); }
+    // avoir : écriture inverse de la facture
+    if (a.typeDocument === "avoir") { L.forEach(l => { const x = l.d; l.d = l.c; l.c = x; }); al.push("Avoir : la charge et la TVA récupérée sont diminuées ; rapprochez-le de la facture d'origine."); }
+    // charges couvrant une période après la clôture : régularisation en charges constatées d'avance au dernier jour de l'exercice
+    let regul = null; const P = a.periode || {};
+    if (P.debut && P.fin && D.exoFin && a.typeDocument !== "avoir") { const k = moisOuJours(P.debut, P.fin, D.exoFin);
+      const ch = ordre.filter(c => /^6/.test(c)); if (k > 0 && ch.length) { const lignes = ch.map(c => ({ compte: c, d: 0, c: r(charges[c] * k) })).filter(l => l.c); const m = lignes.reduce((x, l) => x + l.c, 0);
+        if (m) { regul = { date: D.exoFin, montant: m, lignes: [{ compte: SC.cpt(D, ["476"], ["486"]) || "476", d: m, c: 0 }, ...lignes] }; al.push("Période jusqu'au " + E.fdate(P.fin) + " : " + E.fmt(m) + " concernent l'exercice suivant (charges constatées d'avance au " + E.fdate(D.exoFin) + ")."); } } }
+    if (parts.some(p => (SC.CAT[p.cat] || {}).i)) al.push("Immobilisation : créez la fiche dans Gestion › Immobilisations (mise en service, durée) pour calculer les amortissements.");
+    return { L, al, regul, parts };
+  };
+  // questions à trancher plutôt que deviner
+  SC.questions = (D, a, parts) => {
+    const q = []; const cats = new Set((parts || []).map(p => p.cat));
+    if (cats.has("immo_vehicule") || cats.has("immo_vehicule_utilitaire")) q.push("Véhicule de tourisme (TVA non récupérable) ou utilitaire (camion, pick-up, moto de livraison : TVA récupérable) ? Choisissez la nature de la ligne.");
+    if (cats.has("carburant") || cats.has("carburant_groupe")) q.push("Carburant pour des véhicules (TVA non récupérable) ou pour un groupe électrogène ou une machine (TVA récupérable) ?");
+    const tot = {}; for (const p of parts || []) tot[p.cat] = (tot[p.cat] || 0) + p.base;
+    if ((tot.entretien || 0) >= 1000000) q.push("Entretien d'un montant élevé : s'agit-il du remplacement d'un composant significatif (moteur, boîte…) à immobiliser ?");
+    if (Object.keys(tot).some(c => (SC.CAT[c] || {}).i && tot[c] < 100000)) q.push("Bien de faible valeur classé en immobilisation : petit matériel en charge plutôt ?");
+    if (a.confiance != null && a.confiance < 0.8) q.push("Lecture peu sûre (" + Math.round(a.confiance * 100) + " %) : vérifiez chaque montant avant de créer l'écriture.");
+    return q.concat((a.questionsLues || []).filter(Boolean));
+  };
+  // montants d'une pièce en devise convertis au cours du jour de la pièce
+  // un acompte versé en devise garde sa contre-valeur historique : l'écart avec le cours de la facture s'ajoute au coût
+  SC.convertir = (a, k) => { const m = x => x == null || x === "" ? x : E.num(x) * k; const b = { ...a, ht: m(a.ht), tva: m(a.tva), ttc: m(a.ttc), aib: m(a.aib), acompteDeduit: m(a.acompteDeduit) };
+    if (a.ventilation) b.ventilation = a.ventilation.map(v => ({ ...v, total: m(v.total), imposable: m(v.imposable), impot: m(v.impot) })); if (a.lignesDetail) b.lignesDetail = a.lignesDetail.map(l => ({ ...l, montant: m(l.montant), pu: m(l.pu) }));
+    const hist = E.num(a.acompteLocal); if (hist > 0 && b.acompteDeduit) { const ec = hist - b.acompteDeduit; b.acompteDeduit = hist;
+      if (b.ventilation && b.ventilation[0]) { const v = b.ventilation[0]; v.total = E.num(v.total) + ec; if (v.imposable != null) v.imposable = E.num(v.imposable) + ec; } else { if (b.ht != null) b.ht += ec; if (b.ttc != null) b.ttc += ec; } }
+    return b; };
 
   // ---------- écriture proposée ----------
   // ---------- règles fiscales par pays (Bénin d'abord, puis zones UEMOA / CEMAC et autres) ----------
@@ -127,20 +325,30 @@
   SC.proposer = (D, a) => {
     const al = []; const r = x => E.round(E.num(x), E.dec(D)); const R = SC.regle(D);
     if (a.comptabilisable === false) return { lignes: [], alertes: [a.raison || "Pièce non comptabilisable."], jrn: "" };
+    const ctl = SC.controler(D, a); if (ctl.refus || ctl.bloquants.length) return { lignes: [], alertes: [], jrn: "", lib: "", controle: ctl };
+    if (a.devise && D.devise && a.devise !== D.devise && !["salaire", "impot"].includes(a.sens)) { const k = E.num(a.tauxChange); if (!(k > 0)) return { lignes: [], alertes: ["Pièce en " + a.devise + " : indiquez le cours du jour de la pièce (1 " + a.devise + " = ? " + D.devise + ")."], jrn: "", lib: "", controle: ctl, questions: [] }; a = SC.convertir(a, k); }
     if (a.tauxTva == null && a.tva == null && a.ht == null) a.tauxTva = SC.tauxTva(D);
     al.push(...SC.completer(D, a));
     const ht = r(a.ht), tva = r(a.tva), aib = r(a.aib || 0), taux = a.tauxTva != null ? a.tauxTva : SC.tauxTva(D);
     const tiersTrouve = SC.trouverTiers(D, a);
     const lib = (a.libelle || [SC.CAT[a.categorie] ? SC.CAT[a.categorie].l : "", a.tiersNom, a.numero ? "n° " + a.numero : ""].filter(Boolean).join(" · ")).slice(0, 120);
     const modeReg = { caisse: "Espèces", banque: "Virement", mobile: "Mobile Money" }[a.paiement];
-    let L = [], jrn = "";
-    if (a.sens === "vente" || a.sens === "achat" || a.sens === "immo" || a.sens === "banque") {
+    let L = [], jrn = "", regul = null, parts = null;
+    if (a.sens !== "vente" && ["achat", "immo", "banque"].includes(a.sens)) {
+      if (R.alerte) al.push(R.alerte);
+      const e = SC.ecritureAchat(D, a, { ht, tva, aib, taux, tiers: tiersTrouve }); jrn = E.jrnDefaut(D, "achats"); L = e.L; regul = e.regul; parts = e.parts; al.push(...e.al);
+      const net = L.filter(l => l.c && [E.liaison(D, 4), E.tiersCompte(D, tiersTrouve, E.liaison(D, 4)), SC.cpt(D, ["481"], ["404"])].includes(l.compte)).reduce((x, l) => x + l.c, 0);
+      if (a.ttc != null && !a.douane && a.typeDocument !== "recu_avance" && a.typeDocument !== "avoir" && !a.paiement?.match(/caisse|banque|mobile/) && !a.acompteDeduit && Math.abs(net - r(a.ttc + aib) + (L.find(l => /^447/.test(l.compte) && l.c) || { c: 0 }).c) > 1) al.push("Le total recalculé (" + E.fmt(net) + ") diffère du TTC lu (" + E.fmt(a.ttc) + ") : vérifiez les montants.");
+    } else if (a.sens === "vente" && a.categorie === "cession_immo") {
+      al.push("Cession d'immobilisation : enregistrez-la dans Gestion › Immobilisations › Céder (sortie de l'actif, valeur nette et prix de cession). Le scanner ne crée pas d'écriture pour éviter un doublon.");
+    } else if (a.sens === "vente") {
       const vente = a.sens === "vente";
       const cat = vente ? null : a.categorie || (a.sens === "immo" ? "immo_informatique" : a.sens === "banque" ? "frais_bancaires" : "marchandises"); const C = SC.CAT[cat] || {};
       let deductible = true; const motifs = [];
       if (!vente) {
         if (R.nd.includes(cat) && tva) motifs.push((C.nd || "TVA non récupérable sur cette dépense") + (R.source ? " (" + R.source + ")." : "."));
         if (R.facture && tva && !a.codeMecef) motifs.push("Pas de " + R.facture + " lue : la TVA n'est déductible que sur ce type de facture.");
+        if (tva && a.derogations && a.derogations.ifu) motifs.push("Pièce sans l'identifiant fiscal de l'entreprise : TVA non déductible.");
         deductible = a.tvaDeductible != null ? a.tvaDeductible : !motifs.length;
         if (!deductible && tva) al.push("TVA incorporée au coût : " + (motifs.join(" ") || "choix de l'utilisateur."));
       } else if (R.facture && !a.codeMecef) al.push("Vente : la facture doit être émise en " + R.facture + ". Utilisez plutôt Ventes › Nouvelle facture pour l'émettre" + (D.pays === "BJ" ? " et la normaliser." : "."));
@@ -149,6 +357,10 @@
       const pctAib = ht ? E.round(aib / ht * 100, 2) : 0;
       const f = { id: "scan", type: vente ? "V" : "A", nature: "FAC", num: a.numero || "scan", date: a.date, tiers: tiersTrouve, tvaDef: deductible || vente ? taux : 0, aib: pctAib,
         lignes: [{ des: lib, qte: 1, pu: deductible || vente ? ht : r(ht + tva), tva: deductible || vente ? taux : 0, remise: 0, compte: compteHT }] };
+      // ventilation e-MECeF : une ligne par groupe de taxe (B et D taxables ; A exonéré, C export, E TPS, F : sans TVA)
+      const V = (a.ventilation || []).filter(x => x && E.num(x.total));
+      if (V.length > 1 || (V.length === 1 && !["B", "D"].includes(String(V[0].groupe).toUpperCase()))) { f.tvaDef = 0; f.lignes = V.map(x => { const g = String(x.groupe || "").toUpperCase(); const im = ["B", "D"].includes(g) ? E.num(x.impot) : 0; const base = im ? r(E.num(x.imposable) || E.num(x.total) - im) : r(E.num(x.total)); const tx = im ? E.round(im / base * 100, 2) : 0;
+        return { des: lib + " (groupe " + g + ")", qte: 1, pu: im && !(deductible || vente) ? r(base + im) : base, tva: im && (deductible || vente) ? tx : 0, remise: 0, compte: compteHT }; }); }
       const e = E.facEcriture(D, f); jrn = e.jrn; L = e.lignes.map(l => ({ ...l }));
       // immobilisation : TVA sur immobilisations et fournisseur d'investissements (si le tiers n'a pas son propre compte)
       if (C.i) { const ctva = SC.cpt(D, ["4451"], ["44562"]); const cfi = SC.cpt(D, ["481"], ["404"]);
@@ -173,24 +385,31 @@
       al.push("Pour la paie, le module Gestion › Paie calcule et comptabilise les bulletins (barème du pays) : utilisez-le de préférence.");
     } else if (a.sens === "impot") {
       jrn = E.jrnDefaut(D, "od"); const nat = String(a.impotNature || "").toLowerCase();
-      const c = /tva|iva|tps/.test(nat) ? SC.cpt(D, ["4441"], ["44551"]) || E.liaison(D, 3) : /its|irpp|ir\b|salaire|irsa/.test(nat) ? E.liaison(D, 18) : /cnss|social|ipres|cnps/.test(nat) ? E.liaison(D, 10) : /is\b|imp[ôo]t sur (les )?soci[ée]t[ée]s|bic|acompte|aib|imf|minimum/.test(nat) ? SC.cpt(D, ["441"], ["444"]) : SC.cpt(D, ["641", "64"], ["635"]);
+      const c = /patente|licence/.test(nat) ? SC.cpt(D, ["6412", "641"], ["635"]) : /foncier|fonci[èe]re|tfu/.test(nat) ? SC.cpt(D, ["6411", "641"], ["635"]) : /enregistrement|timbre/.test(nat) ? SC.cpt(D, ["646", "64"], ["635"]) : /voirie|mairie|publicit|enseigne|tdl|taxe locale|d[ée]veloppement local/.test(nat) ? SC.cpt(D, ["6418", "641"], ["635"]) : /tva|iva|tps/.test(nat) ? SC.cpt(D, ["4441"], ["44551"]) || E.liaison(D, 3) : /its|irpp|ir\b|salaire|irsa/.test(nat) ? E.liaison(D, 18) : /cnss|social|ipres|cnps/.test(nat) ? E.liaison(D, 10) : /is\b|imp[ôo]t sur (les )?soci[ée]t[ée]s|bic|acompte|aib|imf|minimum/.test(nat) ? SC.cpt(D, ["441"], ["444"]) : SC.cpt(D, ["641", "64"], ["635"]);
       const m = r(a.ttc || ht); L.push({ compte: c, d: m, c: 0 }, { compte: E.liaison(D, modeReg === "Espèces" ? 8 : 7), d: 0, c: m });
       al.push("Paiement d'impôt : vérifiez le compte (dette fiscale soldée ou charge de l'exercice) selon la déclaration.");
     }
     L.forEach(l => { l.lib = lib || l.lib; l.d = r(l.d); l.c = r(l.c); });
     const td = L.reduce((x, l) => x + l.d, 0), tc = L.reduce((x, l) => x + l.c, 0); if (Math.abs(td - tc) > 0.005) al.push("Écriture déséquilibrée (" + E.fmt(td - tc) + ") : complétez les montants.");
-    if (!tiersTrouve && ["achat", "immo", "vente", "banque"].includes(a.sens) && !modeReg) al.push("Tiers non reconnu" + (a.tiersNom ? " (« " + a.tiersNom + " »)" : "") + " : choisissez-le dans le brouillon ou créez-le dans Clients et fournisseurs.");
-    const dbl = a.numero && S.vals("pieces").find(p => p.ref && p.ref === a.numero && Math.abs(E.pieceTotaux(p).td - td) < 1); if (dbl) al.push("Une pièce porte déjà cette référence et ce montant (" + dbl.num + ") : doublon possible.");
+    if (!tiersTrouve && ["achat", "immo", "vente", "banque"].includes(a.sens)) al.push(a.tiersNom ? "Nouveau " + (a.sens === "vente" ? "client" : "fournisseur") + " « " + a.tiersNom + " »" + (a.tiersIfu ? " (IFU " + a.tiersIfu + ")" : "") + " : il sera créé dans Clients et fournisseurs avec l'écriture." : "Tiers non lu : indiquez son nom, il sera créé avec l'écriture.");
+    if (!a.lu) { const dbl = a.numero && S.vals("pieces").find(p => p.ref && p.ref === a.numero && Math.abs(E.pieceTotaux(p).td - td) < 1); if (dbl) al.push("Une pièce porte déjà cette référence et ce montant (" + dbl.num + ") : doublon possible."); }
     if (a.date && (a.date < D.exoDebut || a.date > D.exoFin)) al.push("Date hors de l'exercice en cours (" + E.fdate(D.exoDebut) + " – " + E.fdate(D.exoFin) + ").");
     if (famille(D) === "x") al.push("Référentiel " + D.ref + " : comptes de liaison des Paramètres utilisés pour la nature de la dépense ; ajustez si besoin.");
-    return { lignes: L, alertes: al, jrn, lib };
+    return { lignes: L, alertes: al, jrn, lib, controle: ctl, regul, questions: SC.questions(D, a, parts) };
   };
   SC.cpt = (D, o, p) => choisir(D, famille(D) === "p" ? p : famille(D) === "o" ? o : []);
   SC.compteVente = (D, services) => SC.cpt(D, services ? ["706"] : ["701"], services ? ["706"] : ["707"]) || E.liaison(D, 2);
   SC.trouverTiers = (D, a) => {
-    const T = S.vals("tiers"); if (a.ifu) { const t = T.find(x => String(x.nif || "").replace(/\D/g, "") === String(a.ifu)); if (t) return t.id; }
+    const T = S.vals("tiers"); const ifu = chiffres(a.tiersIfu || (a.lu ? "" : a.ifu)); if (ifu) { const t = T.find(x => chiffres(x.nif) === ifu); if (t) return t.id; }
     if (a.tiersNom) { const n = a.tiersNom.toLowerCase().replace(/[^a-z0-9]/g, ""); const t = n.length > 3 && T.find(x => { const m = String(x.nom || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return m.length > 3 && (m.includes(n) || n.includes(m)); }); if (t) return t.id; }
     return "";
+  };
+
+  // tiers absent du dossier : créé avec son nom et son identifiant fiscal, compte individuel sous le compte collectif de liaison
+  SC.creerTiers = (D, nom, ifu, vente) => {
+    const type = vente ? "Client" : "Fournisseur"; const parent = E.liaison(D, vente ? 1 : 4); let compte = parent; try { compte = S.nouveauSousCompte(parent); } catch (e) {}
+    const id = window.PAGES && PAGES.nouveauCodeTiers ? PAGES.nouveauCodeTiers(nom) : E.uid();
+    S.put("tiers", { id, nom: String(nom).trim().slice(0, 80), type, compte, nif: chiffres(ifu), tel: "", email: "", adresse: "", delai: 30 }); return id;
   };
 
   // ---------- images : réduction pour l'analyse et la conservation du justificatif ----------
@@ -208,20 +427,27 @@
     const estPdf = !!fichier && (/pdf$/i.test(fichier.type) || /\.pdf$/i.test(fichier.name || ""));
     if (!fichier) traces.push("saisie manuelle");
     else if (estPdf) { const buf = await fichier.arrayBuffer(); const txt = await textePdf(buf).catch(() => ""); if (txt.trim()) { a = SC.analyserTexte(txt); a.texte = txt.slice(0, 4000); traces.push("texte du PDF lu"); } else traces.push("PDF sans texte (scanné)"); }
-    else { image = await versImage(fichier); const q = await qrImage(image.canvas); if (q) { Object.assign(a, { codeMecef: q.codeMecef, nim: q.nim, ifu: q.ifuVendeur, date: q.date, comptabilisable: true }); traces.push("QR code e-MECeF lu"); } const txt = await texteImage(image.canvas, image.dataUrl); if (txt) { a = { ...SC.analyserTexte(txt), ...a }; a.texte = txt.slice(0, 4000); traces.push("texte de la photo lu sur l'appareil"); } }
+    else { image = await versImage(fichier); const q = await qrImage(image.canvas); if (q) { Object.assign(a, { codeMecef: q.codeMecef, nim: q.nim, ifu: q.ifuVendeur, qrIfu: q.ifuVendeur, date: q.date, comptabilisable: true }); traces.push("QR code e-MECeF lu"); } const txt = await texteImage(image.canvas, image.dataUrl); if (txt) { a = { ...SC.analyserTexte(txt), ...a }; a.texte = txt.slice(0, 4000); traces.push("texte de la photo lu sur l'appareil"); } }
     // analyse en ligne (lecture complète de la pièce) si le service est disponible
-    if (fichier && navigator.onLine && window.SYNC && SYNC.analyserPiece) {
+    if (fichier && !navigator.onLine) { traces.push("hors connexion : photo non analysée en ligne"); a.erreurLecture = "Pas de connexion Internet : la photo n'a pas été lue en ligne."; }
+    else if (fichier && window.SYNC && SYNC.peutAnalyser && !SYNC.peutAnalyser()) { traces.push("compte non connecté au service en ligne"); a.erreurLecture = "Votre compte n'est pas connecté au service en ligne : déconnectez-vous puis reconnectez-vous pour faire lire les photos."; }
+    else if (fichier && navigator.onLine && window.SYNC && SYNC.analyserPiece) {
       try { const base64 = estPdf ? await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(fichier); }) : image.dataUrl.split(",")[1];
-        const j = await SYNC.analyserPiece({ type: estPdf ? "application/pdf" : "image/jpeg", data: base64, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", indices });
-        if (j && j.analyse) { a = { ...a, ...SC.depuisServeur(j.analyse), ...(a.codeMecef ? { codeMecef: a.codeMecef, nim: a.nim } : {}) }; traces.push("pièce analysée en ligne"); } }
-      catch (e) { traces.push("analyse en ligne indisponible (" + e.message + ")"); }
+        const j = await SYNC.analyserPiece({ type: estPdf ? "application/pdf" : "image/jpeg", data: base64, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices });
+        if (j && j.analyse) { const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k]; a = { ...a, ...sv, ...(a.codeMecef ? { codeMecef: a.codeMecef, nim: a.nim || sv.nim } : {}) }; traces.push("pièce analysée en ligne"); }
+        else { traces.push("analyse en ligne sans réponse"); a.erreurLecture = "Le service en ligne n'a pas répondu."; } }
+      catch (e) { traces.push("analyse en ligne indisponible"); a.erreurLecture = e.message; }
     }
+    a.lu = !!fichier;
+    // facture normalisée : existence vérifiée auprès de la DGI (code MECeF/DGI + NIM), sans rien conserver d'autre que le statut
+    if (a.lu && D.pays === "BJ") await SC.verifierExistence(D, a);
     // indications de l'utilisateur : elles priment
     if (indices.type && indices.type !== "auto") { a.sens = { achat: "achat", immo: "immo", vente: "vente", salaire: "salaire", impot: "impot", banque: "banque", autre: "achat" }[indices.type]; if (indices.type === "banque") a.categorie = "frais_bancaires"; if (indices.type === "immo" && !(SC.CAT[a.categorie] || {}).i) a.categorie = "immo_informatique"; a.comptabilisable = true; }
     if (indices.ttc) { a.ttc = E.num(indices.ttc); a.ht = a.tva = null; }
     if (indices.tiers) a.tiersNom = indices.tiers;
     if (indices.paiement) a.paiement = indices.paiement;
-    if (!a.sens) a.sens = a.ifu && D.ifu && String(a.ifu) === String(D.ifu).replace(/\D/g, "") ? "vente" : (SC.CAT[a.categorie] || {}).i ? "immo" : "achat";
+    if (!a.sens) a.sens = !a.lu && a.ifu && D.ifu && String(a.ifu) === String(D.ifu).replace(/\D/g, "") ? "vente" : (SC.CAT[a.categorie] || {}).i ? "immo" : "achat";
+    if (a.lu && !(indices.type && indices.type !== "auto")) SC.appliquerRole(D, a);
     if (a.comptabilisable == null) a.comptabilisable = !!(a.ttc || a.ht);
     if (!a.date) a.date = E.today();
     if (!a.paiement) a.paiement = "credit";
@@ -229,14 +455,27 @@
     a.traces = traces; a.image = image ? image.dataUrl : null;
     return a;
   };
+  SC.verifierExistence = async (D, a) => {
+    const code = codeNet(a.codeMecef); if (!code || !a.nim) return; if (!window.SYNC || !SYNC.verifierMecef) return;
+    try { const j = await SYNC.verifierMecef({ code, nim: a.nim, ifu: chiffres((a.vendeur || {}).ifu || a.qrIfu), total: a.ttc }); a.mecefVerif = j ? { statut: j.statut, ifuConcorde: j.ifuConcorde, totalConcorde: j.totalConcorde, erreur: j.erreur || "", le: new Date().toISOString() } : { statut: "hors_ligne" }; }
+    catch (e) { a.mecefVerif = { statut: "indetermine", erreur: e.message }; }
+  };
   // réponse du service d'analyse en ligne → format interne
   SC.depuisServeur = (x) => {
     const n = v => v == null || v === "" ? null : E.num(v); const sens = { achat: "achat", vente: "vente", salaire: "salaire", impot: "impot", banque: "banque", immobilisation: "immo" }[x.sens] || null;
-    return { comptabilisable: x.comptabilisable !== false, raison: x.raison || "", typeDocument: x.type_document || "", sens, categorie: SC.CAT[x.categorie] ? x.categorie : null, date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : null,
+    return { comptabilisable: x.comptabilisable !== false, raison: x.raison || "", typeDocument: x.type_document || "", sens, categorie: x.vehicule === "utilitaire" && x.categorie === "immo_vehicule" ? "immo_vehicule_utilitaire" : SC.CAT[x.categorie] || x.categorie === "cession_immo" ? x.categorie : null, date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : null,
       numero: x.numero || "", tiersNom: x.tiers_nom || "", ifu: x.tiers_ifu || "", ht: n(x.montant_ht), tva: n(x.montant_tva), tauxTva: n(x.taux_tva), ttc: n(x.montant_ttc), aib: n(x.aib), codeMecef: x.code_mecef || "", nim: x.nim || "",
       paiement: { especes: "caisse", banque: "banque", virement: "banque", cheque: "banque", mobile_money: "mobile", carte: "banque", credit: "credit" }[x.mode_paiement] || null,
       salaire: x.salaire ? { brut: n(x.salaire.brut), net: n(x.salaire.net), cnssSalarie: n(x.salaire.cnss_salarie), its: n(x.salaire.its), cnssPatronale: n(x.salaire.cnss_patronale) } : null,
-      impotNature: x.impot && x.impot.nature || "", confiance: n(x.confiance), libelle: x.libelle || "" };
+      impotNature: x.impot && x.impot.nature || "", confiance: n(x.confiance), libelle: x.libelle || "",
+      typeDocument: { avoir: "avoir", recu_avance: "recu_avance" }[x.type_document] || x.type_document || "", vendeur: x.vendeur && (x.vendeur.nom || x.vendeur.ifu) ? { nom: x.vendeur.nom || "", ifu: chiffres(x.vendeur.ifu) } : null,
+      client: x.client && (x.client.nom || x.client.ifu) ? { nom: x.client.nom || "", ifu: chiffres(x.client.ifu) } : null, compteurs: x.compteurs || "",
+      lignesDetail: Array.isArray(x.lignes) ? x.lignes.slice(0, 200).map(l => ({ des: l.designation || "", qte: n(l.quantite), pu: n(l.prix_unitaire), montant: n(l.montant), groupe: l.groupe_taxe || "", categorie: SC.CAT[l.categorie] ? l.categorie : (x.vehicule === "utilitaire" && l.categorie === "immo_vehicule" ? "immo_vehicule_utilitaire" : null) })) : null,
+      ventilation: Array.isArray(x.ventilation) && x.ventilation.length ? x.ventilation.map(v => ({ groupe: String(v.groupe || "").toUpperCase(), total: n(v.total), imposable: n(v.imposable), impot: n(v.impot) })) : null,
+      devise: /^[A-Z]{3}$/.test(x.devise || "") ? x.devise : null, horsRegion: x.fournisseur_hors_zone === true ? true : null, acompteDeduit: n(x.acompte_deduit),
+      periode: x.periode && /^\d{4}-\d{2}-\d{2}$/.test(x.periode.debut || "") && /^\d{4}-\d{2}-\d{2}$/.test(x.periode.fin || "") ? { debut: x.periode.debut, fin: x.periode.fin } : null,
+      douane: x.douane && (n(x.douane.tva) || n(x.douane.droits_et_taxes)) ? { droits: n(x.douane.droits_et_taxes), tva: n(x.douane.tva), aib: n(x.douane.aib), caf: n(x.douane.valeur_caf), nature: ["marchandises", "matieres", "fournitures", "immobilisation"].includes(x.douane.nature) ? x.douane.nature : "marchandises", justifie: x.douane.declaration_jointe !== false } : null,
+      questionsLues: Array.isArray(x.questions) ? x.questions.slice(0, 5).map(String) : null };
   };
 
   // ---------- page ----------
@@ -284,42 +523,78 @@
 
   SC.resultat = (h, D) => {
     const st = SC._etat; const a = st.analyse; const A = window.APP;
+    const ico = { ok: "✔", warn: "⚠", ko: "✖" };
     const dessiner = () => {
-      const pr = SC.proposer(D, a); st.prop = pr;
-      if (a.comptabilisable === false) { h.innerHTML = `<div class="card"><div class="banner warn"><b>Pièce non comptabilisable.</b> ${U.esc(a.raison || "")}</div><p class="mut sm">Classez-la avec le dossier de l'opération ; l'écriture sera passée à réception de la facture définitive.</p><div class="actions">${U.btn("C'est bien une pièce comptable", "sec", "forcer")}</div></div>`; return; }
-      const cats = Object.entries(SC.CAT).map(([k, v]) => ({ v: k, t: v.l }));
-      h.innerHTML = `<div class="g2e"><div class="card form"><div class="ch">3. Ce qui a été lu (modifiable)</div><div class="fg">
+      const pr = SC.proposer(D, a); st.prop = pr; const ctl = pr.controle || { items: [], bloquants: [] };
+      const lecture = a.erreurLecture ? `<div class="banner warn" style="margin-bottom:12px"><b>Lecture incomplète.</b> ${U.esc(a.erreurLecture)} Complétez les champs à la main ou réessayez.</div>` : "";
+      if (a.comptabilisable === false) { h.innerHTML = lecture + `<div class="card"><div class="banner warn"><b>Pièce non comptabilisable.</b> ${U.esc(a.raison || "")}</div><p class="mut sm">Classez-la avec le dossier de l'opération ; l'écriture sera passée à réception de la facture définitive.</p><div class="actions">${U.btn("C'est bien une pièce comptable", "sec", "forcer")}</div></div>`; return; }
+      const bloque = !!(ctl.refus || ctl.bloquants.length); const code = String(a.codeMecef || "").replace(/[^A-Z0-9]/gi, "");
+      const derog = { nom: "C'est bien l'entreprise (variante du nom)", ifu: "Dépense réelle de l'entreprise sans son IFU (TVA non récupérable)", mecef: "Je confirme la facture malgré tout" }[ctl.derog];
+      const controles = a.lu ? `<div class="card" style="margin-bottom:14px"><div class="ch">Contrôles de la pièce</div>
+        ${ctl.refus ? `<div class="banner err"><b>Pièce refusée.</b> ${U.esc(ctl.refus)}</div>` : ""}
+        ${ctl.bloquants.map(x => `<div class="banner err" style="margin-top:6px">✖ ${U.esc(x)}</div>`).join("")}
+        <ul class="scan-ctl">${ctl.items.map(([k, l]) => `<li class="${k}"><span>${ico[k]}</span>${U.esc(l)}</li>`).join("")}</ul>
+        <div class="actions" style="flex-wrap:wrap">${derog && !A.lectureSeule() ? U.btn(derog, "sec", "derog") : ""}${code && a.nim && D.pays === "BJ" && (a.mecefVerif || {}).statut !== "existe" ? U.btn("Vérifier à la DGI", "sec", "verifier") : ""}${code && D.pays === "BJ" ? `<a class="btn ghost" href="https://sygmef.impots.bj/verification" target="_blank" rel="noopener">Vérifier sur le site de la DGI</a>` : ""}</div></div>` : "";
+      const cats = Object.entries(SC.CAT).map(([k, v]) => ({ v: k, t: v.l })); const vd = a.vendeur || {}, cl = a.client || {};
+      const natures = Object.entries(SC.CAT).map(([k, v]) => `<option value="${k}">${U.esc(v.l)}</option>`).join("");
+      const detail = (a.lignesDetail || []).length && ["achat", "immo", "banque"].includes(a.sens) ? `<div class="card" style="margin-top:14px"><div class="ch">Lignes de la pièce : nature de chacune</div><p class="mut sm">Chaque ligne va dans le compte de sa nature ; l'écriture regroupe par compte. Corrigez une nature si besoin.</p>
+        <table class="t scan-lignes"><thead><tr><th>Désignation</th><th class="r">Qté</th><th class="r">Montant</th><th>Gr.</th><th>Nature</th></tr></thead><tbody>${a.lignesDetail.map((l, i) => `<tr><td>${U.esc(l.des)}</td><td class="r">${U.mz(l.qte)}</td><td class="r">${U.mz(l.montant)}</td><td>${U.esc(l.groupe || "")}</td><td><select name="lc_${i}">${natures.replace(`value="${SC.effCat(a, l.categorie)}"`, `value="${SC.effCat(a, l.categorie)}" selected`)}</select></td></tr>`).join("")}</tbody></table></div>` : "";
+      const quest = (pr.questions || []).length && !bloque ? `<div class="card" style="margin-bottom:14px"><div class="ch">À trancher</div><ul class="scan-ctl">${pr.questions.map(x => `<li class="warn"><span>?</span>${U.esc(x)}</li>`).join("")}</ul><p class="mut sm">Répondez en corrigeant la nature des lignes ou les champs ci-dessous.</p></div>` : "";
+      const achat = ["achat", "immo", "banque"].includes(a.sens); const dz = a.douane || {}; const etr = a.devise && D.devise && a.devise !== D.devise;
+      const aLoyer = achat && D.pays === "BJ" && (a.categorie === "loyer" || (a.lignesDetail || []).some(l => l.categorie === "loyer"));
+      h.innerHTML = lecture + controles + quest + `<div class="g2e"><div class="card form"><div class="ch">3. Ce qui a été lu (modifiable)</div><div class="fg">
         ${U.field({ k: "sens", l: "Opération", t: "sel", o: [["achat", "Achat / dépense"], ["immo", "Immobilisation"], ["vente", "Vente"], ["salaire", "Salaire"], ["impot", "Impôt / déclaration"], ["banque", "Frais bancaires"]].map(x => ({ v: x[0], t: x[1] })), v: a.sens, w: "half" })}
         ${["achat", "immo", "banque"].includes(a.sens) ? U.field({ k: "categorie", l: "Nature de la dépense", t: "sel", o: cats, v: a.categorie || (a.sens === "immo" ? "immo_informatique" : a.sens === "banque" ? "frais_bancaires" : "marchandises"), w: "half" }) : a.sens === "impot" ? U.field({ k: "impotNature", l: "Impôt (TVA, ITS, CNSS, IS, patente…)", v: a.impotNature || "", w: "half" }) : ""}
+        ${a.lu && ["achat", "immo", "vente", "banque"].includes(a.sens) ? U.field({ k: "vNom", l: "Vendeur (émetteur)", v: vd.nom || "", w: "half" }) + U.field({ k: "vIfu", l: "IFU du vendeur", v: vd.ifu || a.qrIfu || "", w: "half" }) + U.field({ k: "cNom", l: "Client (destinataire)", v: cl.nom || "", w: "half" }) + U.field({ k: "cIfu", l: "IFU du client", v: cl.ifu || "", w: "half" }) : ""}
         ${U.field({ k: "date", l: "Date de la pièce", t: "date", v: a.date, w: "q" })}${U.field({ k: "numero", l: "N° de la pièce", v: a.numero || "", w: "q" })}
-        ${U.field({ k: "tiersNom", l: "Tiers", v: a.tiersNom || "", w: "half" })}
+        ${U.field({ k: "tiersNom", l: a.sens === "vente" ? "Client (tiers)" : "Fournisseur (tiers)", v: a.tiersNom || "", w: "q" })}${U.field({ k: "tiersIfu", l: "IFU du tiers", v: a.tiersIfu || "", w: "q" })}
         ${U.field({ k: "ht", l: "Montant HT", t: "num", v: a.ht ?? "", w: "q" })}${U.field({ k: "tva", l: "TVA", t: "num", v: a.tva ?? "", w: "q" })}${U.field({ k: "ttc", l: "TTC", t: "num", v: a.ttc ?? "", w: "q" })}${U.field({ k: "aib", l: "AIB", t: "num", v: a.aib || "", w: "q" })}
         ${U.field({ k: "paiement", l: "Règlement", t: "sel", o: SC.PAIEMENTS.map(x => ({ v: x[0], t: x[1] })), v: a.paiement, w: "half" })}
         ${["achat", "immo", "banque"].includes(a.sens) ? U.field({ k: "tvaDeductible", l: "TVA récupérable", t: "sel", o: [{ v: "", t: "Selon les règles fiscales" }, { v: "1", t: "Oui" }, { v: "0", t: "Non (incorporée au coût)" }], v: a.tvaDeductible == null ? "" : a.tvaDeductible ? "1" : "0", w: "half" }) : ""}
-        ${U.field({ k: "codeMecef", l: "Code de la facture normalisée (MECeF, FNE…)", v: a.codeMecef || "", w: "full" })}</div>
+        ${U.field({ k: "codeMecef", l: "Code de la facture normalisée (MECeF, FNE…)", v: a.codeMecef || "", w: "half" })}${U.field({ k: "nim", l: "NIM", v: a.nim || "", w: "q" })}${U.field({ k: "compteurs", l: "Compteurs", v: a.compteurs || "", w: "q" })}
+        ${achat ? U.field({ k: "typeDocument", l: "Type de pièce", t: "sel", o: [{ v: "", t: "Facture" }, { v: "avoir", t: "Avoir (annule tout ou partie d'une facture)" }, { v: "recu_avance", t: "Reçu d'acompte ou bons prépayés (avance)" }], v: ["avoir", "recu_avance"].includes(a.typeDocument) ? a.typeDocument : "", w: "half" }) + U.field({ k: "acompteDeduit", l: "Acompte déjà versé, déduit sur la facture", t: "num", v: a.acompteDeduit || "", w: "half" }) : ""}
+        ${achat ? U.field({ k: "devise", l: "Devise de la pièce", v: a.devise || D.devise || "", w: "q" }) + (etr ? U.field({ k: "tauxChange", l: "Cours : 1 " + a.devise + " = ? " + D.devise, t: "num", v: a.tauxChange || "", w: "q" }) + U.field({ k: "acompteLocal", l: "Acompte : contre-valeur payée (" + D.devise + ")", t: "num", v: a.acompteLocal || "", w: "half" }) : "") + U.field({ k: "horsRegion", l: "Fournisseur hors zone (UEMOA/CEMAC)", t: "sel", o: [{ v: "", t: "Non" }, { v: "1", t: "Oui (achats hors Région)" }], v: a.horsRegion ? "1" : "", w: "half" }) : ""}
+        ${achat ? U.field({ k: "pDebut", l: "Période couverte : du", t: "date", v: (a.periode || {}).debut || "", w: "q" }) + U.field({ k: "pFin", l: "au", t: "date", v: (a.periode || {}).fin || "", w: "q" }) : ""}
+        ${aLoyer ? U.field({ k: "retenueLoyer", l: "Retenue de 12 % sur le loyer", t: "sel", o: [{ v: "", t: "Oui (locataire personne morale)" }, { v: "0", t: "Non" }], v: a.retenueLoyer === false ? "0" : "", w: "half" }) : ""}
+        ${achat && (a.douane || a.categorie === "frais_achat") ? U.field({ k: "dTva", l: "TVA payée en douane", t: "num", v: dz.tva || "", w: "q" }) + U.field({ k: "dAib", l: "AIB payé en douane", t: "num", v: dz.aib || "", w: "q" }) + U.field({ k: "dNature", l: "Biens importés", t: "sel", o: [["marchandises", "Marchandises"], ["matieres", "Matières premières"], ["fournitures", "Fournitures"], ["immobilisation", "Immobilisation"]].map(x => ({ v: x[0], t: x[1] })), v: dz.nature || "marchandises", w: "q" }) + U.field({ k: "dJust", l: "Déclaration et quittance jointes", t: "sel", o: [{ v: "1", t: "Oui" }, { v: "0", t: "Non" }], v: dz.justifie === false ? "0" : "1", w: "q" }) : ""}</div>
         ${a.confiance != null ? `<p class="mut sm">Confiance de la lecture : ${Math.round(a.confiance * 100)} %</p><div class="scan-conf"><i style="width:${Math.round(a.confiance * 100)}%"></i></div>` : ""}</div>
-        <div class="card"><div class="ch">4. Écriture proposée (brouillon)</div><p class="mut sm">Journal ${U.esc(pr.jrn)} · ${U.esc(pr.lib || "")}</p>
+        <div class="card"><div class="ch">4. Écriture proposée (brouillon)</div>
+        ${bloque ? `<div class="banner err">Aucune écriture : ${ctl.refus ? "la pièce est refusée." : "levez d'abord les points bloquants des contrôles (corrigez la lecture si elle est fausse)."}</div>` : `<p class="mut sm">Journal ${U.esc(pr.jrn)} · ${U.esc(pr.lib || "")}</p>
         <table class="t"><thead><tr><th>Compte</th><th>Intitulé</th><th>Tiers</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>${pr.lignes.map(l => `<tr><td class="mono">${U.esc(l.compte || "?")}</td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td>${U.esc(l.tiers || "")}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}</tbody></table>
+        ${pr.regul ? `<p class="mut sm" style="margin-top:10px"><b>Régularisation au ${E.fdate(pr.regul.date)}</b> (charges constatées d'avance)</p><table class="t"><tbody>${pr.regul.lignes.map(l => `<tr><td class="mono">${U.esc(l.compte)}</td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}</tbody></table>${U.field({ k: "regulCloture", l: "Créer aussi cette régularisation (brouillon)", t: "sel", o: [{ v: "", t: "Oui" }, { v: "0", t: "Non" }], v: a.regulCloture === false ? "0" : "", w: "full" })}` : ""}
         ${pr.alertes.map(x => `<div class="banner warn" style="margin-top:8px">${U.esc(x)}</div>`).join("")}
         <div class="actions" style="margin-top:10px"><span class="grow"></span>${A.lectureSeule() ? "" : U.btn("Créer l'écriture en brouillon", "pri", "creer")}</div>
-        <p class="mut sm">L'écriture reste en brouillon : contrôlez-la (pièce, comptes, TVA) puis validez-la dans Comptabilité › Brouillons.</p></div></div>`;
+        <p class="mut sm">L'écriture reste en brouillon : contrôlez-la (pièce, comptes, TVA) puis validez-la dans Comptabilité › Brouillons.</p>`}</div></div>` + detail;
     };
     dessiner();
-    h.onchange = e => { if (!e.target.name) return; const v = U.formVals(h); const n = x => x === "" || x == null ? null : E.num(x);
-      Object.assign(a, { sens: v.sens, categorie: v.categorie || a.categorie, impotNature: v.impotNature ?? a.impotNature, date: v.date, numero: v.numero, tiersNom: v.tiersNom, aib: n(v.aib), paiement: v.paiement, codeMecef: v.codeMecef, tvaDeductible: v.tvaDeductible === "" || v.tvaDeductible == null ? null : v.tvaDeductible === "1" });
-      if (["ht", "tva", "ttc"].includes(e.target.name)) { a.ht = n(v.ht); a.tva = n(v.tva); a.ttc = n(v.ttc); if (e.target.name === "ttc") a.ht = a.tva = null; if (e.target.name === "ht") a.ttc = a.tva = null; }
-      if (e.target.name === "sens" && v.sens === "immo" && !(SC.CAT[a.categorie] || {}).i) a.categorie = "immo_informatique";
+    h.onchange = e => { if (!e.target.name) return; const v = U.formVals(h); const n = x => x === "" || x == null ? null : E.num(x); const k = e.target.name;
+      Object.assign(a, { sens: v.sens, categorie: v.categorie || a.categorie, impotNature: v.impotNature ?? a.impotNature, date: v.date, numero: v.numero, tiersNom: v.tiersNom, tiersIfu: chiffres(v.tiersIfu), aib: n(v.aib), paiement: v.paiement, codeMecef: v.codeMecef, nim: (v.nim || "").toUpperCase(), compteurs: v.compteurs, tvaDeductible: v.tvaDeductible === "" || v.tvaDeductible == null ? null : v.tvaDeductible === "1" });
+      if (["vNom", "vIfu", "cNom", "cIfu"].includes(k)) { a.vendeur = { nom: v.vNom || "", ifu: chiffres(v.vIfu) }; a.client = { nom: v.cNom || "", ifu: chiffres(v.cIfu) }; if (k === "vIfu") a.qrIfu = a.qrIfu && chiffres(v.vIfu) === chiffres(a.qrIfu) ? a.qrIfu : a.qrIfu; SC.appliquerRole(D, a); }
+      if (["codeMecef", "nim"].includes(k)) a.mecefVerif = null;
+      if (/^lc_\d+$/.test(k)) { const l = (a.lignesDetail || [])[+k.slice(3)]; if (l) l.categorie = e.target.value; return dessiner(); }
+      if ("typeDocument" in v) a.typeDocument = v.typeDocument || (["avoir", "recu_avance"].includes(a.typeDocument) ? "facture" : a.typeDocument);
+      if ("acompteDeduit" in v) a.acompteDeduit = n(v.acompteDeduit); if ("acompteLocal" in v) a.acompteLocal = n(v.acompteLocal); if ("tauxChange" in v) a.tauxChange = n(v.tauxChange);
+      if ("devise" in v) a.devise = (v.devise || "").toUpperCase().trim() || null; if ("horsRegion" in v) a.horsRegion = v.horsRegion === "1";
+      if ("pDebut" in v) a.periode = v.pDebut && v.pFin ? { debut: v.pDebut, fin: v.pFin } : null; if ("retenueLoyer" in v) a.retenueLoyer = v.retenueLoyer !== "0"; if ("regulCloture" in v) a.regulCloture = v.regulCloture !== "0";
+      if ("dTva" in v && (n(v.dTva) || n(v.dAib) || a.douane)) a.douane = { ...(a.douane || {}), tva: n(v.dTva), aib: n(v.dAib), nature: v.dNature || "marchandises", justifie: v.dJust !== "0" };
+      if (["ht", "tva", "ttc"].includes(k)) { a.ht = n(v.ht); a.tva = n(v.tva); a.ttc = n(v.ttc); a.ventilation = null; if (k === "ttc") a.ht = a.tva = null; if (k === "ht") a.ttc = a.tva = null; }
+      if (k === "sens" && v.sens === "immo" && !(SC.CAT[a.categorie] || {}).i) a.categorie = "immo_informatique";
+      if (k === "sens") { const t = v.sens === "vente" ? a.client : a.vendeur; if (t && t.nom) { a.tiersNom = t.nom; a.tiersIfu = chiffres(t.ifu); } }
       dessiner(); };
     h.onclick = e => A.action(async () => {
       const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
       if (act === "forcer") { a.comptabilisable = true; return dessiner(); }
+      if (act === "derog") { const c = (st.prop.controle || {}).derog; if (c) { a.derogations = { ...(a.derogations || {}), [c]: true }; if (c === "ifu") a.tvaDeductible = false; } return dessiner(); }
+      if (act === "verifier") { if (!navigator.onLine) throw new Error("Pas de connexion Internet : la vérification se fera une fois en ligne."); await SC.verifierExistence(D, a); if ((a.mecefVerif || {}).statut === "hors_ligne") throw new Error("Connectez-vous à votre compte en ligne pour vérifier la facture."); U.toast({ existe: "Facture trouvée à la DGI.", introuvable: "La DGI ne trouve pas cette facture.", indetermine: "Réponse de la DGI non concluante : vérifiez sur son site." }[(a.mecefVerif || {}).statut] || "Vérification faite."); return dessiner(); }
       if (act === "creer") {
-        const pr = st.prop; if (!pr.lignes.length) throw new Error("Aucune écriture à créer.");
+        let pr = st.prop; if (!pr.lignes.length) throw new Error("Aucune écriture à créer.");
+        if (["achat", "immo", "vente", "banque"].includes(a.sens) && !SC.trouverTiers(D, a)) { if (!a.tiersNom) throw new Error("Indiquez le nom du " + (a.sens === "vente" ? "client" : "fournisseur") + " : il sera créé avec l'écriture."); const id = SC.creerTiers(D, a.tiersNom, a.tiersIfu, a.sens === "vente"); U.toast((a.sens === "vente" ? "Client" : "Fournisseur") + " « " + a.tiersNom + " » créé (" + id + ")."); pr = st.prop = SC.proposer(D, a); }
         if (pr.lignes.some(l => !l.compte)) throw new Error("Un compte manque dans l'écriture proposée.");
         S.assurerComptes(pr.lignes.map(l => l.compte));
-        const pc = S.enregistrerPiece({ jrn: pr.jrn, date: a.date, lib: pr.lib, ref: a.numero || "", lignes: pr.lignes, scan: { mecef: a.codeMecef || "", nim: a.nim || "", sources: a.traces || [] } }, "brouillon");
-        if (st.apercu || a.image) { try { await S.ecrireCle("justif_" + pc.id, a.image || st.apercu); } catch (x) {} }
-        U.toast("Brouillon " + pc.num + " créé. Contrôlez-le puis validez-le.");
+        const pc = S.enregistrerPiece({ jrn: pr.jrn, date: a.date, lib: pr.lib, ref: a.numero || "", lignes: pr.lignes, scan: { mecef: a.codeMecef || "", nim: a.nim || "", compteurs: a.compteurs || "", existenceDGI: (a.mecefVerif || {}).statut || "", sources: a.traces || [], lignes: (a.lignesDetail || []).slice(0, 200), derogations: a.derogations || null } }, "brouillon");
+        if (st.apercu || a.image) { try { await S.joindreJustif(pc.id, a.image || st.apercu, { nom: st.nomFichier || "pièce scannée", type: "image/jpeg", le: new Date().toISOString() }); } catch (x) {} }
+        let rg = null; if (pr.regul && a.regulCloture !== false) { S.assurerComptes(pr.regul.lignes.map(l => l.compte)); rg = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: pr.regul.date, lib: "Charges constatées d'avance · " + pr.lib, ref: a.numero || "", lignes: pr.regul.lignes.map(l => ({ ...l, lib: "CCA · " + pr.lib })) }, "brouillon"); }
+        U.toast("Brouillon " + pc.num + " créé" + (rg ? " (et régularisation " + rg.num + ")" : "") + ". Contrôlez-le puis validez-le.");
         SC._etat = {}; location.hash = "#/sai/" + pc.id;
       }
     });

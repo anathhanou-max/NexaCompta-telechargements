@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sécurité et procédure en cas de violation de données — NexaCompta</title><link rel="icon" href="logo.png"><link rel="stylesheet" href="style.css"></head>
+<body><header><a href="./"><img src="logo.png" alt="">NexaCompta</a></header><main>
+<h1>Sécurité et procédure en cas de violation de données</h1>
+<p class="maj">Dernière mise à jour : 5 décembre 2026</p>
+
+<h2>Mesures en place</h2><ul><li>Chiffrement des échanges (HTTPS/TLS) ; aucun secret dans le code de l'application.</li><li>Mots de passe gérés par le service d'authentification (jamais stockés ni lisibles en clair).</li><li>Droits par rôle et isolement des dossiers vérifiés côté serveur ; écritures validées intangibles ; piste d'audit chaînée par empreintes SHA-256.</li><li>Licences signées (Ed25519) et vérifiées par le serveur.</li><li>Sauvegardes chiffrables par mot de passe (AES-256-GCM, PBKDF2) ; historique des versions en ligne pour restauration.</li><li>Installateurs signés ; empreintes SHA-256 publiées avec chaque version.</li></ul>
+<h2>En cas de violation</h2><ol><li><b>Détection et confinement</b> : révocation des clés et jetons concernés, correction de la faille, conservation des journaux.</li><li><b>Évaluation</b> : données et personnes touchées, gravité, risques.</li><li><b>Notification à l'APDP</b> sans délai, avec la nature de la violation, les catégories et le nombre approximatif de personnes et d'enregistrements, les conséquences probables et les mesures prises.</li><li><b>Information des utilisateurs concernés</b> par e-mail, avec les précautions à prendre (changement de mot de passe…).</li><li><b>Registre</b> : chaque incident est consigné (faits, effets, mesures), même sans notification.</li></ol>
+<p>Signaler une faille : <a href="mailto:anath.hanou@gmail.com?subject=S%C3%A9curit%C3%A9%20NexaCompta">anath.hanou@gmail.com</a>.</p><p class="maj"><a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">Conditions d'utilisation</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="licences.html">Licences des composants</a></p>
+</main></body></html>

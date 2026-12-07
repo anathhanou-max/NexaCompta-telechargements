@@ -497,6 +497,7 @@
     } catch (e) { console.warn("justificatifs", e.message); } finally { Y._justifsEnCours = false; }
   };
   // existence d'une facture normalisée e-MECeF auprès du service public de la DGI (code MECeF/DGI + NIM) ; null si pas de compte en ligne
+  Y.preciserPiece = async (b) => { if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "preciser", ...b }, true); };
   Y.verifierMecef = async (b) => { if (!navigator.onLine || !Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "verifier_mecef", ...b }, true); };
   Y.peutAnalyser = () => !!(Y.cloud() && cfg().token && S.session && S.session.compte);
   // relais e-MECeF (API de la DGI du Bénin)

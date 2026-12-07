@@ -570,13 +570,13 @@
     else if (fichier && window.SYNC && SYNC.peutAnalyser && !SYNC.peutAnalyser()) { traces.push("compte non connecté au service en ligne"); a.erreurLecture = "Votre compte n'est pas connecté au service en ligne : déconnectez-vous puis reconnectez-vous pour faire lire les photos."; }
     else if (fichier && navigator.onLine && window.SYNC && SYNC.analyserPiece) {
       try { const base64 = estPdf ? await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(fichier); }) : image.dataUrl.split(",")[1];
-        const j = await SYNC.analyserPiece({ type: estPdf ? "application/pdf" : "image/jpeg", data: base64, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D) });
+        const j = await SYNC.analyserPiece({ type: estPdf ? "application/pdf" : "image/jpeg", data: base64, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D), precision: indices.precision || "" });
         if (j && j.analyse) { const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k];
           // le QR code ne l'emporte que s'il décrit la même pièce (une photo peut en contenir plusieurs)
           const memeQR = a.codeMecef && (!sv.codeMecef || codeNet(sv.codeMecef) === codeNet(a.codeMecef));
           if (a.codeMecef && !memeQR) { delete a.codeMecef; delete a.qrIfu; delete a.ifu; }
           a = { ...a, ...sv, ...(memeQR ? { codeMecef: a.codeMecef, nim: a.nim || sv.nim } : {}) }; a.luComplet = true; traces.push("pièce lue par l'IA en ligne");
-          a.consultation = j.consultation || null; if (j.consultation && j.consultation.extraits) traces.push("textes consultés avant l'écriture : " + j.consultation.extraits.map(e => (/CGI/.test(e.source) ? "CGI " : "SYSCOHADA ") + e.ref).join(", ")); else if (j.consultation && j.consultation.echec) traces.push("consultation des textes indisponible"); }
+          a.consultation = j.consultation || null; a._lecture = j.lecture || j.analyse; if (j.consultation && j.consultation.extraits) traces.push("textes consultés avant l'écriture : " + j.consultation.extraits.map(e => (/CGI/.test(e.source) ? "CGI " : "SYSCOHADA ") + e.ref).join(", ")); else if (j.consultation && j.consultation.echec) traces.push("consultation des textes indisponible"); }
         else { traces.push("analyse en ligne sans réponse"); a.erreurLecture = "Le service en ligne n'a pas répondu."; } }
       catch (e) { traces.push("analyse en ligne indisponible"); a.erreurLecture = e.message; }
     }
@@ -643,6 +643,8 @@
   };
   // ce que l'IA reçoit du dossier : référentiel, plan comptable (numéros et intitulés, sans les comptes de tiers) et comptes de liaison
   SC.planPourIA = D => Object.values(D.plan || {}).filter(c => c && !c._del && /^\d{2,8}$/.test(c.id) && (c.id.length <= (/^[46]/.test(c.id) ? 4 : 3) || (c.perso && !/^4[01]/.test(c.id)))).sort((x, y) => x.id < y.id ? -1 : 1).slice(0, 900).map(c => c.id + " " + String(c.lib || "").slice(0, 45));
+  // habitudes du dossier : comptes retenus pour chaque tiers lors des écritures précédentes (IFU → comptes), pour que l'IA reprenne les choix du comptable
+  SC.habitudes = D => { const o = {}; for (const t of Object.values(D.tiers || {})) { const i = chiffres(t && t.nif); if (t && !t._del && i && Array.isArray(t.scanComptes) && t.scanComptes.length) o[i] = { nom: t.nom, comptes: t.scanComptes.slice(0, 6) }; } return o; };
   SC.liaisonsPourIA = D => { const o = {}; E.LIAISON_NOMS.forEach((nm, i) => { if (i < 22) o[nm] = E.liaison(D, i + 1); }); return o; };
 
   // ---------- page ----------
@@ -659,14 +661,15 @@
         ${U.field({ k: "type", l: "Type d'opération", t: "sel", o: SC.TYPES.map(x => ({ v: x[0], t: x[1] })), v: st.indices && st.indices.type || "auto", w: "half" })}
         ${U.field({ k: "paiement", l: "Règlement", t: "sel", o: [{ v: "", t: "Détecter" }, ...SC.PAIEMENTS.map(x => ({ v: x[0], t: x[1] }))], v: st.indices && st.indices.paiement || "", w: "half" })}
         ${U.field({ k: "ttc", l: "Montant TTC (si la photo est peu lisible)", t: "num", v: st.indices && st.indices.ttc || "", w: "half" })}
-        ${U.field({ k: "tiers", l: "Fournisseur ou client", v: st.indices && st.indices.tiers || "", w: "half" })}</div>
+        ${U.field({ k: "tiers", l: "Fournisseur ou client", v: st.indices && st.indices.tiers || "", w: "half" })}
+        ${U.field({ k: "precision", l: "Précision sur la pièce (facultatif) : ex. « rémunération de la promotrice Pierre Fabre en pharmacie »", v: st.indices && st.indices.precision || "", w: "full" })}</div>
         <div class="actions"><span class="grow"></span>${U.btn("Analyser la pièce", "pri", "analyser")}</div><p class="mut sm" id="scanst"></p></div></div>
       <div id="scanres" style="margin-top:14px"></div>`;
     const vue = host.querySelector("#scanvue"); const etat = host.querySelector("#scanst");
     const prendre = (f) => { if (!f) return; st.fichier = f; st.nomFichier = f.name; st.analyse = null; if (/^image\//.test(f.type)) { const r = new FileReader(); r.onload = () => { st.apercu = r.result; vue.innerHTML = `<img src="${st.apercu}" alt="Pièce scannée">`; }; r.readAsDataURL(f); } else { st.apercu = null; vue.innerHTML = `<p>${U.esc(f.name)}</p>`; } host.querySelector("#scanres").innerHTML = ""; };
     const choisirFichier = (capture) => { const i = document.createElement("input"); i.type = "file"; i.accept = capture ? "image/*" : "image/*,application/pdf"; if (capture) i.setAttribute("capture", "environment"); else i.multiple = true;
       i.onchange = () => { const F = [...i.files]; if (!F.length) return; st.file = F.slice(1); st.faits = []; st.total = F.length; prendre(F[0]); if (F.length > 1) { etat.textContent = F.length + " pièces choisies : elles seront analysées l'une après l'autre."; lancer(); } }; i.click(); };
-    const lancer = async () => { st.indices = U.formVals(host); const rang = (st.total || 1) - (st.file || []).length; etat.textContent = (st.total > 1 ? "Pièce " + rang + " sur " + st.total + " : " : "") + "analyse en cours…";
+    const lancer = async () => { st.indices = U.formVals(host); const rang = (st.total || 1) - (st.file || []).length; etat.textContent = (st.total > 1 ? "Pièce " + rang + " sur " + st.total + " : " : "") + "lecture de la pièce puis consultation du SYSCOHADA" + (D.pays === "BJ" ? " et du CGI" : "") + "…";
       st.analyse = await SC.analyser(D, st.fichier || null, st.indices); st.edition = false;
       etat.textContent = (st.total > 1 ? "Pièce " + rang + " sur " + st.total + ". " : "") + (st.analyse.traces && st.analyse.traces.length ? "Lecture : " + st.analyse.traces.join(", ") + "." : "");
       return SC.resultat(host.querySelector("#scanres"), D); };
@@ -709,7 +712,8 @@
       const natures = Object.entries(SC.CAT).map(([k, v]) => `<option value="${k}">${U.esc(v.l)}</option>`).join("");
       const detail = (a.lignesDetail || []).length && ["achat", "immo", "banque"].includes(a.sens) ? `<div class="card" style="margin-top:14px"><div class="ch">Lignes de la pièce : nature de chacune</div><p class="mut sm">Chaque ligne va dans le compte de sa nature ; l'écriture regroupe par compte. Corrigez une nature si besoin.</p>
         <table class="t scan-lignes"><thead><tr><th>Désignation</th><th class="r">Qté</th><th class="r">Montant</th><th>Gr.</th><th>Nature</th></tr></thead><tbody>${a.lignesDetail.map((l, i) => `<tr><td>${U.esc(l.des)}</td><td class="r">${U.mz(l.qte)}</td><td class="r">${U.mz(l.montant)}</td><td>${U.esc(l.groupe || "")}</td><td><select name="lc_${i}">${natures.replace(`value="${SC.effCat(a, l.categorie)}"`, `value="${SC.effCat(a, l.categorie)}" selected`)}</select></td></tr>`).join("")}</tbody></table></div>` : "";
-      const quest = (pr.questions || []).length && !bloque ? `<div class="card" style="margin-bottom:14px"><div class="ch">À trancher</div><ul class="scan-ctl">${pr.questions.map(x => `<li class="warn"><span>?</span>${U.esc(x)}</li>`).join("")}</ul><p class="mut sm">Répondez en corrigeant la nature des lignes ou les champs ci-dessous.</p></div>` : "";
+      const quest = (pr.questions || []).length && !bloque ? `<div class="card" style="margin-bottom:14px"><div class="ch">À trancher</div><ul class="scan-ctl">${pr.questions.map(x => `<li class="warn"><span>?</span>${U.esc(x)}</li>`).join("")}</ul><p class="mut sm">Répondez en corrigeant la nature des lignes ou les champs ci-dessous${a._lecture ? ", ou en l'écrivant ici : l'IA reprend l'écriture avec votre précision, sans relire la photo (quelques secondes)." : "."}</p>
+        ${a._lecture && !A.lectureSeule() ? `<div class="fg">${U.field({ k: "precisionIA", l: "Votre précision", v: a.precision || "", w: "full" })}</div><div class="actions">${U.btn("Relancer avec cette précision", "sec", "preciser")}</div>` : ""}</div>` : "";
       const achat = ["achat", "immo", "banque"].includes(a.sens); const dz = a.douane || {}; const etr = a.devise && D.devise && a.devise !== D.devise;
       const aLoyer = achat && D.pays === "BJ" && (a.categorie === "loyer" || (a.lignesDetail || []).some(l => l.categorie === "loyer"));
       const nAutres = (a.autresPieces || []).length; const autres = nAutres ? `<div class="banner" style="margin-bottom:12px"><b>Cette photo contient ${nAutres + 1} pièces distinctes.</b> Vous traitez la première ; ${nAutres > 1 ? "les " + nAutres + " autres seront proposées" : "l'autre sera proposée"} juste après la création de l'écriture. ${U.btn("Passer à la pièce suivante", "sec", "suivante")}</div>` : "";
@@ -744,6 +748,7 @@
         ${pr.regul ? `<p class="mut sm" style="margin-top:10px"><b>Régularisation au ${E.fdate(pr.regul.date)}</b> (charges constatées d'avance)</p><table class="t"><tbody>${pr.regul.lignes.map(l => `<tr><td class="mono">${U.esc(l.compte)}</td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}</tbody></table>${U.field({ k: "regulCloture", l: "Créer aussi cette régularisation (brouillon)", t: "sel", o: [{ v: "", t: "Oui" }, { v: "0", t: "Non" }], v: a.regulCloture === false ? "0" : "", w: "full" })}` : ""}
         ${pr.alertes.map(x => `<div class="banner warn" style="margin-top:8px">${U.esc(x)}</div>`).join("")}
         ${(pr.verif || []).some(x => x[0] === "ko") ? `<div class="banner err" style="margin-top:8px">Écriture non créée tant que les points en rouge ne sont pas corrigés : corrigez la lecture (montants, nature) ou modifiez l'écriture.</div>` : ""}
+        ${a._lecture && !A.lectureSeule() && !(pr.questions || []).length && !st.edition ? `<details style="margin-top:10px"><summary>Le compte ne correspond pas ? Précisez la nature de l'opération à l'IA</summary><div class="fg">${U.field({ k: "precisionIA", l: "Ex. « rémunération mensuelle de la promotrice Pierre Fabre dans les pharmacies »", v: a.precision || "", w: "full" })}</div><div class="actions">${U.btn("Relancer avec cette précision", "sec", "preciser")}</div></details>` : ""}
         <div class="actions" style="margin-top:10px">${!A.lectureSeule() && !st.edition && pr.lignes.length ? U.btn("Modifier l'écriture", "sec", "editer") : ""}${(st.file || []).length ? U.btn("Ignorer cette pièce", "ghost", "ignorer") : ""}<span class="grow"></span>${A.lectureSeule() || (pr.verif || []).some(x => x[0] === "ko") ? "" : U.btn("Créer l'écriture en brouillon", "pri", "creer")}</div>
         <p class="mut sm">L'écriture reste en brouillon : contrôlez-la (pièce, comptes, TVA) puis validez-la dans Comptabilité › Brouillons.</p>`}</div></div>` + detail;
     };
@@ -760,6 +765,7 @@
       if ("dTva" in v && (n(v.dTva) || n(v.dAib) || a.douane)) a.douane = { ...(a.douane || {}), tva: n(v.dTva), aib: n(v.dAib), nature: v.dNature || "marchandises", justifie: v.dJust !== "0" };
       if (["ht", "tva", "ttc"].includes(k)) { a.ht = n(v.ht); a.tva = n(v.tva); a.ttc = n(v.ttc); a.ventilation = null; if (k === "ttc") a.ht = a.tva = null; if (k === "ht") a.ttc = a.tva = null; }
       if (k === "sens" && v.sens === "immo" && !(SC.CAT[a.categorie] || {}).i) a.categorie = "immo_informatique";
+      if (k === "precisionIA") { a.precision = e.target.value; return; }
       if (k === "sourceEcriture") { a.sourceEcriture = v.sourceEcriture; return dessiner(); }
       if (/^ed_[kdc]_\d+$/.test(k)) { const i = +k.split("_")[2], f = k.split("_")[1]; const l = a.lignesManuelles[i]; if (l) { if (f === "k") l.compte = String(e.target.value).replace(/\D/g, ""); else { l[f] = E.num(e.target.value) || 0; if (l[f]) l[f === "d" ? "c" : "d"] = 0; } } return dessiner(); }
       if (["aibRetenu", "autresTaxes"].includes(k)) { a[k] = n(v[k]); }
@@ -769,6 +775,14 @@
     h.onclick = e => A.action(async () => {
       const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
       if (act === "forcer") { a.comptabilisable = true; return dessiner(); }
+      if (act === "preciser") { const v = (h.querySelector("[name=precisionIA]") || {}).value || ""; if (!v.trim()) throw new Error("Écrivez votre précision (ex. « honoraires de la promotrice, payés au mois »).");
+        if (!navigator.onLine || !window.SYNC || !SYNC.preciserPiece) throw new Error("Connexion au service en ligne nécessaire.");
+        U.toast("L'IA reprend l'écriture avec votre précision…", "info"); const j = await SYNC.preciserPiece({ lecture: a._lecture, precision: v, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D) });
+        if (!j || !j.analyse) throw new Error("Le service en ligne n'a pas répondu.");
+        const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k];
+        let b = { ...sv, lu: true, luComplet: true, image: a.image, _lecture: j.lecture || a._lecture, consultation: j.consultation || null, precision: v, paiement: a.paiement, derogations: a.derogations, autresPieces: a.autresPieces };
+        b = await SC.finaliser(D, b, {}, { fichier: true, estPdf: false, image: a.image ? { dataUrl: a.image } : null, traces: (a.traces || []).concat(["écriture reprise avec la précision du comptable"]) });
+        st.analyse = b; st.edition = false; return SC.resultat(h, D); }
       if (act === "editer") { const pr = st.prop; a.lignesManuelles = (pr.lignes.length ? pr.lignes : [{ compte: "", d: 0, c: 0 }, { compte: "", d: 0, c: 0 }]).map(l => ({ compte: l.compte, d: l.d, c: l.c })); st.edition = true; return dessiner(); }
       if (act === "lignePlus") { const L = a.lignesManuelles; const td = L.reduce((x, l) => x + E.num(l.d), 0), tc = L.reduce((x, l) => x + E.num(l.c), 0); L.push({ compte: "", d: tc > td ? E.round(tc - td, E.dec(D)) : 0, c: td > tc ? E.round(td - tc, E.dec(D)) : 0 }); return dessiner(); }
       if (act === "ligneMoins") { a.lignesManuelles.splice(+e.target.closest("[data-i]").dataset.i, 1); return dessiner(); }
@@ -788,7 +802,10 @@
         let rg = null; if (pr.regul && a.regulCloture !== false) { S.assurerComptes(pr.regul.lignes.map(l => l.compte)); rg = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: pr.regul.date, lib: "Charges constatées d'avance · " + pr.lib, ref: a.numero || "", lignes: pr.regul.lignes.map(l => ({ ...l, lib: "CCA · " + pr.lib })) }, "brouillon"); }
         U.toast("Brouillon " + pc.num + " créé" + (rg ? " (et régularisation " + rg.num + ")" : "") + ". Contrôlez-le puis validez-le.");
         st.edition = false;
-        const tid = SC.trouverTiers(D, a); const t = tid && (D.tiers || {})[tid]; if (t && SC.CAT[a.categorie] && ["achat", "immo"].includes(a.sens) && t.scanCat !== a.categorie) { try { S.put("tiers", { ...t, scanCat: a.categorie }); } catch (x) {} }
+        const tid = SC.trouverTiers(D, a); const t = tid && (D.tiers || {})[tid];
+        if (t) { const cs = [...new Set(pr.lignes.map(l => String(l.compte)).filter(c => /^[267]/.test(c)))].map(c => c + " " + (E.libCompte(D, c) || ""));
+          const maj = { ...t }; if (SC.CAT[a.categorie] && ["achat", "immo"].includes(a.sens)) maj.scanCat = a.categorie; if (cs.length) maj.scanComptes = [...new Set(cs.concat(t.scanComptes || []))].slice(0, 6);
+          if (maj.scanCat !== t.scanCat || JSON.stringify(maj.scanComptes) !== JSON.stringify(t.scanComptes)) { try { S.put("tiers", maj); } catch (x) {} } }
         if ((a.autresPieces || []).length) { const suite = await SC.autrePiece(D, a, 0); suite.autresPieces = a.autresPieces.slice(1); st.analyse = suite; U.toast("Brouillon " + pc.num + " créé. Pièce suivante de la même photo."); return SC.resultat(h, D); }
         if ((st.file || []).length && st.suivantFichier) { U.toast("Brouillon " + pc.num + " créé. Pièce suivante : " + st.file.length + " restante(s)."); st.faits = (st.faits || []).concat(pc.num); return st.suivantFichier(); }
         if ((st.faits || []).length) { U.toast("Lot terminé : " + (st.faits.length + 1) + " brouillons créés."); SC._etat = {}; location.hash = "#/bro"; return; }

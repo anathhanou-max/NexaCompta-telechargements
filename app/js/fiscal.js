@@ -23,7 +23,7 @@
   // libellés des déclarations selon le pays
   F.libelles = d => { const pr = F.profil(d) || {}; const pa = pr.paie || {}; const pat = F.taxesPatronales(d).map(x => x.code);
     return { TVA: (pr.tva && pr.tva.lib) || "TVA", AIB: pr.retenueAchats === null ? "" : ((pr.retenueAchats && pr.retenueAchats.lib) || "AIB").split(/[ (]/)[0], SAL: [pa.impot || "ITS", ...((E.retenuesSalariales(d) || []).filter(r => r.actif !== false).map(r => r.code)), ...pat].join(" · "), CNSS: ((pa.social || {}).org) || "CNSS", impot: pa.impot || "ITS" }; };
-  const estLiquidation = l => l.piece && l.piece.origine && /^Déclaration/.test(l.piece.origine.type || "");
+  const estLiquidation = l => l.piece && l.piece.origine && /^(Déclaration|Paiement AIB)/.test(l.piece.origine.type || ""); // la liquidation et le reversement ne sont pas des opérations du mois
   const lignesMois = (d, m) => { const fin = finMois(m); return E.lignesPour(d, fin).filter(l => l.date >= m + "-01" && l.date <= fin && l.jrn !== "AN"); };
   const solde = (d, prefixes, date) => E.lignesPour(d, date).filter(l => l.date <= date && prefixes.some(p => l.compte.startsWith(p))).reduce((s, l) => s + l.d - l.c, 0);
 
@@ -72,14 +72,24 @@
   };
 
   // ---------- AIB ----------
+  // AIB du mois (Bénin, CGI 2026, art. 130 à 134) : AIB perçu = facturé aux clients + retenu sur les prestataires (compte « AIB perçu ») ; l'AIB supporté
+  // (facturé par les fournisseurs, payé en douane, retenu par les clients : compte « AIB supporté ») s'impute directement sur l'AIB perçu
+  // du mois ; seul le solde est reversé le 10 du mois suivant. Le crédit restant se reporte ; celui de décembre s'impute sur l'impôt sur les bénéfices.
   F.aib = (d, m) => {
     const L = lignesMois(d, m).filter(l => !estLiquidation(l));
     const cP = E.liaison(d, 19), cS = E.liaison(d, 20);
     const percu = L.filter(l => l.compte.startsWith(cP)).reduce((s, l) => s + l.c - l.d, 0);
     const supporte = L.filter(l => l.compte.startsWith(cS)).reduce((s, l) => s + l.d - l.c, 0);
     const parTiers = {};
-    for (const l of L) if (l.compte.startsWith(cP)) { const p = l.piece; const t = (p.lignes.find(x => x.tiers) || {}).tiers || ""; parTiers[t] = parTiers[t] || { tiers: t, base: 0, aib: 0, pieces: [] }; parTiers[t].aib += l.c - l.d; parTiers[t].pieces.push(l.num); parTiers[t].base += p.lignes.filter(x => /^70/.test(x.compte)).reduce((s, x) => s + x.c - x.d, 0); }
-    return { mois: m, percu: r2(percu), supporte: r2(supporte), aPayer: r2(Math.max(0, percu)), detail: Object.values(parTiers).map(x => ({ ...x, base: r2(x.base), aib: r2(x.aib) })), comptePercu: cP, compteSupporte: cS };
+    for (const l of L) if (l.compte.startsWith(cP)) { const p = l.piece; const t = (p.lignes.find(x => x.tiers) || {}).tiers || ""; const vente = p.lignes.some(x => /^7/.test(x.compte));
+      const k = t + (vente ? "|V" : "|A"); parTiers[k] = parTiers[k] || { tiers: t, nature: vente ? "Facturé au client" : "Retenu sur le prestataire", base: 0, aib: 0, pieces: [] }; parTiers[k].aib += l.c - l.d; parTiers[k].pieces.push(l.num);
+      parTiers[k].base += vente ? p.lignes.filter(x => /^70/.test(x.compte)).reduce((s, x) => s + x.c - x.d, 0) : p.lignes.filter(x => /^[26]/.test(x.compte)).reduce((s, x) => s + x.d - x.c, 0); }
+    // AIB supporté disponible à la fin du mois (solde débiteur du compte, mois antérieurs et report à nouveau compris)
+    // CGI 2026 art. 133-3 et 4 : l'excédent se reporte sur les déclarations suivantes jusqu'au 31 décembre de la même année ; le reliquat s'impute ensuite sur l'impôt sur les bénéfices (pas sur l'AIB de l'année suivante)
+    const fin = finMois(m), deb = m.slice(0, 4) + "-01-01"; const dispo = Math.max(0, E.lignesPour(d, fin).filter(l => l.date >= deb && l.date <= fin && l.jrn !== "AN" && l.compte.startsWith(cS)).reduce((s, l) => s + l.d - l.c, 0));
+    const imputation = r2(Math.min(Math.max(0, percu), dispo)); const aPayer = r2(Math.max(0, percu - imputation));
+    return { mois: m, percu: r2(percu), supporte: r2(supporte), dispo: r2(dispo), imputation, aPayer, creditReporter: r2(dispo - imputation), decembre: m.slice(5, 7) === "12",
+      detail: Object.values(parTiers).map(x => ({ ...x, base: r2(x.base), aib: r2(x.aib) })), comptePercu: cP, compteSupporte: cS };
   };
 
   // ---------- salaires : ITS + ORTB, VPS, CNSS ----------

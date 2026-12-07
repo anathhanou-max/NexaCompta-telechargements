@@ -13,7 +13,7 @@
     BJ: { nom: "Bénin", zone: "UEMOA", devise: "XOF", maj: "CGI 2026 (loi n° 2021-15 mise à jour par la LF 2026)", statut: "cgi",
       tva: { taux: 18, reduits: [], echeance: 10, lib: "TVA" }, is: { taux: 30, lib: "Impôt sur les sociétés", reduit: "25 % établissements d'enseignement privés" },
       minimum: { lib: "Minimum de perception (IMF)", taux: 1.5, note: "1,5 % des produits encaissables ; 3 % BTP ; 10 % prépondérance immobilière (art. 64)" },
-      dividendes: { taux: 10, lib: "IRCM" }, retenueAchats: { lib: "AIB", taux: [1, 3, 5], note: "1 % immatriculé IFU, 5 % sinon (3 % cas particuliers)" },
+      dividendes: { taux: 10, lib: "IRCM" }, retenueAchats: { lib: "AIB", taux: [1, 3, 5], note: "1 % achats de biens et importations, 3 % retenu sur les prestations de services, 1 % sur les travaux, 5 % sans IFU (CGI 2026)" },
       paie: { impot: "ITS", bareme: { periodicite: "Mensuel", tranches: [T(60000, 0), T(150000, 10), T(250000, 15), T(500000, 19), T(0, 30)], deduireCotisations: true, quotient: false },
         source: "CGI 2026 art. 125", retenues: [{ code: "ORTB", lib: "Redevance ORTB", type: "ortb" }],
         employeur: [{ code: "VPS", lib: "Versement patronal sur salaires", taux: 4, base: "base", compteCharge: "6413", compteDette: "4421", note: "art. 191-195 ; 2 % établissements privés d'enseignement" }],

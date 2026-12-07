@@ -72,10 +72,11 @@
       ${c.aPayer ? ligne("<b>TVA à payer</b>", c.aPayer, 1) : ligne("<b>Crédit de TVA à reporter</b>", c.creditReporter, 1)}</tbody></table>
       <div class="btl">${U.btn("Crédit antérieur / retenue à la source…", "ghost sm", "tvaopt")}</div>
       ${r && pieceOk(D, r.liquidation) ? `<p class="mut sm">Écriture de liquidation : <b>${U.esc(D.pieces[r.liquidation].num)}</b> du ${U.d(D.pieces[r.liquidation].date)}.</p>` : ""}</div></div>`;
-  const vueAIB = (D, c) => `<div class="g2e"><div class="card form"><div class="ch">AIB perçu sur les ventes (à reverser)</div><table class="t"><thead><tr><th>Client</th><th class="r">Base HT</th><th class="r">AIB</th></tr></thead><tbody>
-      ${c.detail.map(x => `<tr><td>${U.esc(((D.tiers[x.tiers] || {}).nom) || x.tiers || "—")}<br><small class="mut">${U.esc(x.pieces.join(", "))}</small></td><td class="r">${U.m(x.base)}</td><td class="r">${U.m(x.aib)}</td></tr>`).join("") || `<tr><td colspan="3" class="mut c">Aucun AIB perçu ce mois.</td></tr>`}
-      <tr class="tot"><td>Total à reverser</td><td></td><td class="r">${U.m(c.percu)}</td></tr></tbody></table><p class="mut sm">Compte ${U.esc(c.comptePercu)} · taux 1 % (client immatriculé à l'IFU) ou 5 % (non immatriculé ou IFU désactivé).</p></div>
-    <div class="card form"><div class="ch">AIB supporté sur les achats</div><table class="t"><tbody>${ligne("AIB payé aux fournisseurs ou retenu par les clients", c.supporte, 1)}</tbody></table><p class="mut sm">Compte ${U.esc(c.compteSupporte)}. C'est un acompte imputable sur l'impôt sur les bénéfices de l'exercice, pas une charge.</p></div></div>`;
+  const vueAIB = (D, c) => `<div class="g2e"><div class="card form"><div class="ch">AIB perçu (facturé aux clients, retenu sur les prestataires)</div><table class="t"><thead><tr><th>Tiers</th><th class="r">Base HT</th><th class="r">AIB</th></tr></thead><tbody>
+      ${c.detail.map(x => `<tr><td>${U.esc(((D.tiers[x.tiers] || {}).nom) || x.tiers || "—")} <small class="mut">· ${U.esc(x.nature || "")}</small><br><small class="mut">${U.esc(x.pieces.join(", "))}</small></td><td class="r">${U.m(x.base)}</td><td class="r">${U.m(x.aib)}</td></tr>`).join("") || `<tr><td colspan="3" class="mut c">Aucun AIB perçu ce mois.</td></tr>`}
+      <tr class="tot"><td>Total perçu</td><td></td><td class="r">${U.m(c.percu)}</td></tr></tbody></table><p class="mut sm">Compte ${U.esc(c.comptePercu)} · 1 % achats de biens, 3 % prestations de services, 1 % travaux, 5 % sans IFU (CGI 2026).</p></div>
+    <div class="card form"><div class="ch">Imputation de l'AIB supporté</div><table class="t"><tbody>${ligne("AIB supporté ce mois (fournisseurs, douane, clients)", c.supporte, 1)}${ligne("AIB supporté disponible (reports compris)", c.dispo, 1)}${ligne("Imputé sur l'AIB perçu", c.imputation, 1)}${ligne("<b>AIB à reverser</b>", c.aPayer, 1)}${ligne("Crédit d'AIB à reporter", c.creditReporter, 1)}</tbody></table>
+      <p class="mut sm">Compte ${U.esc(c.compteSupporte)}. L'AIB supporté s'impute directement sur l'AIB perçu du mois ; le solde est reversé au plus tard le 10 du mois suivant.${c.decembre ? " Le crédit restant au 31 décembre s'impute sur l'impôt sur les bénéfices (CGI art. 133-4) ; il ne se reporte pas sur l'AIB de l'année suivante." : " Le crédit se reporte sur les déclarations suivantes jusqu'au 31 décembre (CGI art. 133-3)."}</p></div></div>`;
   // colonnes de l'état des salaires selon le pays : impôt, retenues salariales (ORTB, TRIMF, CFC…), taxes patronales (VPS, CFCE…)
   const colsSal = (c, LIB) => [["nom", "Employé"], ["brut", "Salaire brut", 1], ["base", "Base imposable", 1], ["its", LIB.impot, 1], ...(c.ortb ? [["ortb", "ORTB", 1]] : []),
     ...c.salariales.map(x => ["t:" + x.code, x.code, 1]), ...c.patronales.map(x => ["p:" + x.code, x.code + " " + E.fmt(x.taux, 2) + " %", 1])];
@@ -112,7 +113,7 @@
   };
   const payer = async (D, type, m, c, r) => {
     if (r && pieceOk(D, r.paiement)) { if (!(await U.confirm("Supprimer l'écriture de paiement " + D.pieces[r.paiement].num + " ?", "Supprimer", true))) return; S.del("pieces", r.paiement); sauverRec(D, type, m, { paiement: "" }); A.route(); return; }
-    const montant = montantDu(type, c); if (!(montant > 0)) throw new Error("Rien à payer pour ce mois.");
+    const montant = montantDu(type, c); if (!(montant > 0) && !(type === "AIB" && c.imputation > 0)) throw new Error("Rien à payer pour ce mois.");
     const tresos = Object.values(D.plan).filter(x => !x._del && x.actif !== false && /^5[2-7]/.test(x.id) && x.id.length >= 3).sort((a, b) => a.id < b.id ? -1 : 1);
     const p = F.params(D);
     const v = await U.modal({ title: "Paiement · " + (TYPES.find(t => t[0] === type) || [])[1] + " " + F.libMois(m), w: 560, fields: [{ k: "date", l: "Date du paiement", t: "date", v: E.today() > D.exoFin ? D.exoFin : E.today(), req: 1 }, { k: "treso", l: "Payé depuis", t: "sel", o: tresos.map(x => ({ v: x.id, t: x.id + " · " + x.lib })), v: E.liaison(D, 7) }, { k: "montant", l: "Montant", t: "num", v: montant, req: 1 }], ok: "Comptabiliser" });
@@ -120,12 +121,13 @@
     const mt = E.round(E.num(v.montant), 2); const lib = "Paiement " + (TYPES.find(t => t[0] === type) || [])[1] + " " + F.libMois(m);
     let debits;
     if (type === "TVA") debits = [[F.cptTVA(D).payer, mt]];
-    else if (type === "AIB") debits = [[E.liaison(D, 19), mt]];
+    else if (type === "AIB") debits = [[E.liaison(D, 19), E.round(mt + c.imputation, 2)]];
     else if (type === "CNSS") debits = [[E.liaison(D, 10), mt]];
     else { let reste = mt; const its = Math.min(reste, E.round(c.its + c.ortb + c.taxesSal, 2)); reste = E.round(reste - its, 2); debits = [[E.liaison(D, 18), its]];
       for (const t of c.patronales) { const x = Math.min(reste, t.montant); if (x > 0) { const k = debits.findIndex(y => y[0] === t.compteDette); if (k >= 0) debits[k][1] = E.round(debits[k][1] + x, 2); else debits.push([t.compteDette, x]); reste = E.round(reste - x, 2); } }
       if (reste > 0) debits[0][1] = E.round(debits[0][1] + reste, 2); }
-    const ecr = { jrn: E.journalTreso(D, v.treso), date: v.date, lib, lignes: [...debits.filter(x => x[1] > 0).map(([cpt, x]) => ({ compte: cpt, d: x, c: 0, lib })), { compte: v.treso, d: 0, c: mt, lib }] };
+    const credits = type === "AIB" && c.imputation > 0 ? [{ compte: E.liaison(D, 20), d: 0, c: c.imputation, lib: lib + " · imputation de l'AIB supporté" }] : [];
+    const ecr = { jrn: E.journalTreso(D, v.treso), date: v.date, lib, lignes: [...debits.filter(x => x[1] > 0).map(([cpt, x]) => ({ compte: cpt, d: x, c: 0, lib })), ...credits, ...(mt > 0 ? [{ compte: v.treso, d: 0, c: mt, lib }] : [])] };
     S.assurerComptes(ecr.lignes.map(l => l.compte)); const err = E.verifierPiece(D, ecr); if (err.length) throw new Error(err[0]);
     const pc = S.posterAuto(ecr, { type: "Paiement " + type, num: m }); sauverRec(D, type, m, { paiement: pc.id }); U.toast("Paiement comptabilisé : " + pc.num); A.route();
   };

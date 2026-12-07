@@ -40,6 +40,8 @@
     // bouton « Mettre à jour » : PC (Windows), téléphone (Android) et navigateur
     maintenant: async () => {
       if (!navigator.onLine) return U().toast("Pas de connexion Internet : réessayez une fois connecté.", "err");
+      // mise à jour de l'application elle-même (navigateur, Windows, Android) : téléchargée, vérifiée et appliquée tout de suite
+      if (window.MAJAUTO && MAJAUTO.active()) { U().toast("Recherche d'une mise à jour…", "info"); const m = await MAJAUTO.verifier(); if (m) { clearTimeout(MAJAUTO._t); return MAJAUTO.appliquer(m); } if (!M.android() && !(window.nexaNatif && nexaNatif.majVerifier)) return U().alert("Mise à jour", `<p>Vous avez déjà la dernière version : <b>${U().esc(window.APP.version)}</b>.</p>`); }
       if (M.play()) { await U().alert("Mise à jour", `<p>Cette version vient de <b>Google Play</b> : les mises à jour s'installent par le Play Store, vos dossiers sont conservés.</p><p class="mut sm">La page NexaCompta du Play Store va s'ouvrir : touchez « Mettre à jour » si le bouton est proposé.</p>`); return NATIF.ouvrirExterne(M.PLAY_URL); }
       if (window.nexaNatif && nexaNatif.majVerifier) {
         U().toast("Recherche d'une mise à jour…", "info"); const r = await nexaNatif.majVerifier();
@@ -57,7 +59,7 @@
       if (reg.waiting || reg.installing) { U().toast("Nouvelle version trouvée : rechargement…"); if (reg.waiting) reg.waiting.postMessage && reg.waiting.postMessage({ type: "SKIP_WAITING" }); setTimeout(() => location.reload(), 1200); }
       else U().alert("Mise à jour", `<p>Vous avez déjà la dernière version : <b>${U().esc(window.APP.version)}</b>.</p>`);
     },
-    demarrer: () => { if (!M.android()) return; setTimeout(() => M.verifier().then(d => { if (d) { const z = document.querySelector("#bmaj"); if (z) z.innerHTML = M.bandeau(); else U().toast("Nouvelle version " + d.version + " disponible : Paramètres → Société et licence → Mettre à jour."); } }), 8000); },
+    demarrer: () => { if (!M.android() || (window.MAJAUTO && MAJAUTO.active())) return; /* l'application se met à jour toute seule (js/majauto.js) */ setTimeout(() => M.verifier().then(d => { if (d) { const z = document.querySelector("#bmaj"); if (z) z.innerHTML = M.bandeau(); else U().toast("Nouvelle version " + d.version + " disponible : Paramètres → Société et licence → Mettre à jour."); } }), 8000); },
   };
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-maj]")) { e.preventDefault(); window.APP.action(() => M.installer()); } if (e.target.closest && e.target.closest("[data-majm]")) { e.preventDefault(); e.stopPropagation(); const d = document.getElementById("udrop"); if (d) d.hidden = true; window.APP.action(() => M.maintenant()); } }, true);
 })();

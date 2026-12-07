@@ -1,7 +1,8 @@
 /* NexaCompta — application : navigation, session, licence, droits */
 (function () {
   const E = window.ENGINE, S = window.STORE, U = window.UI;
-  const APP = { nom: "NexaCompta", version: "3.9.10", slogan: "Comptabilité & gestion · avec ou sans Internet" };
+  const APP = { nom: "NexaCompta", version: (window.__NEXA_CHARGEUR && window.__NEXA_CHARGEUR.version) || "3.9.12", // version réellement chargée (installée ou mise à jour)
+    slogan: "Comptabilité & gestion · avec ou sans Internet" };
   window.APP = APP;
   window.PAGES = window.PAGES || {};
 
@@ -627,8 +628,11 @@
   APP.tabId = Math.random().toString(36).slice(2);
   const flush0 = S.flush; S.flush = async () => { const avait = S.dirty && S.cur; await flush0(); if (avait && APP.canal) try { APP.canal.postMessage({ type: "maj", id: S.cur.id, tab: APP.tabId }); } catch (e) {} };
   // nouvelle version installée
-  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener && navigator.serviceWorker.addEventListener("controllerchange", () => { if (APP._swPret) U.toast("NexaCompta a été mis à jour. La nouvelle version sera utilisée à la prochaine ouverture."); APP._swPret = true; });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener && navigator.serviceWorker.addEventListener("controllerchange", () => { APP._swPret = true; });
 
   S.listeners.push(() => { clearTimeout(APP._mt); APP._mt = setTimeout(() => { APP.majSync(); }, 200); });
-  document.addEventListener("DOMContentLoaded", () => APP.boot().then(APP.finSplash, e => { APP.finSplash(); throw e; }).catch(e => { console.error(e); document.body.innerHTML = "<pre style='padding:30px'>Erreur au démarrage : " + U.esc(e.stack || e.message) + "</pre>"; }));
+  // démarrage quand tous les modules sont chargés (js/demarrage.js), une seule fois
+  const lancer = () => { if (APP._lance) return; APP._lance = true; APP.boot().then(APP.finSplash, e => { APP.finSplash(); throw e; }).catch(e => { console.error(e); document.body.innerHTML = "<pre style='padding:30px'>Erreur au démarrage : " + U.esc(e.stack || e.message) + "</pre>"; }); };
+  if (window.__NEXA_CHARGEUR) { if (window.__NEXA_CHARGEUR.pret) lancer(); else window.addEventListener("nexa:charge", lancer, { once: true }); }
+  else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", lancer); else if (document.readyState) lancer();
 })();

@@ -339,7 +339,8 @@
     if (D.pays === "BJ" && o.aib > 0 && o.ht > 0) { const tx = o.aib / o.ht * 100; if (Math.abs(tx - 1) > 0.15 && Math.abs(tx - 5) > 0.3) al.push("AIB facturé de " + E.fmt(o.aib) + " (" + E.round(tx, 2) + " % du HT) : le taux légal est 1 % (5 % si l'entreprise n'est pas immatriculée). Vérifiez la facture."); }
     for (const c of ordre) add(c, charges[c], 0); for (const c in tvas) add(c, tvas[c], 0);
     if (aibR) { add(E.liaison(D, 19), 0, aibR); dette[cTiers in dette ? cTiers : princ()] -= aibR; }
-    if (ret) { add(SC.cpt(D, ["4478", "447"], ["4471"]) || E.liaison(D, 19), 0, ret); dette[cTiers in dette ? cTiers : princ()] -= ret; }
+    // retenue sur loyers (impôt sur les revenus fonciers du bailleur) : compte 4471, distinct de l'AIB (4478) pour ne pas fausser la déclaration d'AIB
+    if (ret) { add(SC.cpt(D, ["4471", "447"], ["4471"]) || E.liaison(D, 19), 0, ret); dette[cTiers in dette ? cTiers : princ()] -= ret; }
     for (const c in dette) add(c, 0, dette[c], o.tiers);
     // acompte déjà versé, imputé sur la facture
     const reste = { ...dette }; const acp = r(a.acompteDeduit || 0);
@@ -470,7 +471,19 @@
     if (a.lignesManuelles) { const m = SC.ecritureIA(D, a, tiersTrouve, lib, a.lignesManuelles); pr.manuel = m; pr.source = "manuel"; pr.lignes = m.lignes; pr.regul = null; if (!pr.jrn) pr.jrn = a.sens === "vente" ? E.jrnDefaut(D, "ventes") : E.jrnDefaut(D, "achats"); }
     if (!pr.jrn) pr.jrn = a.sens === "vente" ? E.jrnDefaut(D, "ventes") : a.sens === "autre" ? E.jrnDefaut(D, "od") : E.jrnDefaut(D, "achats");
     pr.verif = SC.verifierEcriture(D, a, pr);
+    pr.textes = pr.source === "ia" && (a.references || []).length ? a.references : SC.textesAppliques(D, pr);
     return pr;
+  };
+  // textes de référence d'une écriture (règles NexaCompta ou saisie) : pages du guide SYSCOHADA pour chaque compte, articles du CGI des règles appliquées
+  SC.textesAppliques = (D, pr) => {
+    const out = []; const T = window.TEXTES_SYSCOHADA || {};
+    if (!D.ref || /SYSCOHADA/i.test(D.ref)) for (const c of [...new Set((pr.lignes || []).map(l => String(l.compte || "")))]) {
+      let k = c.slice(0, 4); while (k.length >= 2 && !T[k]) k = k.slice(0, -1); const p = T[k]; if (!p) continue;
+      out.push({ source: "SYSCOHADA", ref: p.slice(0, 2).map(x => x[0]).join(", "), objet: "Compte " + c + " (" + (E.libCompte(D, c) || "") + ") : " + p[0][1].split(" › ").slice(-1)[0] });
+    }
+    if (D.pays === "BJ") { const arts = new Set(); for (const x of pr.alertes || []) for (const m of String(x).matchAll(/art(?:icles?|\.)\s*([0-9]{2,3}(?:[-‑][0-9]°?)?(?:(?:,|\s+et)\s*[0-9]{2,3})*)/g)) m[1].split(/,|\s+et\s*/).forEach(n => n.trim() && arts.add(n.trim().replace(/[-‑].*$/, "")));
+      for (const n of arts) out.push({ source: "CGI", ref: "art. " + n, objet: "Règle fiscale appliquée (voir le message ci-dessus)" }); }
+    return out;
   };
   // ---------- contrôle de l'écriture, quelle que soit son origine (règles, IA, saisie) : ce qui est faux ne peut pas être créé ----------
   SC.verifierEcriture = (D, a, pr) => {
@@ -725,7 +738,7 @@
         ${st.edition ? `<div style="overflow-x:auto"><table class="t scan-ed"><thead><tr><th>Compte</th><th>Intitulé</th><th class="r">Débit</th><th class="r">Crédit</th><th></th></tr></thead><tbody>${(a.lignesManuelles || []).map((l, i) => `<tr><td><input name="ed_k_${i}" value="${U.esc(l.compte || "")}" inputmode="numeric" style="width:6.5em"></td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td class="r"><input name="ed_d_${i}" value="${l.d || ""}" inputmode="decimal" style="width:6.5em;text-align:right"></td><td class="r"><input name="ed_c_${i}" value="${l.c || ""}" inputmode="decimal" style="width:6.5em;text-align:right"></td><td>${U.btn("✕", "ghost", "ligneMoins", ` data-i="${i}"`)}</td></tr>`).join("")}</tbody></table></div>
           <div class="actions">${U.btn("Ajouter une ligne", "sec", "lignePlus")}${U.btn("Revenir à la proposition", "ghost", "annulerEdition")}</div>`
         : `<table class="t"><thead><tr><th>Compte</th><th>Intitulé</th><th>Tiers</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>${pr.lignes.map(l => `<tr><td class="mono">${U.esc(l.compte || "?")}</td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td>${U.esc(l.tiers || "")}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}</tbody></table>`}
-        ${(a.references || []).length ? `<div class="ch" style="margin-top:12px">Textes consultés et appliqués</div><ul class="scan-ctl">${a.references.map(r => `<li class="ok"><span>§</span><b>${U.esc((/CGI/i.test(r.source) ? "CGI Bénin 2026 " : "Guide SYSCOHADA ") + r.ref)}</b>&nbsp;: ${U.esc(r.objet)}</li>`).join("")}</ul>` : a.consultation && a.consultation.echec ? `<div class="banner warn" style="margin-top:8px">Consultation des textes (SYSCOHADA, CGI) indisponible pour cette pièce : l'écriture de l'IA n'a pas été vérifiée sur les textes.</div>` : ""}
+        ${(pr.textes || []).length ? `<div class="ch" style="margin-top:12px">Textes ${pr.source === "ia" && (a.references || []).length ? "consultés et appliqués" : "de référence de cette écriture"}</div><ul class="scan-ctl">${pr.textes.map(r => `<li class="ok"><span>§</span><b>${U.esc((/CGI/i.test(r.source) ? "CGI Bénin 2026 " : "Guide SYSCOHADA ") + r.ref)}</b>&nbsp;: ${U.esc(r.objet)}</li>`).join("")}</ul>` : a.consultation && a.consultation.echec ? `<div class="banner warn" style="margin-top:8px">Consultation des textes (SYSCOHADA, CGI) indisponible pour cette pièce : l'écriture de l'IA n'a pas été vérifiée sur les textes.</div>` : ""}
         ${(pr.verif || []).length ? `<div class="ch" style="margin-top:12px">Contrôle de l'écriture</div><ul class="scan-ctl">${pr.verif.map(([k, l]) => `<li class="${k}"><span>${ico[k]}</span>${U.esc(l)}</li>`).join("")}</ul>` : ""}
         ${pr.regul ? `<p class="mut sm" style="margin-top:10px"><b>Régularisation au ${E.fdate(pr.regul.date)}</b> (charges constatées d'avance)</p><table class="t"><tbody>${pr.regul.lignes.map(l => `<tr><td class="mono">${U.esc(l.compte)}</td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}</tbody></table>${U.field({ k: "regulCloture", l: "Créer aussi cette régularisation (brouillon)", t: "sel", o: [{ v: "", t: "Oui" }, { v: "0", t: "Non" }], v: a.regulCloture === false ? "0" : "", w: "full" })}` : ""}
         ${pr.alertes.map(x => `<div class="banner warn" style="margin-top:8px">${U.esc(x)}</div>`).join("")}
@@ -769,7 +782,7 @@
         if (pr.lignes.some(l => !l.compte)) throw new Error("Un compte manque dans l'écriture proposée.");
         if ((pr.verif || []).some(x => x[0] === "ko")) throw new Error("Corrigez d'abord les points en rouge du contrôle de l'écriture.");
         S.assurerComptes(pr.lignes.map(l => l.compte));
-        const pc = S.enregistrerPiece({ jrn: pr.jrn, date: a.date, lib: pr.lib, ref: a.numero || "", lignes: pr.lignes, scan: { mecef: a.codeMecef || "", nim: a.nim || "", compteurs: a.compteurs || "", existenceDGI: (a.mecefVerif || {}).statut || "", sources: a.traces || [], lignes: (a.lignesDetail || []).slice(0, 200), derogations: a.derogations || null, textes: (a.references || []).map(r => r.source + " " + r.ref + " : " + r.objet).slice(0, 12), source: pr.source || "moteur" } }, "brouillon");
+        const pc = S.enregistrerPiece({ jrn: pr.jrn, date: a.date, lib: pr.lib, ref: a.numero || "", lignes: pr.lignes, scan: { mecef: a.codeMecef || "", nim: a.nim || "", compteurs: a.compteurs || "", existenceDGI: (a.mecefVerif || {}).statut || "", sources: a.traces || [], lignes: (a.lignesDetail || []).slice(0, 200), derogations: a.derogations || null, textes: (pr.textes || []).map(r => r.source + " " + r.ref + " : " + r.objet).slice(0, 12), source: pr.source || "moteur" } }, "brouillon");
         if (st.apercu || a.image) { try { await S.joindreJustif(pc.id, a.image || st.apercu, { nom: st.nomFichier || "pièce scannée", type: "image/jpeg", le: new Date().toISOString() }); } catch (x) {} }
         let rg = null; if (pr.regul && a.regulCloture !== false) { S.assurerComptes(pr.regul.lignes.map(l => l.compte)); rg = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: pr.regul.date, lib: "Charges constatées d'avance · " + pr.lib, ref: a.numero || "", lignes: pr.regul.lignes.map(l => ({ ...l, lib: "CCA · " + pr.lib })) }, "brouillon"); }
         U.toast("Brouillon " + pc.num + " créé" + (rg ? " (et régularisation " + rg.num + ")" : "") + ". Contrôlez-le puis validez-le.");

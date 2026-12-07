@@ -795,6 +795,12 @@
     // bulletins de paie de l'exercice comptabilisés
     const bulNC = Object.values(d.bulletins || {}).filter(b => b && !b._del && b.date >= d.exoDebut && b.date <= d.exoFin && !(b.piece && d.pieces[b.piece] && !d.pieces[b.piece]._del));
     add(!bulNC.length, "attention", "Bulletins de paie de l'exercice comptabilisés", bulNC.map(b => b.periode + " · " + ((d.employes || {})[b.employe] || {}).nom + " : net " + E.fmt(b.net)));
+    // bulletins en double (même salarié, même période), par exemple générés sur deux postes à la fois
+    { const vu = {}; const dbl = []; for (const b of Object.values(d.bulletins || {})) { if (!b || b._del) continue; const k = b.employe + "|" + b.periode; if (vu[k]) dbl.push(b.periode + " · " + (((d.employes || {})[b.employe] || {}).nom || b.employe)); vu[k] = 1; }
+      add(!dbl.length, "attention", "Un seul bulletin par salarié et par mois", dbl); }
+    // stocks : une quantité négative révèle une sortie sans stock (ventes saisies en même temps sur plusieurs postes, entrée oubliée)
+    { const neg = Object.values(d.articles || {}).filter(a => a && !a._del && !a.service).map(a => [a, E.stockEtat(d, a.id)]).filter(([, st]) => st.qte < -1e-9);
+      add(!neg.length, "attention", "Aucun stock négatif", neg.map(([a, st]) => (a.code || "") + " " + (a.des || "") + " : " + E.fmt(st.qte, 2))); }
     // dotations du registre des immobilisations comptabilisées
     const an = +d.exoFin.slice(0, 4); const immos = Object.values(d.immos || {}).filter(i => i && !i._del && !i.cession);
     const sansDot = immos.filter(i => { const a = E.amortExercice(i, an); return a.dot > 0.5 && !((i.dotations || {})[an] && d.pieces[i.dotations[an]] && !d.pieces[i.dotations[an]]._del); });

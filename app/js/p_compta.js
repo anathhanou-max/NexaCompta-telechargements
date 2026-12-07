@@ -239,13 +239,16 @@
       onSave: (_v, _a, md) => [...md.querySelectorAll("[data-g]:checked")].map(x => +x.dataset.g) });
     if (!v || !v.length) return false;
     const used = new Set(); for (const p of S.vals("pieces")) for (const l of p.lignes) if (l.lettre) used.add(l.lettre);
-    const code = k => { let s = ""; k++; while (k > 0) { k--; s = String.fromCharCode(65 + k % 26) + s; k = Math.floor(k / 26); } return s; }; let n = 0;
+    const sfx = P.suffixeLettre(D); const code = k => { let s = ""; k++; while (k > 0) { k--; s = String.fromCharCode(65 + k % 26) + s; k = Math.floor(k / 26); } return s + sfx; }; let n = 0;
     const maj = {};
     for (const k of v) { while (used.has(code(n))) n++; const c = code(n); used.add(c); for (const l of G[k].lignes) { const pc = maj[l.pid] = maj[l.pid] || JSON.parse(JSON.stringify(D.pieces[l.pid])); pc.lignes[l.i].lettre = c; } }
     for (const pid in maj) S.put("pieces", maj[pid], { silent: true });
     U.toast(v.length + " lettrage(s) appliqué(s)."); return true;
   };
-  P.prochaineLettre = D => { const used = new Set(); for (const p of S.vals("pieces")) for (const l of p.lignes) if (l.lettre) used.add(l.lettre); let n = 0; const code = k => { let s = ""; k++; while (k > 0) { k--; s = String.fromCharCode(65 + k % 26) + s; k = Math.floor(k / 26); } return s; }; while (used.has(code(n))) n++; return code(n); };
+  // dossier partagé : le code de lettrage porte la lettre du poste (AAb), pour que deux postes qui lettrent en même temps
+  // ne donnent jamais le même code à deux lettrages différents
+  P.suffixeLettre = D => { const m = S.app.dossiers[D.id] || {}; return m.partage && m.codePoste ? String(m.codePoste).toLowerCase() : ""; };
+  P.prochaineLettre = D => { const used = new Set(); for (const p of S.vals("pieces")) for (const l of p.lignes) if (l.lettre) used.add(l.lettre); let n = 0; const sfx = P.suffixeLettre(D); const code = k => { let s = ""; k++; while (k > 0) { k--; s = String.fromCharCode(65 + k % 26) + s; k = Math.floor(k / 26); } return s + sfx; }; while (used.has(code(n))) n++; return code(n); };
 
   // ================= BALANCE =================
   P.bal = { render(host) {
@@ -379,7 +382,7 @@
         // contre-passations prévues au 1er jour du nouvel exercice (écarts de conversion…)
         const ext = (D.extournes || []).filter(x => x.date >= suiv.d1 && x.date <= suiv.d2 && (!x.source || (D.pieces[x.source] && !D.pieces[x.source]._del))); // régularisation supprimée : pas de contre-passation
         if (ext.length) { const ids = []; for (const x of ext) { const src = x.source && D.pieces[x.source]; if (src) x.lignes = src.lignes.map(l => ({ ...l, d: E.num(l.c), c: E.num(l.d), lib: "Contre-passation · " + (l.lib || src.lib) })); // suit les corrections apportées au brouillon
-            S.assurerComptes(x.lignes.map(l => l.compte)); ids.push(S.enregistrerPiece({ jrn: x.jrn, date: x.date, lib: x.lib, lignes: x.lignes, origine: x.origine || { type: "Contre-passation" } }, "valide").id); }
+            S.assurerComptes(x.lignes.map(l => l.compte)); ids.push(S.enregistrerPiece({ jrn: x.jrn, date: x.date, lib: x.lib, lignes: x.lignes, origine: x.origine || (x.source ? { type: "Contre-passation", id: "ext-" + x.source, num: x.date } : { type: "Contre-passation" }) }, "valide").id); }
           clos[clos.length - 1].extournes = ext; clos[clos.length - 1].piecesExtournes = ids; S.setMeta({ exercicesClos: clos, extournes: (D.extournes || []).filter(x => !ext.includes(x)) }); }
         U.toast("Exercice clôturé. Nouvel exercice ouvert."); A.refresh();
       }

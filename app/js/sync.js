@@ -447,7 +447,10 @@
     let cursor = 0; do { const r = await B().sync({ dossier: D.id, cursor, ops: [], device: "__verification__" }); S.appliquerDistant(D2, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
     if (!D2.exoDebut) throw new Error("Dossier incomplet sur le serveur : réparation annulée.");
     if (S.oplog.length) return false; // une saisie a eu lieu pendant le rechargement : on réessaiera
-    for (const c of S.COLS) D[c] = D2[c]; S.META_KEYS.forEach(k => { if (k in D2) D[k] = D2[k]; }); D._u = D2._u; D.__rev = (D.__rev || 0) + 1;
+    // saisies de ce poste que le serveur n'a pas acceptées (période verrouillée entre-temps, droits retirés…) : elles ne
+    // disparaissent pas sans trace, elles sont mises de côté pour être revues ou ressaisies
+    const rejets = []; for (const c of S.COLS) for (const [id, r] of Object.entries(D[c] || {})) { if (!r || r._del) continue; const sv = D2[c][id]; if (!sv || (+r._u || 0) > (+sv._u || 0)) rejets.push({ col: c, id, rec: r, serveur: sv || null, le: new Date().toISOString() }); }
+    if (rejets.length) { const k = "rejets_" + D.id; const anc = (await S.rawGet("app", k)) || []; await S.rawPut("app", k, anc.concat(rejets).slice(-500)); Y.nbRejets = (anc.length + rejets.length); } S.META_KEYS.forEach(k => { if (k in D2) D[k] = D2[k]; }); D._u = D2._u; D.__rev = (D.__rev || 0) + 1;
     const m = S.app.dossiers[D.id]; m.cursor = cursor; await S.saveApp(); S.dirty = true; await S.flush(); return true;
   };
   Y.verifierCoherence = async (D, force) => {
@@ -458,9 +461,11 @@
     if (!srv || +srv.seq > +(m.cursor || 0)) { await S.saveApp(); return null; } // d'autres modifications arrivent : la prochaine synchronisation vérifiera
     const loc = await Y.empreinteLocale(D);
     if (loc.n === +srv.n && loc.h === srv.h) { m.coherent = new Date().toISOString(); await S.saveApp(); return true; }
-    const ok = await Y.reparer(D); if (ok) { m.repare = new Date().toISOString(); await S.saveApp(); U.toast("Dossier remis à jour depuis le serveur : ce poste a maintenant exactement les mêmes informations que les autres.", "info"); APP.refresh(); }
+    const ok = await Y.reparer(D); if (ok) { m.repare = new Date().toISOString(); await S.saveApp(); U.toast("Dossier remis à jour depuis le serveur : ce poste a maintenant exactement les mêmes informations que les autres." + (Y.nbRejets ? " Des saisies non acceptées par le serveur sont à revoir dans Paramètres › Synchronisation." : ""), "info"); APP.refresh(); }
     return false;
   };
+  Y.rejets = async (id) => (await S.rawGet("app", "rejets_" + id)) || [];
+  Y.majRejets = async (id, L) => S.rawPut("app", "rejets_" + id, L);
   Y.choisirDistant = async () => {
     try {
       const L = (await B().mesDossiers()).filter(x => !S.app.dossiers[x.id]);

@@ -598,7 +598,8 @@
     // nature habituelle du fournisseur (retenue lors des écritures précédentes) : appliquée si la pièce ne détaille pas ses lignes
     const tH = ["achat", "immo"].includes(a.sens) && (D.tiers || {})[SC.trouverTiers(D, a)];
     if (tH && SC.CAT[tH.scanCat] && tH.scanCat !== a.categorie) { if (!a.categorie && !(a.lignesDetail || []).some(l => l.categorie)) { a.noteHabitude = "Nature habituelle de " + tH.nom + " appliquée : " + SC.CAT[tH.scanCat].l + "."; a.categorie = tH.scanCat; } else a.noteHabitude = "Pour information, " + tH.nom + " est habituellement classé en : " + SC.CAT[tH.scanCat].l + " (nature lue sur cette pièce : " + ((SC.CAT[a.categorie] || {}).l || "par ligne") + ")."; }
-    if (a.comptabilisable == null) a.comptabilisable = !!(a.ttc || a.ht);
+    // photo non lue (service en ligne en échec) : la pièce reste à traiter, on ne la déclare pas « non comptabilisable »
+    if (a.comptabilisable == null) a.comptabilisable = !!(a.ttc || a.ht) || !!(a.erreurLecture && fichier);
     if (!a.date) a.date = E.today();
     if (!a.paiement) a.paiement = "credit";
     if (fichier && !estPdf && !a.ttc && !a.ht && !a.codeMecef && !(indices && indices.ttc)) { a.illisible = true; traces.push("photo non lue : indiquez le montant TTC (l'analyse en ligne lit les photos quand l'éditeur l'a activée)"); }

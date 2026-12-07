@@ -101,6 +101,7 @@
     },
     creerDossier: b => SupaB.rpc("nexa_creer_dossier", { p_id: b.id, p_nom: b.nom || null, p_pays: b.pays || null, p_ref: b.ref || null, p_device: b.device, p_rejoindre: !!b.rejoindre }),
     mesDossiers: () => SupaB.rpc("nexa_mes_dossiers", {}),
+    empreinte: id => SupaB.rpc("nexa_empreinte", { p_dossier: id }),
     sync: b => SupaB.rpc("nexa_sync", { p_dossier: b.dossier, p_cursor: b.cursor || 0, p_ops: b.ops || [], p_device: b.device, p_push_only: !!b.pushOnly }),
     licence: (action, b) => SupaB.fonction("licence", { action, ...b }),
     essai: d => SupaB.rpc("nexa_essai", { p_debut: d }),
@@ -410,6 +411,8 @@
         if (!j.plus && !S.oplog.length) break;
       } while (true);
       m.derniereSynchro = new Date().toISOString(); Y.erreur = ""; await S.saveApp(); S.dirty = true; await S.flush();
+      if (recu) m.activiteAutres = Date.now();
+      setTimeout(() => Y.verifierCoherence(D).catch(() => {}), 1500);
       if (recu && !document.querySelector(".modal") && !location.hash.startsWith("#/sai")) { U.majDatalists(); APP.refresh(); }
       else APP.majSync();
     } catch (e) { Y.erreur = e.message; APP.majSync(); if (force) throw e; }
@@ -418,7 +421,10 @@
 
   setInterval(() => { try { Y.synchroniserJustifs(); } catch (e) {} }, 120000);
   Y.demarrer = () => { setTimeout(() => Y.synchroniserJustifs(), 4000); Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
-    clearInterval(Y._iv); Y._iv = setInterval(() => Y.synchroniser(), 30000);
+    // rythme adaptatif : toutes les 10 s quand d'autres postes travaillent sur le dossier, 30 s sinon, rien quand la fenêtre est cachée
+    clearInterval(Y._iv); Y._tic = 0; Y._iv = setInterval(() => { Y._tic++; const m = S.cur && S.app.dossiers[S.cur.id] || {}; const actif = m.activiteAutres && Date.now() - m.activiteAutres < 5 * 60000;
+      if (typeof document !== "undefined" && document.hidden) return; if (actif || Y._tic % 3 === 0) Y.synchroniser(); }, 10000);
+    if (!Y._visible && typeof document !== "undefined") { Y._visible = true; document.addEventListener("visibilitychange", () => { if (!document.hidden) Y.synchroniser(); }); }
     Y.auto().then(() => Y.synchroniser()); if (!Y._enLigneEcoute) { Y._enLigneEcoute = true; window.addEventListener("online", () => Y.auto().then(() => Y.synchroniser())); }
     S.listeners.push(() => { clearTimeout(Y._deb); Y._deb = setTimeout(() => Y.synchroniser(), 4000); });
     if (S.app.achatEnCours && navigator.onLine && Y.cloud()) Y.verifierAchat().then(j => { if (j && j.statut === "approved") { U.toast("Paiement confirmé : licence " + j.offre + " activée."); APP.refresh(); } }).catch(() => {});
@@ -426,6 +432,35 @@
   };
 
   // récupérer un dossier en ligne sur ce poste
+  // ---------- cohérence avec le serveur : les mêmes informations sur tous les postes ----------
+  // Empreinte du dossier : chaque enregistrement (collection, identifiant, heure de version), trié, puis SHA-256. Le serveur
+  // calcule la même. Si elles diffèrent alors que tout est synchronisé, le poste recharge le dossier depuis le serveur, qui
+  // fait foi (modification refusée, version écrasée, interruption pendant un envoi…).
+  Y.empreinteLocale = async (D) => {
+    const L = []; for (const c of S.COLS) for (const [id, r] of Object.entries(D[c] || {})) if (r) L.push([c, id, String(Math.trunc(+r._u || 0))]);
+    L.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+    const txt = L.map(x => x.join("/")).join("\n"); const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+    return { n: L.length, h: [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, "0")).join("") };
+  };
+  Y.reparer = async (D) => {
+    const D2 = { id: D.id, nom: D.nom, _u: 0 }; S.COLS.forEach(c => D2[c] = {});
+    let cursor = 0; do { const r = await B().sync({ dossier: D.id, cursor, ops: [], device: "__verification__" }); S.appliquerDistant(D2, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
+    if (!D2.exoDebut) throw new Error("Dossier incomplet sur le serveur : réparation annulée.");
+    if (S.oplog.length) return false; // une saisie a eu lieu pendant le rechargement : on réessaiera
+    for (const c of S.COLS) D[c] = D2[c]; S.META_KEYS.forEach(k => { if (k in D2) D[k] = D2[k]; }); D._u = D2._u; D.__rev = (D.__rev || 0) + 1;
+    const m = S.app.dossiers[D.id]; m.cursor = cursor; await S.saveApp(); S.dirty = true; await S.flush(); return true;
+  };
+  Y.verifierCoherence = async (D, force) => {
+    const m = S.app.dossiers[D.id] || {}; if (!m.partage || S.oplog.length || !navigator.onLine) return null;
+    if (!force && m.derniereVerif && Date.now() - m.derniereVerif < 10 * 60000) return null;
+    let srv; try { srv = await B().empreinte(D.id); } catch (e) { return null; } // serveur pas encore à jour (migration) : sans effet
+    m.derniereVerif = Date.now();
+    if (!srv || +srv.seq > +(m.cursor || 0)) { await S.saveApp(); return null; } // d'autres modifications arrivent : la prochaine synchronisation vérifiera
+    const loc = await Y.empreinteLocale(D);
+    if (loc.n === +srv.n && loc.h === srv.h) { m.coherent = new Date().toISOString(); await S.saveApp(); return true; }
+    const ok = await Y.reparer(D); if (ok) { m.repare = new Date().toISOString(); await S.saveApp(); U.toast("Dossier remis à jour depuis le serveur : ce poste a maintenant exactement les mêmes informations que les autres.", "info"); APP.refresh(); }
+    return false;
+  };
   Y.choisirDistant = async () => {
     try {
       const L = (await B().mesDossiers()).filter(x => !S.app.dossiers[x.id]);

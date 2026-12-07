@@ -211,12 +211,25 @@
   window.addEventListener("beforeunload", () => { if (S.dirty) S.flush(); });
 
   // ---------- numérotation ----------
+  // numérotation : pièces (journaux, brouillons) et factures ont une suite unique pour tout le dossier (VE-000012), quel que
+  // soit le poste ; si deux postes proposent le même numéro, le serveur le laisse au premier validé et donne le suivant à
+  // l'autre. Les codes qui servent d'identifiant d'enregistrement (employés, articles, immobilisations) gardent le code du
+  // poste, car un identifiant ne peut pas être renuméroté après coup.
+  const SERIES_GLOBALES = /^(P.+|BR|FV|AVV|DV|FA|AVA)$/;
+  const COL_SERIE = c => /^(FV|AVV|DV|FA|AVA)$/.test(c) ? "factures" : "pieces";
+  const maxSerie = (d, col, prefixe) => { let m = 0; const L = prefixe.length; for (const r of Object.values(d[col] || {})) { if (!r || r._del || !r.num || !r.num.startsWith(prefixe)) continue; const x = r.num.slice(L); if (/^\d+$/.test(x) && +x > m) m = +x; } return m; };
+  // clé de compteur d'un numéro reçu d'un autre poste (pour que la suite locale reparte au-delà)
+  const PREF_FAC = { "FV-": "FV", "AV-": "AVV", "DV-": "DV", "FA-": "FA", "AF-": "AVA" };
+  S.cleSerie = (col, rec) => { const m = /^(.*-)(\d+)$/.exec((rec && rec.num) || ""); if (!m) return null; const k = col === "factures" ? PREF_FAC[m[1]] : m[1] === "BR-" ? "BR" : rec.jrn && m[1] === rec.jrn + "-" ? "P" + rec.jrn : null; return k ? [k, +m[2]] : null; };
   S.prochainNumero = (cle, prefixe, largeur = 6) => {
     const d = S.cur; const seq = Object.assign({}, d.seq || {});
-    const dev = S.app.dossiers[d.id] && S.app.dossiers[d.id].partage ? (S.app.dossiers[d.id].codePoste || "") : "";
+    const globale = SERIES_GLOBALES.test(cle);
+    const dev = !globale && S.app.dossiers[d.id] && S.app.dossiers[d.id].partage ? (S.app.dossiers[d.id].codePoste || "") : "";
     const k = cle + (dev ? "-" + dev : "");
-    seq[k] = (seq[k] || 0) + 1; d.seq = seq; S.setMetaSilencieux();
-    return prefixe + (dev ? dev + "-" : "") + String(seq[k]).padStart(largeur, "0");
+    // la suite repart du plus grand numéro connu (reçus des autres postes compris), jamais en arrière
+    const n = (k in seq || !globale ? seq[k] || 0 : maxSerie(d, COL_SERIE(cle), prefixe)) + 1;
+    seq[k] = n; d.seq = seq; S.setMetaSilencieux();
+    return prefixe + (dev ? dev + "-" : "") + String(n).padStart(largeur, "0");
   };
   S.setMetaSilencieux = () => { const d = S.cur; const rec = { id: "meta", _u: Date.now() }; META_KEYS.forEach(k => rec[k] = d[k]); logOp("meta", rec); S.touch(); };
 
@@ -258,8 +271,8 @@
     // numérotation : le brouillon a un numéro provisoire ; le numéro définitif, continu par journal, est donné à la validation
     // (AUDCIF art. 20 et 22 : ni blanc ni insertion intercalaire dans la suite des écritures validées)
     const definitif = n => n && !/^BR-/.test(n);
-    if (p.statut === "valide" && (!definitif(p.num) || (old && old.jrn !== p.jrn))) p.num = S.prochainNumero("P" + p.jrn, p.jrn + "-");
-    else if (p.statut !== "valide" && !p.num) p.num = S.prochainNumero("BR", "BR-");
+    if (p.statut === "valide" && (!definitif(p.num) || (old && old.jrn !== p.jrn))) { p.num = S.prochainNumero("P" + p.jrn, p.jrn + "-"); p.numLe = Date.now(); }
+    else if (p.statut !== "valide" && !p.num) { p.num = S.prochainNumero("BR", "BR-"); p.numLe = Date.now(); }
     if (p.statut === "valide" && !p.valideLe) { p.valideLe = new Date().toISOString(); p.validePar = user(); }
     p.lignes = p.lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c)).map(l => ({ compte: String(l.compte || "").trim(), tiers: l.tiers || "", lib: l.lib || "", d: E.round(E.num(l.d), 6), c: E.round(E.num(l.c), 6), lettre: l.lettre || "", ...(l.proj ? { proj: l.proj, lb: l.lb || "" } : {}), ...(l.ana ? { ana: String(l.ana).trim().toUpperCase() } : {}) }));
     if (p.statut === "valide") p.empreinte = E.empreintePiece(p).slice(0, 32);
@@ -332,8 +345,17 @@
     const conflits = []; const pendants = new Map(); for (const o of (enAttente || S.oplog || [])) pendants.set(o.col + "/" + o.id, o);
     for (const op of ops) {
       if (op.dev === S.app.device.id) continue;
-      if (op.col === "meta") { if ((op.rec._u || 0) > (d._u || 0)) { META_KEYS.forEach(k => { if (k in op.rec) d[k] = op.rec[k]; }); d._u = op.rec._u; } continue; }
+      if (op.col === "meta") {
+        // les compteurs de numérotation ne reculent jamais : chaque poste garde le plus grand numéro connu pour chaque clé
+        // (sinon deux postes travaillant en même temps pourraient se renvoyer un compteur ancien et produire un doublon)
+        const seq = { ...(d.seq || {}) }; for (const [k, v] of Object.entries(op.rec.seq || {})) seq[k] = Math.max(+seq[k] || 0, +v || 0);
+        // contre-passations prévues : réunion des deux listes (une régularisation créée sur un autre poste n'efface pas les nôtres)
+        const cle = x => (x.source || "") + "|" + x.date + "|" + x.lib; const ext = new Map(); for (const x of [...(d.extournes || []), ...(op.rec.extournes || [])]) if (x) ext.set(cle(x), x);
+        if ((op.rec._u || 0) > (d._u || 0)) { META_KEYS.forEach(k => { if (k in op.rec) d[k] = op.rec[k]; }); d._u = op.rec._u; }
+        d.seq = seq; if (ext.size || d.extournes) d.extournes = [...ext.values()].filter(x => !x.source || !d.pieces || !d.pieces[x.source] || !d.pieces[x.source]._del);
+        continue; }
       if (!d[op.col]) d[op.col] = {};
+      if (op.col === "pieces" || op.col === "factures") { const ks = S.cleSerie(op.col, op.rec); if (ks && !op.rec._del && (d.seq || {})[ks[0]] < ks[1]) d.seq = { ...d.seq, [ks[0]]: ks[1] }; }
       const loc = d[op.col][op.id]; const pend = pendants.get(op.col + "/" + op.id);
       if (!loc || (op.rec._u || 0) >= (loc._u || 0)) {
         if (pend && loc && !loc._del && !op.rec._del) conflits.push({ col: op.col, id: op.id, local: loc, distant: op.rec, gagnant: "distant" });

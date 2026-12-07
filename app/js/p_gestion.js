@@ -56,7 +56,7 @@
       if (a === "print") P.facImprimer(f);
       if (a === "send") { if (f.nature !== "DV" && f.statut !== "Comptabilisée" && !(await U.confirm("Ce document est encore en brouillon. L'envoyer quand même ?", "Envoyer"))) return; return ENVOI.envoyer("facture", f); }
       if (a === "relance") { if (f.statut !== "Comptabilisée" || f.nature !== "FAC") throw new Error("Seule une facture comptabilisée peut être relancée."); if (E.facReste(D, f) <= 0.005) throw new Error("Cette facture est entièrement payée."); return ENVOI.envoyer("relance", f); }
-      if (a === "tofac") { if (f.statut === "Transformé") throw new Error("Devis déjà transformé."); const nf = JSON.parse(JSON.stringify(f)); delete nf.id; delete nf._u; delete nf._c; nf.nature = "FAC"; nf.num = S.prochainNumero("FV", "FV-"); nf.statut = "Brouillon"; nf.date = dateDefaut(); nf.echeance = E.addDays(nf.date, 30); nf.devis = f.id; S.put("factures", nf); S.put("factures", { ...f, statut: "Transformé" }); U.toast("Facture " + nf.num + " créée depuis le devis."); P._facTab.V = 0; A.refresh(); }
+      if (a === "tofac") { if (f.statut === "Transformé") throw new Error("Devis déjà transformé."); const nf = JSON.parse(JSON.stringify(f)); delete nf.id; delete nf._u; delete nf._c; nf.nature = "FAC"; nf.num = S.prochainNumero("FV", "FV-"); nf.numLe = Date.now(); nf.statut = "Brouillon"; nf.date = dateDefaut(); nf.echeance = E.addDays(nf.date, 30); nf.devis = f.id; S.put("factures", nf); S.put("factures", { ...f, statut: "Transformé" }); U.toast("Facture " + nf.num + " créée depuis le devis."); P._facTab.V = 0; A.refresh(); }
       if (a === "del") { if (window.EMECEF && EMECEF.normalisee(f)) throw new Error("Facture normalisée : elle ne peut pas être supprimée (archivage légal). Établissez un avoir."); if (f.statut === "Comptabilisée") throw new Error("Document comptabilisé : décomptabilisez-le avant de le supprimer."); if (!(await U.confirm("Supprimer " + NATURE[f.nature].toLowerCase() + " " + f.num + " ?", "Supprimer", true))) return; S.del("factures", id); A.refresh(); }
     });
   } });
@@ -128,7 +128,7 @@
         f.lignes = f.lignes.filter(l => (l.des || "").trim() || l.article || E.num(l.pu));
         if (!f.lignes.length) return "Ajoutez au moins une ligne.";
         for (const [i, l] of f.lignes.entries()) { if (!(l.des || "").trim()) return "Ligne " + (i + 1) + " : désignation manquante."; if (!(E.num(l.qte) > 0)) return "Ligne " + (i + 1) + " : quantité invalide (nombre supérieur à 0)."; if (E.num(l.pu) < 0) return "Ligne " + (i + 1) + " : prix invalide."; if (E.num(l.remise) < 0 || E.num(l.remise) > 100) return "Ligne " + (i + 1) + " : remise entre 0 et 100."; if (l.tva !== "" && l.tva != null && (E.num(l.tva) < 0 || E.num(l.tva) > 100)) return "Ligne " + (i + 1) + " : TVA entre 0 et 100."; }
-        if (!f.num) f.num = P.facNumero(type, f.nature);
+        if (!f.num) { f.num = P.facNumero(type, f.nature); f.numLe = Date.now(); }
         const saved = S.put("factures", f);
         if (act === "okpost") { try { P.facPoster(saved); } catch (e) { U.toast("Enregistré en brouillon, mais : " + e.message, "err"); } }
         else U.toast(NATURE[f.nature] + " " + f.num + " enregistré(e).");

@@ -324,8 +324,10 @@
       if (limB) { const em = limB.dataset.limites; const cur = (await SYNC.admin("liste", { q: em, page: 0, taille: 10 })).limites || {}; const l = cur[em] || {}; let ok = false;
         await U.modal({ title: "Limites du compte " + em, sub: "Laissez vide pour garder la limite de l'offre. Les appareils s'appliquent tout de suite aux licences du compte ; utilisateurs et entités sont contrôlés par le serveur.", w: 560,
           fields: [{ k: "postes", l: "Appareils (postes) autorisés", t: "num", v: l.postes ?? "", ph: "offre : " + (l.licence_postes ?? "—"), w: "q" }, { k: "utilisateurs", l: "Utilisateurs invités autorisés", t: "num", v: l.utilisateurs ?? "", ph: "illimité", w: "q" }, { k: "entites", l: "Entités (dossiers) autorisées", t: "num", v: l.entites ?? "", ph: "offre", w: "q" },
+            { k: "illimite", l: "Tout illimité (entités, utilisateurs et postes sans limite pratique)", t: "chk", v: l.postes >= 100000 && l.entites >= 1000000, w: "full" },
             { k: "note", l: "Note (motif, facture…)", v: l.note || "", w: "full" }],
-          ok: "Enregistrer", onSave: async v => { try { await SYNC.admin("definir_limites", { email: em, postes: v.postes, utilisateurs: v.utilisateurs, entites: v.entites, note: v.note }); ok = true; return true; } catch (ex) { return ex.message; } } });
+          onChange: (k, x, md) => { if (k === "illimite" && x) { md.querySelector("[name=postes]").value = 100000; md.querySelector("[name=utilisateurs]").value = 100000; md.querySelector("[name=entites]").value = 1000000; } },
+          ok: "Enregistrer", onSave: async v => { if (v.illimite) { v.postes = 100000; v.utilisateurs = 100000; v.entites = 1000000; } try { await SYNC.admin("definir_limites", { email: em, postes: v.postes, utilisateurs: v.utilisateurs, entites: v.entites, note: v.note }); ok = true; return true; } catch (ex) { return ex.message; } } });
         if (ok) { U.toast("Limites enregistrées. Elles s'appliquent à la prochaine vérification de licence des appareils."); await afficher(); } return; }
       if (b && b.dataset.act === "backup") {
         b.disabled = true;

@@ -149,6 +149,9 @@
   E.interdits = d => { const s = (typeof window !== "undefined" && window.STORE && window.STORE.session) || {}; const u = d.users && d.users[s.email]; if (!u || u._del || ["Propriétaire", "Administrateur"].includes(u.role)) return []; return (u.comptesInterdits || []).map(x => String(x).trim()).filter(Boolean); };
   E.compteInterdit = (d, c) => { const I = E.interdits(d); return !!I.length && I.some(x => String(c || "").startsWith(x)); };
   E.clotureAvant = (d, d2) => { let c = ""; for (const x of d.exercicesClos || []) if (x.fin < d2 && x.fin > c) c = x.fin; return c; };
+  // une date appartient à l'exercice affiché : à partir de son début (les pièces saisies d'avance sur l'exercice suivant
+  // restent visibles tant qu'il n'est pas ouvert) ; en consultation d'un exercice clos, bornée à sa fin
+  E.dansExo = (d, date, consultation) => !!date && date >= d.exoDebut && (!consultation || date <= d.exoFin);
   E.lignesPour = (d, d2) => { const c = E.clotureAvant(d, d2); const L = E.lignes(d); return c ? L.filter(l => l.date > c) : L; };
   E.pieceTotaux = p => { let td = 0, tc = 0; for (const l of p.lignes) { td += E.num(l.d); tc += E.num(l.c); } return { td, tc, ecart: E.round(td - tc, 2) }; };
   E.verifierPiece = (d, p) => {

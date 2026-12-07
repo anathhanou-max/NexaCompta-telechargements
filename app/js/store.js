@@ -278,7 +278,7 @@
     if (p.statut === "valide") p.empreinte = E.empreintePiece(p).slice(0, 32);
     const r = S.put("pieces", p); if (p.statut === "valide" && (!old || old.statut !== "valide")) S.audit("Validation", "pieces", r); return r;
   };
-  S.posterAuto = (ecr, origine) => (S.assurerComptes(ecr.lignes.map(l => l.compte)), S.enregistrerPiece({ jrn: ecr.jrn, date: ecr.date, lib: ecr.lib, lignes: ecr.lignes, origine, ref: origine && origine.num }, "valide"));
+  S.posterAuto = (ecr, origine) => (S.assurerComptes(ecr.lignes.map(l => l.compte)), S.enregistrerPiece({ jrn: ecr.jrn, date: ecr.date, lib: ecr.lib, lignes: ecr.lignes, origine, ref: origine && origine.num, ...(ecr.dateValeur ? { dateValeur: ecr.dateValeur } : {}) }, "valide"));
 
   // ---------- sauvegarde / restauration ----------
   S.exporter = () => JSON.stringify({ format: "nexacompta", version: 1, exporteLe: new Date().toISOString(), essai: S.app.premierLancement, dossier: S.cur }, null, 0);

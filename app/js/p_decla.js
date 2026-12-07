@@ -8,7 +8,12 @@
   const majTypes = D => { const L = F.libelles(D); TYPES = [["TVA", L.TVA], ...(L.AIB ? [["AIB", L.AIB]] : []), ["SAL", L.SAL], ["CNSS", L.CNSS]]; return L; };
   const recDe = (D, type, m) => { const r = (D.declarations || {})[type + "-" + m]; return r && !r._del ? r : null; };
   const pieceOk = (D, id) => id && D.pieces[id] && !D.pieces[id]._del;
-  const moisDefaut = D => { const ms = F.moisExercice(D); const auj = E.today().slice(0, 7); const prec = ms.filter(m => m < auj); return prec.length ? prec[prec.length - 1] : ms[0]; };
+  // calendrier : mois de l'exercice, précédés des trois derniers mois de l'exercice clos qui ne sont pas encore payés
+  // (la TVA, l'AIB et les salaires de décembre se déclarent et se paient en janvier du nouvel exercice)
+  const moisCal = D => { const ms = F.moisExercice(D); if (S.consultation || !(D.exercicesClos || []).length) return ms;
+    let m = ms[0]; const prec = []; for (let i = 0; i < 3; i++) { let [y, mm] = m.split("-").map(Number); mm--; if (mm < 1) { mm = 12; y--; } m = y + "-" + String(mm).padStart(2, "0"); prec.unshift(m); }
+    return [...prec.filter(x => TYPES.some(([t]) => { const r = recDe(D, t, x); return !(r && pieceOk(D, r.paiement)) && actif(t, calc(D, t, x)); })), ...ms]; };
+  const moisDefaut = D => { const ms = moisCal(D); const auj = E.today().slice(0, 7); const prec = ms.filter(m => m < auj); return prec.length ? prec[prec.length - 1] : ms[0]; };
   const calc = (D, type, m) => type === "TVA" ? F.tva(D, m, { creditAnterieur: (recDe(D, "TVA", m) || {}).creditAntForce, retenue: (recDe(D, "TVA", m) || {}).retenue }) : type === "AIB" ? F.aib(D, m) : F.salaires(D, m);
   const montantDu = (type, c) => type === "TVA" ? c.aPayer : type === "AIB" ? c.aPayer : type === "SAL" ? c.dgi : c.cnss;
   const actif = (type, c) => type === "TVA" ? (c.caTaxable + c.caExo + c.collectee + c.deductible) !== 0 : type === "AIB" ? (c.percu + c.supporte) !== 0 : c.effectif > 0;
@@ -23,7 +28,7 @@
   };
 
   P.dec = { render(host) {
-    const D = d(); const ms = F.moisExercice(D); const LIB = majTypes(D); const PR = F.profil(D);
+    const D = d(); const LIB = majTypes(D); const ms = moisCal(D); const PR = F.profil(D);
     if (!TYPES.some(t => t[0] === st.onglet)) st.onglet = "TVA";
     if (!st.mois || !ms.includes(st.mois)) st.mois = moisDefaut(D);
     const m = st.mois, type = st.onglet; const c = calc(D, type, m); const r = recDe(D, type, m); const [stt, cl, ech] = statut(D, type, m);
@@ -102,6 +107,8 @@
     if (r && pieceOk(D, r.liquidation)) { if (!(await U.confirm("La liquidation de " + F.libMois(m) + " est déjà comptabilisée (" + D.pieces[r.liquidation].num + "). La recalculer ? L'ancienne écriture sera remplacée.", "Recalculer"))) return; S.del("pieces", r.liquidation); }
     const ecr = type === "TVA" ? F.tvaEcriture(D, c) : F.patronalesEcriture(D, c);
     if (!ecr.lignes.length || ecr.lignes.every(l => !l.d && !l.c)) throw new Error(type === "TVA" ? "Aucune TVA à liquider ce mois." : "Aucune taxe patronale ce mois (pas de bulletin).");
+    // mois de l'exercice clos : l'écriture est reportée au premier jour de l'exercice ouvert, date de valeur conservée (AUDCIF art. 22)
+    if (ecr.date < D.exoDebut && !S.consultation) { ecr.dateValeur = ecr.date; ecr.date = D.exoDebut; ecr.lib += " (exercice clos, valeur au " + U.d(ecr.dateValeur) + ")"; }
     verifDate(D, ecr.date); S.assurerComptes(ecr.lignes.map(l => l.compte));
     const err = E.verifierPiece(D, ecr); if (err.length) throw new Error(err[0]);
     const pc = S.posterAuto(ecr, { type: type === "TVA" ? "Déclaration TVA" : "Déclaration taxes patronales", num: m });

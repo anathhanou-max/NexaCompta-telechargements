@@ -279,7 +279,7 @@
       const b = e.target.closest("[data-act]"); if (!b) return; e.preventDefault();
       const a = b.dataset.act;
       if (a === "new") { if (!LICENCE.peutCreerEntite()) return U.toast("Votre licence " + LICENCE.offre() + " permet " + LICENCE.limites().entites + " entité(s). Passez à l'offre supérieure dans Licence pour en créer davantage.", "err"); const d = await APP.assistantDossier(); if (d) APP.ouvrirDossier(d.id); }
-      if (a === "demo") { try { const d = await window.DEMO.creer(); APP.ouvrirDossier(d.id); } catch (ex) { console.error(ex); U.toast("Création de la démonstration impossible : " + ex.message, "err"); } }
+      if (a === "demo") { try { const d = await window.DEMO.creer(); await APP.ouvrirDossier(d.id); U.toast("Dossier de démonstration : l'exercice précédent est clôturé, ses soldes sont reportés au 1er janvier (pièce AN), et l'exercice en cours contient des opérations fictives pour montrer chaque module.", "info"); } catch (ex) { console.error(ex); U.toast("Création de la démonstration impossible : " + ex.message, "err"); } }
       if (a === "restore") { const f = await U.lireFichier(".json"); if (!f) return; try { const d = await S.importer(f.texte); U.toast("Dossier restauré : " + d.nom); APP.ecranDossiers(); } catch (ex) { U.toast(ex.message, "err"); } }
       if (a === "logout") APP.deconnecter();
       if (a === "admin") APP.ecranAdmin();

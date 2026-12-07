@@ -6,7 +6,7 @@
   // ================= JOURNAUX =================
   P.jrn = { render(host) {
     const D = d(); const par = {}; const der = {};
-    for (const p of S.vals("pieces")) { par[p.jrn] = (par[p.jrn] || 0) + 1; if (!der[p.jrn] || p.date > der[p.jrn]) der[p.jrn] = p.date; }
+    for (const p of S.vals("pieces").filter(p => E.dansExo(D, p.date, S.consultation))) { par[p.jrn] = (par[p.jrn] || 0) + 1; if (!der[p.jrn] || p.date > der[p.jrn]) der[p.jrn] = p.date; }
     const rows = E.journaux(D, true).map(j => ({ ...j, nb: par[j.code] || 0, der: der[j.code] || "", st: j.actif === false ? "Inactif" : "Actif" }));
     const per = P.periode("jrn");
     host.innerHTML = A.entete("Journaux", "Codes journaux utilisés pour la saisie et les écritures automatiques", [U.btn("+ Nouveau journal", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Activer / désactiver", "sec", "tog"), U.btn("Consulter / imprimer", "sec", "voir"), U.btn("Journal centralisateur", "sec", "centr"), U.btn("Supprimer", "dan", "del")].join("")) +

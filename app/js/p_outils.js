@@ -28,9 +28,14 @@
     const produits = -solde(D, ["70", "71", "72", "73", "75", "77", "82", "84", "86", "88"]);
     const ca = -solde(D, ["70"]);
     const amendes = solde(D, ["647"]);
+    // acomptes d'IS déjà versés (débit du compte de l'État hors écriture d'IS de cet écran) et crédit d'AIB supporté
+    // non imputé, qui s'impute sur l'impôt sur les bénéfices de l'exercice (CGI Bénin, art. 133)
+    const pc0 = r0.piece && D.pieces[r0.piece] && !D.pieces[r0.piece]._del ? D.pieces[r0.piece] : null;
+    const horsEcran = (pref) => solde(D, [pref]) - (pc0 ? pc0.lignes.reduce((x, l) => x + (l.compte.startsWith(pref) ? (+l.d || 0) - (+l.c || 0) : 0), 0) : 0);
+    const cAib = E.liaison(D, 20); const acomptes = horsEcran(compteISAPayer) - (String(cAib).startsWith(compteISAPayer) ? horsEcran(cAib) : 0); const aibCredit = D.pays === "BJ" || !D.pays ? Math.max(0, Math.round(horsEcran(E.liaison(D, 20)))) : 0;
     const st = { taux: r0.taux ?? (pr.is ? pr.is.taux : 30), tauxMin: r0.tauxMin ?? (pr.minimum ? pr.minimum.taux : 0), baseMin: r0.baseMin ?? produits, minimum: r0.minimum ?? 0,
       reintegrations: r0.reintegrations || (amendes > 0 ? [{ lib: "Amendes et pénalités (compte 647)", montant: Math.round(amendes) }] : []), deductions: r0.deductions || [], deficits: r0.deficits || 0,
-      credits: r0.credits ?? Math.max(0, solde(D, ["441", "4449"])) , arrondi: r0.arrondi || 1000 };
+      credits: r0.credits ?? Math.max(0, acomptes) + aibCredit, arrondi: r0.arrondi || 1000 };
     const calc = () => E.calculIS({ resultat: resAvant, reintegrations: st.reintegrations, deductions: st.deductions, deficits: st.deficits, taux: st.taux, ca: st.baseMin, tauxMin: st.tauxMin, minimum: st.minimum, credits: st.credits, arrondi: st.arrondi });
     const pc = r0.piece && D.pieces[r0.piece] && !D.pieces[r0.piece]._del ? D.pieces[r0.piece] : null;
     // impôt déjà passé par d'autres écritures (hors celle de cet écran) : seul le complément est comptabilisé
@@ -49,7 +54,8 @@
           <dt>Base imposable (arrondie)</dt><dd>${U.m(c.base)}</dd><dt>IS au taux de ${U.esc(String(st.taux))} %</dt><dd>${U.m(c.isTaux)}</dd>
           <dt>Minimum d'imposition</dt><dd>${U.m(c.minimum)}</dd><dt>Impôt dû</dt><dd><b>${U.m(c.du)}</b>${c.minimumApplique ? " (minimum)" : ""}</dd>
           ${dejaAutre ? `<dt>IS déjà comptabilisé par ailleurs</dt><dd>${U.m(dejaAutre)}</dd><dt>Complément à comptabiliser</dt><dd><b>${U.m(c.du - dejaAutre)}</b></dd>` : ""}
-          <dt>Reste à payer après acomptes</dt><dd>${U.m(c.reste)}</dd>${c.deficitReportable ? `<dt>Déficit reportable</dt><dd>${U.m(c.deficitReportable)}</dd>` : ""}
+          ${aibCredit ? `<dt>dont crédit d'AIB imputé (art. 133)</dt><dd>${U.m(Math.min(aibCredit, c.du))}</dd>` : ""}
+          ${c.reste >= 0 ? `<dt>Reste à payer après acomptes</dt><dd>${U.m(c.reste)}</dd>` : `<dt>Reste à payer</dt><dd>0</dd><dt>Excédent d'acomptes et d'AIB non imputé</dt><dd>${U.m(-c.reste)}</dd>`}${c.deficitReportable ? `<dt>Déficit reportable</dt><dd>${U.m(c.deficitReportable)}</dd>` : ""}
           <dt>Résultat net après impôt</dt><dd><b>${U.m(resAvant - c.du)}</b></dd></dl>
           ${pc ? `<p class="sm">Écriture d'IS : pièce ${U.esc(pc.num)} du ${U.d(pc.date)} (${U.m((+pc.lignes[0].d || 0) - (+pc.lignes[0].c || 0))}).</p>` : `<p class="mut sm">L'écriture passée au ${U.d(D.exoFin)} : débit ${U.esc(compteIS)} « Impôt sur les sociétés » / crédit ${U.esc(compteISAPayer)} « Impôt sur les sociétés à payer ».</p>`}
           <p class="mut sm">Les taux par défaut viennent du profil fiscal du pays : vérifiez-les avec votre déclaration avant de comptabiliser.</p></div></div>`; };
@@ -71,7 +77,9 @@
         if (!(await U.confirm(mt >= 0 ? `Comptabiliser ${dejaAutre ? "un complément d'impôt" : "un impôt"} de ${U.m(mt)} au ${U.d(D.exoFin)} (${compteIS} / ${compteISAPayer}) ?` : `L'impôt déjà comptabilisé dépasse l'impôt dû de ${U.m(-mt)} : passer l'écriture de régularisation (${compteISAPayer} / ${compteIS}) ?`, "Comptabiliser"))) return;
         const r = recIS(D); if (r && r.piece && D.pieces[r.piece] && !D.pieces[r.piece]._del) S.del("pieces", r.piece);
         let pid = ""; if (mt !== 0) { S.assurerComptes([compteIS, compteISAPayer]);
-          const p = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: D.exoFin, lib: "Impôt sur les sociétés " + an(D), lignes: [{ compte: compteIS, lib: "IS " + an(D), d: mt > 0 ? mt : 0, c: mt < 0 ? -mt : 0 }, { compte: compteISAPayer, lib: "IS " + an(D), d: mt < 0 ? -mt : 0, c: mt > 0 ? mt : 0 }], origine: { type: "IS", num: an(D) } }, "valide"); pid = p.id; }
+          const imp = Math.max(0, Math.min(aibCredit, Math.round(c.du))); const lAib = imp > 0 ? [{ compte: compteISAPayer, lib: "Imputation de l'AIB sur l'IS " + an(D) + " (CGI art. 133)", d: imp, c: 0 }, { compte: E.liaison(D, 20), lib: "Imputation de l'AIB sur l'IS " + an(D) + " (CGI art. 133)", d: 0, c: imp }] : [];
+          S.assurerComptes(lAib.map(l => l.compte));
+          const p = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: D.exoFin, lib: "Impôt sur les sociétés " + an(D), lignes: [{ compte: compteIS, lib: "IS " + an(D), d: mt > 0 ? mt : 0, c: mt < 0 ? -mt : 0 }, { compte: compteISAPayer, lib: "IS " + an(D), d: mt < 0 ? -mt : 0, c: mt > 0 ? mt : 0 }, ...lAib], origine: { type: "IS", num: an(D) } }, "valide"); pid = p.id; }
         sauver({ piece: pid, du: c.du }); U.toast("Écriture d'IS enregistrée."); return P.isc.render(host); }
     });
   } };

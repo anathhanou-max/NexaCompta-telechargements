@@ -12,7 +12,7 @@
     IFRS: ["411","707","44571","401","607","44566","512","531","641","431","421","2183","68111","37","6037","77","671","4421","447","444","645","28183"],
   };
   const LIAISON_COMPLEMENTS = {
-    SYSCOHADA: ["6042","6181","891","444","676","776","1301","1309","121","129","111","112","1181","465","4478","4251","478","479","6971","194","7971"],
+    SYSCOHADA: ["6042","6181","891","441","676","776","1301","1309","121","129","111","112","1181","465","4478","4251","478","479","6971","194","7971"],
     PCG: ["6061","6251","695","444","656","756","120","129","110","119","1061","1063","1068","457","4423","425","476","477","6865","1515","7865"],
     CGNC: ["612","618","670","4457","633","733","118","119","116","116","114","115","115","4465","4457","343","370","470","639","450","739"],
     IFRS: ["606","625","695","447","666","766","120","129","110","119","106","106","106","455","447","467","476","477","686","153","781"],
@@ -57,7 +57,9 @@
   LETTR.PCGMG = LETTR.PCG; LETTR.USGAAP = LETTR.CAGAAP = LETTR.IFRS = { oui: ["40", "41", "42", "43", "44", "45", "46", "47"], non: ["476", "477", "478"] };
   E.lettrableDefaut = (ref, id) => { const r = LETTR[ref] || LETTR.SYSCOHADA; id = String(id || ""); return id.length >= 3 && r.oui.some(p => id.startsWith(p)) && !r.non.some(p => id.startsWith(p)); };
   E.liaisonDefaut = ref => (LIAISON[ref] || LIAISON.SYSCOHADA).slice();
-  E.liaison = (d, k) => (d.liaison && d.liaison[k - 1]) || E.liaisonDefaut(d.ref)[k - 1];
+  E.liaison = (d, k) => { const v = (d.liaison && d.liaison[k - 1]) || E.liaisonDefaut(d.ref)[k - 1];
+    // anciens dossiers SYSCOHADA : l'IS à payer pointait sur 444 (TVA) ; le compte de l'État, impôt sur les bénéfices, est 441
+    return k === 26 && (d.ref || "SYSCOHADA") === "SYSCOHADA" && v === "444" ? "441" : v; };
 
   // ---------- utilitaires ----------
   E.round = (n, dec = 0) => { const p = Math.pow(10, dec); return Math.round((Number(n) || 0) * p + (n >= 0 ? 1e-9 : -1e-9)) / p; };
@@ -169,6 +171,45 @@
     const t = E.pieceTotaux({ lignes: ls });
     if (Math.abs(t.ecart) > 0.004) err.push("Pièce déséquilibrée : débit " + E.fmt(t.td, 2) + " ≠ crédit " + E.fmt(t.tc, 2) + ".");
     return err;
+  };
+
+  // ---------- contrôles professionnels de la saisie (avertissements, la pièce reste enregistrable) ----------
+  // Ce qu'un réviseur relève : compte collectif sans tiers, sens inhabituel, journal incohérent, caisse créditrice,
+  // TVA sans base, doublon, date future, libellé absent. Chaque message dit pourquoi et quoi faire.
+  E.controlesSaisie = (d, p, opts = {}) => {
+    const av = []; const ls = (p.lignes || []).filter(l => l.compte && (E.num(l.d) || E.num(l.c)));
+    const cl = c => String(c || "")[0], deb = l => E.num(l.d) > 0, cre = l => E.num(l.c) > 0;
+    const liaisons = d.liaison || E.liaisonDefaut(d.ref);
+    const collectifs = new Set([liaisons[0], liaisons[3]].filter(Boolean));
+    if (!String(p.lib || "").trim()) av.push("Libellé de la pièce vide : l'AUDCIF (art. 17) demande un libellé qui explique l'opération.");
+    ls.forEach((l, i) => {
+      const c = String(l.compte); const n = i + 1;
+      // compte collectif de tiers sans tiers : le compte auxiliaire (fournisseur, client) ne sera pas suivi
+      if ((collectifs.has(c) || /^(40|41)\d?$/.test(c)) && !l.tiers) av.push("Ligne " + n + " : compte collectif " + c + " sans tiers. Choisissez le client ou le fournisseur, sinon son compte individuel et le lettrage ne seront pas suivis.");
+      // sens inhabituel : charge au crédit, produit au débit (hors rabais, remises, ristournes x9 et variations de stocks)
+      if (cl(c) === "6" && cre(l) && !/^6\d9|^603|^6\d{2}9/.test(c) && p.jrn !== "AN") av.push("Ligne " + n + " : charge " + c + " au crédit. Normal pour un avoir ou une annulation ; sinon, inversez le sens.");
+      if (cl(c) === "7" && deb(l) && !/^7\d9|^73|^7\d{2}9/.test(c) && p.jrn !== "AN") av.push("Ligne " + n + " : produit " + c + " au débit. Normal pour un avoir accordé ; sinon, inversez le sens.");
+    });
+    const j = E.journal(d, p.jrn);
+    if (j && j.type === "Trésorerie" && j.compte && ls.length && !ls.some(l => String(l.compte).startsWith(j.compte))) av.push("Journal de trésorerie " + j.code + " sans son compte " + j.compte + " : une pièce de ce journal mouvemente toujours sa banque ou sa caisse.");
+    if (j && j.type === "Trésorerie" && j.compte) { const autres = ls.filter(l => /^5[2-7]/.test(l.compte) && !String(l.compte).startsWith(j.compte)); if (autres.length) av.push("Mouvement entre deux comptes de trésorerie dans le journal " + j.code + " : passez les virements internes par le compte 585 « Virements de fonds » (un journal pour chaque sortie et chaque entrée).");
+    }
+    if (j && j.type === "Achats" && ls.some(l => cl(l.compte) === "7")) av.push("Journal des achats avec un compte de produits (classe 7) : vérifiez le journal.");
+    if (j && j.type === "Ventes" && ls.some(l => cl(l.compte) === "6")) av.push("Journal des ventes avec un compte de charges (classe 6) : vérifiez le journal.");
+    // TVA récupérable ou collectée sans base imposable dans la pièce
+    if (ls.some(l => /^445/.test(l.compte)) && !ls.some(l => /^[26]/.test(l.compte)) && !ls.some(l => /^(4[0-4][0-35-9]|44[0-46-9])/.test(l.compte) && !/^445/.test(l.compte)) && p.jrn !== "AN") av.push("TVA récupérable sans charge ni immobilisation dans la pièce : vérifiez la base taxable.");
+    if (ls.some(l => /^443/.test(l.compte)) && !ls.some(l => /^7/.test(l.compte)) && !ls.some(l => /^4[01]/.test(l.compte)) && p.jrn !== "AN") av.push("TVA collectée sans vente dans la pièce : vérifiez la base taxable.");
+    // date dans le futur
+    const auj = opts.aujourdhui || (typeof E.today === "function" ? E.today() : ""); if (auj && p.date > auj) av.push("Date de la pièce (" + E.fdate(p.date) + ") postérieure à aujourd'hui.");
+    // caisse créditrice après cette pièce (une caisse ne peut pas avoir un solde négatif)
+    if (ls.some(l => /^57/.test(l.compte) && cre(l))) { const caisses = [...new Set(ls.filter(l => /^57/.test(l.compte)).map(l => l.compte))];
+      for (const c of caisses) { let s0 = 0; for (const x of E.lignes(d, { brouillons: false })) if (x.compte === c && x.date <= p.date && x.pid !== p.id) s0 += E.num(x.d) - E.num(x.c);
+        for (const l of ls) if (l.compte === c) s0 += E.num(l.d) - E.num(l.c);
+        if (s0 < -0.005) av.push("Caisse " + c + " créditrice au " + E.fdate(p.date) + " (" + E.fmt(s0, 0) + ") : une caisse ne peut pas être négative. Une recette n'a pas été enregistrée, ou la date est erronée."); } }
+    // doublon probable : même journal, même référence, même montant
+    if (p.ref) { const t = E.pieceTotaux({ lignes: ls }).td; const dbl = Object.values(d.pieces || {}).find(x => x && !x._del && x.id !== p.id && x.jrn === p.jrn && x.ref && String(x.ref).trim().toUpperCase() === String(p.ref).trim().toUpperCase() && Math.abs(E.pieceTotaux(x).td - t) < 0.01);
+      if (dbl) av.push("Doublon probable : la pièce " + (dbl.num || dbl.id) + " du " + E.fdate(dbl.date) + " a la même référence et le même montant."); }
+    return av;
   };
 
   // ---------- grand livre / balance ----------
@@ -470,10 +511,53 @@
     return { qte: q, valeur: val, cmup: q > 0 ? val / q : E.coutUnitaireAchat(d.articles[artId]) };
   };
 
+  // ---------- encours tiers : balance âgée et prévision de trésorerie ----------
+  // encours ouverts par tiers à une date : les règlements soldent d'abord les factures les plus anciennes (premier entré,
+  // premier sorti) ; le reste dû correspond donc aux pièces les plus récentes. sens "C" : clients (411), "F" : fournisseurs (401).
+  E.encoursTiers = (d, sens, date) => {
+    date = date || E.today(); const pref = sens === "F" ? "401" : "411"; const sg = sens === "F" ? -1 : 1; const par = {};
+    for (const l of E.lignesPour(d, date)) { if (l.date > date || !String(l.compte).startsWith(pref)) continue; const k = l.tiers || l.compte; (par[k] = par[k] || []).push(l); }
+    const out = [];
+    for (const [k, ls] of Object.entries(par)) {
+      const solde = E.round(ls.reduce((x, l) => x + sg * (l.d - l.c), 0), 2); const t = (d.tiers || {})[k]; const delai = E.num((t || {}).delai) || 30;
+      if (Math.abs(solde) < 0.5) continue;
+      const pieces = []; if (solde > 0) { let reste = solde; for (const l of ls.slice().reverse()) { const m = sg * (l.d - l.c); if (m <= 0) continue; const x = Math.min(m, reste); const ech = l.piece.echeance || E.addDays(l.date, delai); pieces.push({ date: l.date, echeance: ech, num: l.num, lib: l.lib, montant: E.round(x, 2) }); reste = E.round(reste - x, 2); if (reste <= 0) break; } }
+      out.push({ tiers: k, nom: t ? t.nom : k, compte: ls[0].compte, solde, avance: solde < 0 ? -solde : 0, pieces, delai });
+    }
+    return out.sort((a, b) => b.solde - a.solde);
+  };
+  E.TRANCHES_AGE = [[0, "Non échu"], [30, "1 à 30 j"], [60, "31 à 60 j"], [90, "61 à 90 j"], [180, "91 à 180 j"], [Infinity, "Plus de 180 j"]];
+  E.balanceAgee = (d, sens, date) => {
+    date = date || E.today(); const T = E.TRANCHES_AGE; const tot = T.map(() => 0); let avances = 0;
+    const lignes = E.encoursTiers(d, sens, date).map(e => { const b = T.map(() => 0); for (const p of e.pieces) { const retard = E.days(p.echeance, date); const i = retard <= 0 ? 0 : T.findIndex((x, j) => j > 0 && retard <= x[0]); b[i] += p.montant; }
+      b.forEach((v, i) => tot[i] += v); avances += e.avance; return { ...e, tranches: b.map(v => E.round(v, 2)), echu: E.round(b.slice(1).reduce((x, v) => x + v, 0), 2) }; });
+    return { date, sens, tranches: T.map(x => x[1]), lignes, totaux: tot.map(v => E.round(v, 2)), total: E.round(tot.reduce((x, v) => x + v, 0), 2), echu: E.round(tot.slice(1).reduce((x, v) => x + v, 0), 2), avances: E.round(avances, 2) };
+  };
+  // prévision de trésorerie mois par mois : trésorerie disponible (52, 53, 57 moins concours bancaires 56), encaissements
+  // clients et décaissements fournisseurs à leur échéance (les retards sont attendus le premier mois), dettes fiscales et
+  // sociales du dernier mois (TVA, AIB, impôt sur salaires, CNSS) au mois suivant, mouvements prévus saisis à la main
+  E.previsionTresorerie = (d, date, nbMois = 6, extra = []) => {
+    date = date || E.today(); const S0 = {}; for (const l of E.lignesPour(d, date)) if (l.date <= date) S0[l.compte] = (S0[l.compte] || 0) + l.d - l.c;
+    const somme = re => Object.entries(S0).filter(([c]) => re.test(c)).reduce((x, [, v]) => x + v, 0);
+    const depart = E.round(somme(/^5[237]/) + somme(/^56/), 2);
+    const mois = []; let m = date.slice(0, 7); for (let i = 0; i < nbMois; i++) { mois.push(m); let [y, mm] = m.split("-").map(Number); mm++; if (mm > 12) { mm = 1; y++; } m = y + "-" + String(mm).padStart(2, "0"); }
+    const idx = dt => { const k = String(dt).slice(0, 7); if (k < mois[0]) return 0; const i = mois.indexOf(k); return i; };
+    const R = mois.map(x => ({ mois: x, clients: 0, fournisseurs: 0, fiscal: 0, autres: 0 }));
+    for (const e of E.encoursTiers(d, "C", date)) for (const p of e.pieces) { const i = idx(p.echeance); if (i >= 0) R[i].clients += p.montant; }
+    for (const e of E.encoursTiers(d, "F", date)) for (const p of e.pieces) { const i = idx(p.echeance); if (i >= 0) R[i].fournisseurs += p.montant; }
+    const tvaNette = Math.max(0, -(somme(/^443/) + somme(/^445/))); // TVA collectée non encore liquidée, nette de la TVA déductible
+    const dettes = Math.max(0, -(somme(/^444/) + somme(/^447/) + somme(/^43/) + somme(/^441/))) + tvaNette;
+    if (dettes > 0 && R[1]) R[1].fiscal += dettes; else if (dettes > 0) R[0].fiscal += dettes;
+    for (const x of extra || []) { const i = idx(x.date); if (i >= 0) R[i].autres += E.num(x.montant); }
+    let solde = depart; for (const r of R) { for (const k of ["clients", "fournisseurs", "fiscal", "autres"]) r[k] = E.round(r[k], 2); r.debut = E.round(solde, 2); solde = solde + r.clients - r.fournisseurs - r.fiscal + r.autres; r.fin = E.round(solde, 2); }
+    return { date, depart, mois: R, minimum: R.reduce((x, r) => Math.min(x, r.fin), depart), tension: R.find(r => r.fin < 0) || null };
+  };
+
   // ---------- immobilisations ----------
   E.coefDegressif = n => n <= 2 ? 1 : n <= 4 ? 1.5 : n <= 6 ? 2 : 2.5;
   E.planAmort = (im) => {
-    const V = E.num(im.valeur), n = Math.max(1, E.num(im.duree)), start = im.miseService || im.date; const rows = [];
+    // base amortissable = coût d'acquisition − valeur résiduelle (SYSCOHADA révisé)
+    const V = Math.max(0, E.num(im.valeur) - E.num(im.residuelle)), n = Math.max(1, E.num(im.duree)), start = im.miseService || im.date; const rows = [];
     if (!start || !V) return rows;
     const y0 = +start.slice(0, 4); let vnc = V, cum = 0;
     const prorata = E.days(start, y0 + "-12-31") + 1; const frac0 = Math.min(1, prorata / 365);
@@ -489,7 +573,41 @@
       const an = V / n;
       for (let k = 0; vnc > 0.5 && k <= n + 1; k++) { let dot = k === 0 ? an * frac0 : an; if (dot > vnc) dot = vnc; cum += dot; vnc -= dot; rows.push({ annee: y0 + k, dot, cum, vnc }); }
     }
+    const res = Math.min(E.num(im.valeur), E.num(im.residuelle)); if (res > 0) for (const r of rows) r.vnc += res;
     return rows;
+  };
+  // comptes d'une immobilisation selon sa nature (SYSCOHADA) : 21 incorporelles, 22 à 24 corporelles, 26-27 financières
+  E.comptesImmo = (d, im) => {
+    const c = String(im.compte || ""); const nat = /^21/.test(c) ? "inc" : /^2[67]/.test(c) ? "fin" : "cor";
+    const pick = L => L.find(x => E.compte(d, x)) || L[L.length - 1];
+    const amortAuto = "28" + c.slice(1); const amort = im.compteAmort || (E.compte(d, amortAuto) ? amortAuto : E.compte(d, "28" + c.slice(1, 3)) ? "28" + c.slice(1, 3) : E.liaison(d, 22));
+    return { nature: nat, amort, dot: im.compteDot || pick(nat === "inc" ? ["6812", "681"] : ["6813", "681"]), vnc: pick(nat === "inc" ? ["811", "81"] : nat === "fin" ? ["816", "81"] : ["812", "81"]), prod: pick(nat === "inc" ? ["821", "82"] : nat === "fin" ? ["826", "82"] : ["822", "82"]), creance: pick(["4851", "485"]) };
+  };
+  // cession ou mise au rebut : dotation complémentaire jusqu'à la date de sortie (prorata temporis), puis sortie
+  // de l'actif (amortissements cumulés, valeur comptable en 81x) et prix de cession en 82x / créance 485
+  E.cessionImmo = (d, im, o) => {
+    const dec = E.dec(d); const date = o.date; const an = +date.slice(0, 4); const K = E.comptesImmo(d, im); const prix = E.round(E.num(o.prix), dec);
+    const p = E.planAmort(im); const avant = p.filter(x => x.annee < an); const cumAvant = avant.length ? avant[avant.length - 1].cum : 0; const r = p.find(x => x.annee === an);
+    const deja = !!((im.dotations || {})[an] && d.pieces && d.pieces[im.dotations[an]] && !d.pieces[im.dotations[an]]._del);
+    let comp = 0;
+    if (r && !deja) { const debut = [im.miseService || im.date, an + "-01-01"].sort()[1]; const jours = Math.max(0, E.days(debut, date) + 1), joursAn = Math.max(1, E.days(debut, an + "-12-31") + 1); comp = E.round(r.dot * Math.min(1, jours / joursAn), dec); }
+    const cum = E.round(cumAvant + (deja && r ? r.dot : 0) + comp, dec); const valeur = E.round(E.num(im.valeur), dec); const vnc = E.round(valeur - cum, dec);
+    const lib = (o.rebut ? "Mise au rebut " : "Cession ") + (im.code || "") + " " + (im.des || ""); const L = [];
+    if (comp > 0) L.push({ compte: K.dot, d: comp, c: 0, lib: "Dotation complémentaire " + an + " · " + lib }, { compte: K.amort, d: 0, c: comp, lib: "Dotation complémentaire " + an + " · " + lib });
+    if (cum > 0) L.push({ compte: K.amort, d: cum, c: 0, lib });
+    if (vnc > 0) L.push({ compte: K.vnc, d: vnc, c: 0, lib });
+    L.push({ compte: im.compte, d: 0, c: valeur, lib });
+    if (prix > 0) L.push({ compte: o.contre || K.creance, d: prix, c: 0, lib, tiers: o.tiers || "" }, { compte: K.prod, d: 0, c: prix, lib });
+    return { piece: { jrn: E.jrnDefaut(d, "od"), date, lib, lignes: L.filter(l => l.d || l.c) }, dotComplementaire: comp, cum, vnc, prix, plusValue: E.round(prix - vnc, dec) };
+  };
+  // registre des immobilisations rapproché du grand livre (comptes 21 à 24 et amortissements 28)
+  E.rapprochementImmos = (d, d2) => {
+    d2 = d2 || d.exoFin; const an = +d2.slice(0, 4); const reg = {}; const amo = {};
+    for (const im of Object.values(d.immos || {})) { if (!im || im._del || (im.cession && im.cession.date <= d2) || (im.date || "") > d2) continue; const k = String(im.compte || "").slice(0, 3); reg[k] = (reg[k] || 0) + E.num(im.valeur);
+      const deja = (im.dotations || {})[an] && d.pieces && d.pieces[im.dotations[an]] && !d.pieces[im.dotations[an]]._del; const a = E.amortExercice(im, an); const cum = deja ? a.cum : a.cum - a.dot; const ka = String(E.comptesImmo(d, im).amort).slice(0, 3); amo[ka] = (amo[ka] || 0) + cum; }
+    const gl = {}; for (const l of E.lignesPour(d, d2)) if (l.date <= d2 && /^2[1-4]|^28[1-4]/.test(l.compte)) { const k = l.compte.slice(0, 3); gl[k] = (gl[k] || 0) + E.num(l.d) - E.num(l.c); }
+    const cles = [...new Set([...Object.keys(reg), ...Object.keys(amo), ...Object.keys(gl)])].sort();
+    return cles.map(k => { const registre = E.round(/^28/.test(k) ? -(amo[k] || 0) : (reg[k] || 0), 0); const livre = E.round(gl[k] || 0, 0); return { compte: k, registre, livre, ecart: E.round(livre - registre, 0) }; }).filter(r => r.registre || r.livre);
   };
   E.amortExercice = (im, annee) => { const p = E.planAmort(im); const r = p.find(x => x.annee === annee); const prev = p.filter(x => x.annee < annee); const cumAvant = prev.length ? prev[prev.length - 1].cum : 0; return { dot: r ? r.dot : 0, cum: r ? r.cum : cumAvant, vnc: E.num(im.valeur) - (r ? r.cum : cumAvant) }; };
 
@@ -547,14 +665,41 @@
     }
     return out;
   };
-  E.bulletin = (d, e, primes = 0, absences = 0, periode = "") => {
-    const dec = E.dec(d); const brut = E.round(E.num(e.brut) + E.num(e.primesFixes) + E.num(primes) - E.num(absences), dec);
+  // x : { heures (heures supplémentaires du mois), maj (majoration %, 12 par défaut), indemnites (indemnités non imposables :
+  //       transport, panier, représentation de frais), avance (avance ou acompte déjà versé, retenu sur le net) }
+  E.HEURES_MOIS = 173.33; // durée légale de 40 h par semaine : 40 × 52 / 12
+  E.bulletin = (d, e, primes = 0, absences = 0, periode = "", x = {}) => {
+    const dec = E.dec(d); x = x || {};
+    const hsH = Math.max(0, E.num(x.heures)), maj = x.maj === undefined || x.maj === "" ? 12 : E.num(x.maj);
+    const hs = hsH ? E.round(hsH * E.num(e.brut) / E.HEURES_MOIS * (1 + maj / 100), dec) : 0;
+    const indemnites = E.round(Math.max(0, E.num(e.indemnites) + E.num(x.indemnites)), dec), avance = E.round(Math.max(0, E.num(x.avance)), dec);
+    const brut = E.round(E.num(e.brut) + E.num(e.primesFixes) + E.num(primes) + hs - E.num(absences), dec);
     const plaf = E.num(e.plafond); const baseCot = plaf > 0 ? Math.min(brut, plaf) : brut;
     const cs = E.round(baseCot * E.num(e.tauxSal) / 100, dec), cp = E.round(baseCot * E.num(e.tauxPat) / 100, dec), autres = E.round(brut * E.num(e.tauxAutres) / 100, dec);
     const { base, imp } = E.impotSalaire(d, e, brut, cs);
     const ortb = e.bareme === false ? 0 : E.round(E.ortb(d, periode, base), dec);
     const taxes = e.bareme === false ? [] : E.taxesSalarie(d, brut, base); const tx = E.round(taxes.reduce((s, t) => s + t.montant, 0), dec);
-    return { brut, cs, cp, autres, base, imp, ortb, taxes, taxesTot: tx, retenues: cs + autres + imp + ortb + tx, net: E.round(brut - cs - autres - imp - ortb - tx, dec) };
+    const net = E.round(brut - cs - autres - imp - ortb - tx + indemnites - avance, dec);
+    return { brut, cs, cp, autres, base, imp, ortb, taxes, taxesTot: tx, heures: hsH, maj: hsH ? maj : 0, hs, indemnites, avance, retenues: cs + autres + imp + ortb + tx, net };
+  };
+  // points à vérifier sur un bulletin (Code du travail, CGI) : renvoie [{ niveau: "erreur" | "attention", texte }]
+  E.SMIG = { BJ: 52000 }; // Bénin : décret n° 2022-724 ; paramétrable dans Paramètres › fiscalité (smig)
+  E.alertesBulletin = (d, e, b) => {
+    const R = []; const f = d.fiscal || {}; const smig = E.num(f.smig != null ? f.smig : E.SMIG[d.pays || "BJ"] || 0);
+    if (b.brut <= 0) R.push({ niveau: "erreur", texte: "Salaire brut nul ou négatif : vérifiez les absences." });
+    if (b.net < 0) R.push({ niveau: "erreur", texte: "Net à payer négatif : l'avance ou les retenues dépassent le salaire." });
+    if (smig && !e.tempsPartiel && E.num(e.brut) > 0 && E.num(e.brut) + E.num(e.primesFixes) < smig) R.push({ niveau: "attention", texte: "Salaire de base inférieur au SMIG (" + E.fmt(smig, 0) + ") pour un temps plein." });
+    if (b.brut > 0 && b.avance > b.brut * 0.5) R.push({ niveau: "attention", texte: "Avance supérieure à la moitié du brut : vérifiez la quotité saisissable." });
+    if (b.heures > 0 && b.heures > 4 * 20) R.push({ niveau: "attention", texte: "Plus de 80 heures supplémentaires dans le mois : vérifiez le contingent autorisé." });
+    return R;
+  };
+  // provision pour congés payés (droits acquis non pris à la clôture) : 2 jours ouvrables par mois de service, soit 1/12
+  // de la rémunération brute de la période d'acquisition, diminué des congés déjà payés ; charges patronales en sus
+  E.provisionConges = (d, opts = {}) => {
+    const dec = E.dec(d); const bul = Object.values(d.bulletins || {}).filter(b => b && !b._del && b.date >= d.exoDebut && b.date <= d.exoFin);
+    const par = {}; for (const b of bul) { const p = par[b.employe] || (par[b.employe] = { brut: 0, cp: 0 }); p.brut += E.num(b.brut); p.cp += E.num(b.cp); }
+    const pris = opts.pris || {}; const lignes = Object.entries(par).map(([id, p]) => { const e = (d.employes || {})[id] || {}; const conge = Math.max(0, E.round(p.brut / 12 - E.num(pris[id]), dec)); const taux = p.brut ? p.cp / p.brut : 0; return { employe: id, nom: e.nom || id, brut: E.round(p.brut, dec), conge, charges: E.round(conge * taux, dec) }; });
+    return { lignes, conge: E.round(lignes.reduce((s, l) => s + l.conge, 0), dec), charges: E.round(lignes.reduce((s, l) => s + l.charges, 0), dec) };
   };
   E.bulEcriture = (d, b) => {
     const e = d.employes[b.employe]; const lib = "Salaire " + b.periode + " " + (e ? e.nom : "");
@@ -565,6 +710,9 @@
     if (etat) L.push({ compte: E.liaison(d, 18), d: 0, c: etat, lib: b.ortb || b.taxesTot ? lib + " (impôt et taxes sur salaire)" : lib });
     if (b.autres) L.push({ compte: E.liaison(d, 11), d: 0, c: b.autres, lib: lib + " (autres retenues)" });
     const netCompte = d.tiers && d.tiers[b.employe] && d.tiers[b.employe].compte || E.liaison(d, 11);
+    const cpt = (L0) => L0.find(c => E.compte(d, c)) || L0[L0.length - 1];
+    if (E.num(b.indemnites)) L.push({ compte: cpt(["6638", "663"]), d: E.num(b.indemnites), c: 0, lib: lib + " (indemnités non imposables)" });
+    if (E.num(b.avance)) L.push({ compte: cpt(["4211", "421"]), d: 0, c: E.num(b.avance), lib: lib + " (avance retenue)", tiers: b.employe });
     L.push({ compte: netCompte, d: 0, c: b.net, lib, tiers: b.employe });
     return { jrn: E.jrnDefaut(d, "paie"), date: b.date, lib, lignes: L.filter(l => l.d || l.c) };
   };
@@ -636,12 +784,21 @@
     // comptes de trésorerie et de stocks dont le solde est anormal
     const anorm = B.filter(r => (/^5[7]/.test(r.compte) && r.sc - r.sd > 0.004) || (/^3[1-8]/.test(r.compte) && r.sc - r.sd > 0.004) || (/^2[1-7]/.test(r.compte) && r.sc - r.sd > 0.004) || (/^28/.test(r.compte) && r.sd - r.sc > 0.004));
     add(!anorm.length, "attention", "Soldes de sens normal (caisse, stocks, immobilisations débiteurs ; amortissements créditeurs)", anorm.map(r => r.compte + " " + (E.libCompte(d, r.compte) || "") + " : solde " + (r.sd > r.sc ? "débiteur " + E.fmt(r.sd - r.sc) : "créditeur " + E.fmt(r.sc - r.sd))));
+    // tiers de sens anormal : client créditeur (avance non imputée, avoir) ou fournisseur débiteur (avance, double paiement)
+    const tAn = B.filter(r => (/^411/.test(r.compte) && r.sc - r.sd > 0.004) || (/^401/.test(r.compte) && r.sd - r.sc > 0.004));
+    add(!tAn.length, "attention", "Clients débiteurs et fournisseurs créditeurs (sinon : avance à reclasser en 4191 / 4091, avoir ou double règlement)", tAn.map(r => r.compte + " " + (E.libCompte(d, r.compte) || "") + " : solde " + (r.sd > r.sc ? "débiteur " + E.fmt(r.sd - r.sc) : "créditeur " + E.fmt(r.sc - r.sd))));
+    // états financiers : le bilan doit être équilibré
+    try { const eb = E.ecartBilan(d, d.exoFin, d.ref); add(Math.abs(eb) < 0.01, "bloquant", "Bilan équilibré (total actif = total passif, résultat inclus)", Math.abs(eb) < 0.01 ? [] : ["Écart actif − passif : " + E.fmt(eb) + " (compte non affecté dans les états ou plan incomplet)"]); } catch (e) { }
     // doublons probables : même journal, même date, même montant, même référence
     const vu = {}; const dbl = []; for (const p of exo) { const tot = p.lignes.reduce((s, l) => s + E.num(l.d), 0); const k = [p.jrn, p.date, E.round(tot, 2), p.ref || "", p.lignes.map(l => l.compte).sort().join(",")].join("|"); if (vu[k]) dbl.push(vu[k] + " et " + p.num + " (" + E.fdate(p.date) + ", " + E.fmt(tot) + ")"); else vu[k] = p.num; }
     add(!dbl.length, "attention", "Aucun doublon probable", dbl);
+    // bulletins de paie de l'exercice comptabilisés
+    const bulNC = Object.values(d.bulletins || {}).filter(b => b && !b._del && b.date >= d.exoDebut && b.date <= d.exoFin && !(b.piece && d.pieces[b.piece] && !d.pieces[b.piece]._del));
+    add(!bulNC.length, "attention", "Bulletins de paie de l'exercice comptabilisés", bulNC.map(b => b.periode + " · " + ((d.employes || {})[b.employe] || {}).nom + " : net " + E.fmt(b.net)));
     // dotations du registre des immobilisations comptabilisées
     const an = +d.exoFin.slice(0, 4); const immos = Object.values(d.immos || {}).filter(i => i && !i._del && !i.cession);
     const sansDot = immos.filter(i => { const a = E.amortExercice(i, an); return a.dot > 0.5 && !((i.dotations || {})[an] && d.pieces[i.dotations[an]] && !d.pieces[i.dotations[an]]._del); });
+    if (immos.length) { const ri = E.rapprochementImmos(d).filter(r => Math.abs(r.ecart) >= 1); add(!ri.length, "attention", "Registre des immobilisations conforme au grand livre (comptes 21 à 24 et 28)", ri.map(r => r.compte + " : registre " + E.fmt(r.registre) + ", grand livre " + E.fmt(r.livre) + ", écart " + E.fmt(r.ecart))); }
     add(!sansDot.length, "attention", "Dotations aux amortissements de l'exercice comptabilisées", sansDot.map(i => (i.code || "") + " " + (i.des || "") + " : " + E.fmt(E.amortExercice(i, an).dot)));
     R.push(...E.conformite(d));
     return R;
@@ -674,6 +831,54 @@
     const ecartElim = elimine.reduce((s, x) => s + x.solde, 0);
     return { lignes, elimine, ecartElim, total: lignes.reduce((s, l) => s + l.d - l.c, 0) };
   };
+  // soldes qui doivent être nuls ou de sens normal à la clôture (SYSCOHADA) : comptes d'attente, virements de fonds, caisse
+  E.controlesSoldesCloture = d => {
+    const S0 = {}; for (const l of E.lignesPour(d, d.exoFin)) if (l.date <= d.exoFin) S0[l.compte] = (S0[l.compte] || 0) + E.num(l.d) - E.num(l.c);
+    const somme = re => Object.entries(S0).filter(([c]) => re.test(c)).reduce((x, [, v]) => x + v, 0);
+    const att = somme(/^47[1-5]/), vir = somme(/^585/); const caisses = Object.entries(S0).filter(([c, v]) => /^57/.test(c) && v < -0.004);
+    const f = v => E.fmt(Math.abs(v), 0);
+    return [
+      [Math.abs(att) < 0.01, Math.abs(att) < 0.01 ? "Comptes d'attente (471 à 475) soldés" : "Comptes d'attente non soldés (" + f(att) + ") : imputez ces montants sur les bons comptes avant la clôture"],
+      [Math.abs(vir) < 0.01, Math.abs(vir) < 0.01 ? "Virements de fonds (585) soldés" : "Virements de fonds (585) non soldés (" + f(vir) + ") : une sortie ou une entrée de trésorerie manque"],
+      [!caisses.length, !caisses.length ? "Aucune caisse créditrice" : "Caisse créditrice : " + caisses.map(([c, v]) => c + " (" + f(v) + ")").join(", ")],
+    ];
+  };
+  // ---------- travaux d'inventaire (SYSCOHADA révisé, Guide d'application, chapitre 6 « Régularisations périodiques ») ----------
+  // Chaque régularisation est datée du dernier jour de l'exercice ; celles qui le demandent sont contre-passées au premier jour de l'exercice suivant.
+  E.REGULS = {
+    fnp: { l: "Facture non parvenue (charge à payer au fournisseur)", sens: "charge", contre: ["4081", "408"], extourne: true },
+    cap: { l: "Charge à payer (personnel, organismes sociaux, État)", sens: "charge", contre: ["4286", "4386", "4486"], extourne: true },
+    cca: { l: "Charge constatée d'avance", sens: "charge-", contre: ["476"], extourne: true },
+    fae: { l: "Facture à établir (produit à recevoir du client)", sens: "produit", contre: ["4181", "418"], extourne: true },
+    par: { l: "Produit à recevoir (État, organismes, divers)", sens: "produit", contre: ["4487", "4387", "4287"], extourne: true },
+    pca: { l: "Produit constaté d'avance", sens: "produit-", contre: ["477"], extourne: true },
+    conges: { l: "Provision pour congés payés", sens: "charge", contre: ["4281", "428"], extourne: true },
+    douteux: { l: "Créance douteuse et dépréciation", sens: "douteux" },
+    is: { l: "Impôt sur les bénéfices de l'exercice", sens: "is" },
+  };
+  E.regularisation = (d, type, o) => {
+    const R = E.REGULS[type]; if (!R) throw new Error("Régularisation inconnue.");
+    const m = E.round(E.num(o.montant), E.dec(d)); if (!(m > 0)) throw new Error("Montant de la régularisation obligatoire.");
+    const choisir = L => L.find(c => E.compte(d, c)) || L[0]; const date = d.exoFin; const lib = (o.lib || R.l).slice(0, 120); const L = [];
+    if (["fnp", "cap", "cca", "fae", "par", "pca", "conges"].includes(type)) {
+      const c = String(o.compte || "").trim(); if (!c) throw new Error("Compte de " + (R.sens.startsWith("charge") ? "charge" : "produit") + " obligatoire.");
+      if (R.sens.startsWith("charge") && !/^6/.test(c)) throw new Error("Le compte doit être un compte de charges (classe 6).");
+      if (R.sens.startsWith("produit") && !/^7/.test(c)) throw new Error("Le compte doit être un compte de produits (classe 7).");
+      const ct = o.contre || choisir(R.contre); const t = /^40|^41/.test(ct) ? (o.tiers || "") : "";
+      if (R.sens === "charge") L.push({ compte: c, d: m, c: 0, lib }, { compte: ct, d: 0, c: m, lib, tiers: t });
+      if (R.sens === "charge-") L.push({ compte: ct, d: m, c: 0, lib }, { compte: c, d: 0, c: m, lib });
+      if (R.sens === "produit") L.push({ compte: ct, d: m, c: 0, lib, tiers: t }, { compte: c, d: 0, c: m, lib });
+      if (R.sens === "produit-") L.push({ compte: c, d: m, c: 0, lib }, { compte: ct, d: 0, c: m, lib });
+    } else if (type === "douteux") {
+      // reclassement TTC du client en créance douteuse (416), dépréciation du montant HT jugé irrécouvrable (6594 / 491)
+      const taux = Math.min(100, Math.max(0, E.num(o.taux))); const tva = E.num(o.tauxTva || 0); const ht = E.round(m / (1 + tva / 100), E.dec(d)); const dep = E.round(ht * taux / 100, E.dec(d));
+      const cCli = o.compteClient || "411"; L.push({ compte: choisir(["4161", "416"]), d: m, c: 0, lib, tiers: o.tiers || "" }, { compte: cCli, d: 0, c: m, lib, tiers: o.tiers || "" });
+      if (dep > 0) L.push({ compte: choisir(["6594", "659"]), d: dep, c: 0, lib: "Dépréciation " + taux + " % · " + lib }, { compte: choisir(["4911", "491"]), d: 0, c: dep, lib: "Dépréciation " + taux + " % · " + lib });
+    } else if (type === "is") L.push({ compte: choisir(["8911", "891"]), d: m, c: 0, lib }, { compte: choisir(["441"]), d: 0, c: m, lib });
+    const piece = { jrn: E.jrnDefaut ? E.jrnDefaut(d, "od") : "OD", date, lib, ref: "INV-" + type.toUpperCase(), lignes: L, inventaire: type };
+    const extourne = R.extourne ? { jrn: piece.jrn, date: E.addDays(date, 1), lib: "Contre-passation · " + lib, lignes: L.map(l => ({ ...l, d: l.c, c: l.d, lib: "Contre-passation · " + l.lib })) } : null;
+    return { piece, extourne };
+  };
   E.controlesCloture = d => {
     const pieces = Object.values(d.pieces).filter(p => !p._del);
     const deseq = pieces.filter(p => p.statut === "valide" && Math.abs(E.pieceTotaux(p).ecart) > 0.004).length;
@@ -685,6 +890,7 @@
       [inconnus.size === 0, inconnus.size === 0 ? "Tous les comptes utilisés existent au plan" : inconnus.size + " compte(s) absent(s) du plan"],
       [brouillons === 0, brouillons === 0 ? "Aucun brouillon de saisie en attente" : brouillons + " brouillon(s) de saisie en attente"],
       [facBr === 0, facBr === 0 ? "Toutes les factures sont comptabilisées" : facBr + " facture(s) non comptabilisée(s)"],
+      ...E.controlesSoldesCloture(d),
     ];
   };
   // ---------- comptes de résultat, de report à nouveau et d'affectation selon le référentiel ----------

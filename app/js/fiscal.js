@@ -121,6 +121,26 @@
 
   // ---------- échéances ----------
   F.echeance = (d, type, m) => { const p = F.params(d); const j = type === "CNSS" ? p.echeanceCNSS : type === "TVA" || type === "AIB" ? p.echeanceTVA : p.echeanceITS; const ms = F.moisSuivant(m); const fin = +finMois(ms).slice(8); return ms + "-" + String(Math.min(Math.max(1, +j || 10), fin)).padStart(2, "0"); };
+  // pénalités et intérêts de retard (Bénin, CGI 2026) :
+  //  - dépôt tardif (art. 485) : 20 % des droits, 40 % après mise en demeure restée sans effet 30 jours ; intérêts de retard inclus ;
+  //  - paiement tardif (art. 487) : 10 % de la portion non payée à l'échéance ;
+  //  - intérêt de retard (art. 488) : 0,25 % par mois ou fraction de mois à compter du 1er jour du mois suivant l'exigibilité,
+  //    plafonné aux droits simples (non cumulé avec la pénalité de dépôt tardif, qui l'intègre).
+  // Ne concerne pas la CNSS (majorations propres à la sécurité sociale).
+  F.penalites = (d, type, m, droits, o = {}) => {
+    const R = { droits: r2(+droits || 0), depotTardif: 0, paiementTardif: 0, interets: 0, mois: 0, total: 0, detail: [] };
+    if ((d.pays || "BJ") !== "BJ" || type === "CNSS" || !(R.droits > 0)) return R;
+    const ech = F.echeance(d, type === "SAL" ? "ITS" : type, m); const dep = o.depot || "", pay = o.paiement || "";
+    const enRetardDepot = dep && dep > ech, enRetardPaie = pay && pay > ech;
+    if (enRetardDepot) { const t = o.miseEnDemeure ? 40 : 20; R.depotTardif = r2(R.droits * t / 100); R.detail.push("Dépôt tardif (art. 485) : " + t + " %"); }
+    if (enRetardPaie) {
+      R.paiementTardif = r2(R.droits * 10 / 100); R.detail.push("Paiement tardif (art. 487) : 10 %");
+      if (!enRetardDepot) { const debut = F.moisSuivant(ech.slice(0, 7)) + "-01"; if (pay >= debut) { const [y1, m1] = debut.split("-").map(Number), [y2, m2] = pay.split("-").map(Number); R.mois = (y2 - y1) * 12 + (m2 - m1) + 1; R.interets = r2(Math.min(R.droits, R.droits * 0.0025 * R.mois)); R.detail.push("Intérêt de retard (art. 488) : 0,25 % × " + R.mois + " mois"); } }
+    }
+    R.total = r2(R.depotTardif + R.paiementTardif + R.interets); R.echeance = ech; return R;
+  };
+  // compte de pénalités (SYSCOHADA 647) : assiette (dépôt) ou recouvrement (paiement), impôts directs (ITS, IS) ou indirects (TVA, AIB)
+  F.comptePenalite = (d, type, nature) => { const ind = type === "TVA" || type === "AIB"; const c = nature === "depot" ? (ind ? "6472" : "6471") : (ind ? "6474" : "6473"); return (d.plan || {})[c] ? c : "647"; };
   F.moisExercice = d => { const o = []; let m = d.exoDebut.slice(0, 7); const fin = d.exoFin.slice(0, 7); while (m <= fin && o.length < 24) { o.push(m); m = F.moisSuivant(m); } return o; };
 
   root.FISCAL = F;

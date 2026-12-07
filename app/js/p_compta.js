@@ -35,7 +35,7 @@
   P.ecr = { render(host) {
     const D = d(); const L = E.lignes(D).filter(l => !E.compteInterdit(D, l.compte));
     const rows = L.map((l, i) => ({ id: l.pid + ":" + l.i, pid: l.pid, date: l.date, jrn: l.jrn, num: l.num, compte: l.compte, lib: l.lib, tiers: l.tiers, d: l.d, c: l.c, orig: l.piece.origine ? 1 : 0 }));
-    host.innerHTML = A.entete("Écritures comptables", `${S.vals("pieces").filter(p => p.statut === "valide").length} pièces validées · ${rows.length} lignes`, [U.btn("+ Nouvelle écriture", "pri", "new"), U.btn("Ouvrir", "sec", "open"), U.btn("Contre-passer", "sec", "rev"), U.btn("Supprimer", "dan", "del"), U.btn("Importer (CSV)", "sec", "imp"), U.btn("Reprise Hypersoft", "sec", "hyp")].join("")) + `<div id="tb"></div>`;
+    host.innerHTML = A.entete("Écritures comptables", `${S.vals("pieces").filter(p => p.statut === "valide").length} pièces validées · ${rows.length} lignes`, [U.btn("+ Nouvelle écriture", "pri", "new"), U.btn("Ouvrir", "sec", "open"), U.btn("Dupliquer", "sec", "dup"), U.btn("Contre-passer", "sec", "rev"), U.btn("Supprimer", "dan", "del"), U.btn("Importer (CSV)", "sec", "imp"), U.btn("Reprise Hypersoft", "sec", "hyp")].join("")) + `<div id="tb"></div>`;
     const JR = P.JRN; const jr = [...new Set(rows.map(r => r.jrn))].sort();
     const T = U.table(host.querySelector("#tb"), { titre: "ecritures", rows, sort: 0, dir: -1, chips: [{ t: "Tous" }, ...jr.map(j => ({ t: j + " · " + (JR[j] || j), f: r => r.jrn === j }))],
       cols: [{ k: "date", t: "Date", f: r => U.d(r.date), csv: r => U.d(r.date) }, { k: "jrn", t: "Jrn" }, { k: "num", t: "Pièce", mono: 1 }, { k: "compte", t: "Compte", mono: 1 }, { k: "lib", t: "Libellé" }, { k: "tiers", t: "Tiers" }, { k: "d", t: "Débit", al: "r", f: r => U.mz(r.d) }, { k: "c", t: "Crédit", al: "r", f: r => U.mz(r.c) }],
@@ -46,6 +46,10 @@
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "new") location.hash = "#/sai";
       if (a === "open") { const p = pid(); if (p) location.hash = "#/sai/" + p; }
+      // dupliquer : nouvelle pièce en brouillon, mêmes lignes, sans lettrage ni numéro (écritures répétitives : loyer, abonnement…)
+      if (a === "dup") { const p = pid(); if (!p) return; const pc = D.pieces[p]; const auj = E.today() > D.exoFin ? D.exoFin : E.today() < D.exoDebut ? D.exoDebut : E.today();
+        const np = S.enregistrerPiece({ jrn: pc.jrn === "AN" ? E.jrnDefaut(D, "od") : pc.jrn, date: auj, lib: pc.lib, ref: "", lignes: pc.lignes.map(l => ({ compte: l.compte, tiers: l.tiers || "", lib: l.lib || "", d: l.d, c: l.c, ...(l.ana ? { ana: l.ana } : {}), ...(l.proj ? { proj: l.proj, lb: l.lb } : {}) })) }, "brouillon");
+        U.toast("Copie " + np.num + " créée en brouillon : adaptez la date, la référence et les montants."); location.hash = "#/sai/" + np.id; return; }
       if (a === "rev") { const p = pid(); if (!p) return; const pc = D.pieces[p]; const dt = await U.modal({ title: "Contre-passer la pièce " + pc.num, sub: "Crée une pièce inverse (débit ↔ crédit)", fields: [{ k: "date", l: "Date de la contre-passation", t: "date", v: E.today() > D.exoFin ? D.exoFin : E.today(), req: 1 }], ok: "Contre-passer", w: 480 }); if (!dt) return;
         const np = { jrn: E.journal(D, pc.jrn) && E.journal(D, pc.jrn).actif !== false && pc.jrn !== "AN" ? pc.jrn : E.jrnDefaut(D, "od"), date: dt.date, lib: "Contre-passation " + pc.num, lignes: pc.lignes.map(l => ({ ...l, d: l.c, c: l.d })) }; const err = E.verifierPiece(D, np); if (err.length) throw new Error(err[0]); const r = S.enregistrerPiece(np, "valide"); U.toast("Pièce " + r.num + " créée."); A.refresh(); }
       if (a === "del") { const p = pid(); if (!p) return; const pc = D.pieces[p]; if (pc.origine) throw new Error("Pièce générée automatiquement (" + pc.origine.type + " " + (pc.origine.num || "") + ") : utilisez « Décomptabiliser » dans le module d'origine."); if (E.verrou(D) && pc.date <= E.verrou(D)) throw new Error("Pièce d'une période clôturée."); if (S.intangible(pc)) throw new Error("La pièce " + pc.num + " est validée : elle ne peut pas être supprimée. Utilisez « Contre-passer »."); if (!(await U.confirm("Supprimer la pièce " + pc.num + " ?", "Supprimer", true))) return; S.del("pieces", p); U.toast("Pièce supprimée."); A.refresh(); }
@@ -74,7 +78,7 @@
     const avecProj = (window.LICENCE && LICENCE.projets()) || E.projets(D).length > 0 || p.lignes.some(l => l.proj);
     const avecAna = true;
     const titre = old ? (ro ? "Pièce " + old.num : "Modifier la pièce " + old.num) : "Nouvelle écriture";
-    host.innerHTML = A.entete(titre, old ? (P.JRN[old.jrn] || old.jrn) + " · " + (old.statut === "valide" ? "validée" : "brouillon") + (auto ? " · générée par " + old.origine.type + " " + (old.origine.num || "") : "") : "Saisie au clavier : Entrée = champ suivant, les libellés de compte s'affichent seuls", "") +
+    host.innerHTML = A.entete(titre, old ? (P.JRN[old.jrn] || old.jrn) + " · " + (old.statut === "valide" ? "validée" : "brouillon") + (auto ? " · générée par " + old.origine.type + " " + (old.origine.num || "") : "") : "Saisie au clavier : Entrée = champ suivant, « = » dans Débit ou Crédit = solde de la pièce, les libellés de compte s'affichent seuls", "") +
       `${auto ? `<div class="banner info">Cette pièce a été générée automatiquement. Pour la modifier, décomptabilisez le document d'origine.</div>` : ""}${clos ? `<div class="banner warn">Pièce d'une période clôturée : lecture seule.</div>` : fige && !auto ? `<div class="banner info">Pièce validée le ${U.esc(old.valideLe ? new Date(old.valideLe).toLocaleString("fr-FR") : "—")}${old.validePar ? " par " + U.esc(old.validePar) : ""} : elle est intangible. Pour la corriger, contre-passez-la depuis la liste des écritures puis saisissez la bonne écriture.${old.empreinte ? ` <span class="mut sm mono">Empreinte ${U.esc(old.empreinte.slice(0, 16))}</span>` : ""}</div>` : ""}
       <div class="card form"><div class="fg">${U.field({ k: "date", l: "Date", t: "date", v: p.date, w: "q", ro })}${U.field({ k: "jrn", l: "Journal", t: "sel", o: E.journaux(D).filter(j => j.type !== "À-nouveaux" || p.jrn === j.code).concat(E.journal(D, p.jrn) && E.journal(D, p.jrn).actif === false ? [E.journal(D, p.jrn)] : []).map(j => ({ v: j.code, t: j.code + " – " + j.lib })), v: p.jrn, w: "q", ro })}${U.field({ k: "num", l: "N° de pièce", v: p.num || "(automatique)", w: "q", ro: true })}${U.field({ k: "ref", l: "Réf. de la pièce justificative", v: p.ref || "", w: "q", ro, ph: "n° de facture, reçu…" })}${U.field({ k: "lib", l: "Libellé général (repris sur les lignes sans libellé)", v: p.lib, w: avecProj && !ro ? "half" : "full", ro })}${avecProj && !ro ? U.field({ k: "projDef", l: "Projet des dépenses non imputées", t: "sel", o: [{ v: "", t: "— Aucun —" }, ...E.projets(D).map(x => ({ v: x.id, t: x.id + " · " + x.nom }))], v: "", w: "half" }) : ""}</div></div>
       <div class="card pj" style="margin-top:10px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Pièce justificative</b><span class="mut sm" id="pjst">${old && (S.aJustif(old.id) || old.justif || old.scan) ? "jointe" + ((S._justifs[old.id] || old.justif || {}).nom ? " (" + U.esc((S._justifs[old.id] || old.justif).nom) + ")" : "") + ((S._justifs[old.id] || {}).enLigne ? " · conservée en ligne" : "") : "aucune pièce jointe : indiquez au moins sa référence (AUDCIF art. 17)"}</span><span class="grow"></span>${A.lectureSeule() ? "" : U.btn("Joindre une photo ou un PDF", "sec", "pjadd")}${U.btn("Voir", "ghost", "pjvoir")}</div>
@@ -106,7 +110,8 @@
         if (target) target.focus();
       });
     });
-    tb.addEventListener("keydown", e => { if (e.key !== "Enter" || !e.target.matches("input")) return; e.preventDefault(); const ins = U.$$("input", tb); const k = ins.indexOf(e.target); if (k === ins.length - 1 && !ro) { p.lignes.push({ compte: "", tiers: "", lib: "", d: "", c: "" }); draw(); U.$$("input", tb)[k + 1].focus(); } else if (ins[k + 1]) ins[k + 1].focus(); });
+    tb.addEventListener("keydown", e => { if (e.key === "=" && !ro && /^(d|c)$/.test(e.target.dataset.f || "")) { e.preventDefault(); const i = +e.target.closest("tr").dataset.i; const l = p.lignes[i]; l.d = ""; l.c = ""; const t = E.pieceTotaux(p); if (t.ecart > 0) l.c = E.round(t.ecart, 6); else if (t.ecart < 0) l.d = E.round(-t.ecart, 6); draw(); const nx = host.querySelector(`#grid tr[data-i="${i}"] [data-f="${t.ecart > 0 ? "c" : "d"}"]`); if (nx) nx.focus(); return; }
+      if (e.key !== "Enter" || !e.target.matches("input")) return; e.preventDefault(); const ins = U.$$("input", tb); const k = ins.indexOf(e.target); if (k === ins.length - 1 && !ro) { p.lignes.push({ compte: "", tiers: "", lib: "", d: "", c: "" }); draw(); U.$$("input", tb)[k + 1].focus(); } else if (ins[k + 1]) ins[k + 1].focus(); });
     tb.addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (b) { p.lignes.splice(+b.dataset.rm, 1); if (!p.lignes.length) p.lignes.push({ compte: "", d: "", c: "" }); draw(); } });
     const lire = () => { const v = U.formVals(host.querySelector(".form")); p.date = v.date; p.jrn = v.jrn; p.lib = v.lib; p.ref = v.ref; P._dernierJrn = v.jrn;
       if (v.projDef) E.imputer(D, p, v.projDef);
@@ -144,8 +149,12 @@
       const statut = a === "draft" ? "brouillon" : "valide";
       const aCreer = [...new Set(p.lignes.map(l => String(l.compte || "").trim()).filter(c => E.parentConnu(D, c)))];
       if (aCreer.length) { if (!(await U.confirm("Compte(s) absent(s) du plan : " + aCreer.map(c => c + " (sous-compte de « " + E.libCompte(D, c) + " »)").join(", ") + ". Les créer ?", "Créer et continuer"))) return; S.assurerComptes(aCreer); U.majDatalists(); }
+      p.lignes.forEach(l => { if ((l.compte || E.num(l.d) || E.num(l.c)) && !String(l.lib || "").trim() && p.lib) l.lib = p.lib; }); // libellé de ligne repris du libellé de la pièce
       const err = E.verifierPiece(D, p);
       if (statut === "valide" && err.length) throw new Error(err.join(" "));
+      // ce qu'un réviseur relèverait : affiché avant d'enregistrer, la décision reste au comptable
+      const av = E.controlesSaisie(D, { ...p, id: old && old.id });
+      if (av.length && (await U.modal({ title: "Points à vérifier", w: 620, html: "<ul class=\"ctl-av\">" + av.map(x => "<li>" + U.esc(x) + "</li>").join("") + "</ul><p class=\"mut sm\">Corrigez la pièce, ou enregistrez-la si ces points sont voulus.</p>", btns: [["Revenir à la saisie", "sec", "cancel"], [statut === "valide" ? "Valider quand même" : "Enregistrer quand même", "pri", "ok"]], confirmClose: false })) === null) return;
       if (statut === "brouillon") { if (!E.validIso(p.date || "")) throw new Error("Date invalide."); if (!p.lignes.some(l => l.compte)) throw new Error("Saisissez au moins une ligne."); }
       const r = S.enregistrerPiece(p, statut, { exigerRef: true }); U.majDatalists();
       if (pj) { try { await S.joindreJustif(r.id, pj.data, pj.info); } catch (x) {} }
@@ -193,7 +202,23 @@
       if (a === "let" || a === "unlet") {
         const ids = T.sel(); if (!ids.length) throw new Error("Sélectionnez les lignes à lettrer (cases à cocher).");
         const sel = ids.map(x => { const [pid, i] = x.split(":"); return { pid, i: +i }; });
-        if (a === "let") { let s = 0; for (const x of sel) { const l = D.pieces[x.pid].lignes[x.i]; s += E.num(l.d) - E.num(l.c); } if (Math.abs(s) > 0.005) throw new Error("Les lignes sélectionnées ne s'équilibrent pas (écart " + U.m(s) + ")."); }
+        let ecartPiece = null;
+        if (a === "let") { let s = 0; const tiersSel = new Set(); const comptesSel = new Set(); for (const x of sel) { const l = D.pieces[x.pid].lignes[x.i]; s += E.num(l.d) - E.num(l.c); tiersSel.add(l.tiers || ""); comptesSel.add(l.compte); if (l.lettre) throw new Error("Une ligne sélectionnée est déjà lettrée (" + l.lettre + ") : délettrez-la d'abord."); }
+          if (comptesSel.size > 1) throw new Error("On ne lettre que des lignes d'un même compte (" + [...comptesSel].join(", ") + ").");
+          if (tiersSel.size > 1 && !(await U.confirm("Les lignes appartiennent à des tiers différents. Lettrer quand même ?", "Lettrer"))) return;
+          s = E.round(s, 2);
+          if (Math.abs(s) > 0.005) {
+            // écart de règlement (arrondi, frais retenus par la banque du client…) : soldé par une écriture de charges ou de produits divers, puis lettré
+            const tot = sel.reduce((x, y) => { const l = D.pieces[y.pid].lignes[y.i]; return x + E.num(l.d) + E.num(l.c); }, 0) / 2; const seuil = Math.max(1000, tot * 0.01);
+            if (Math.abs(s) > seuil) throw new Error("Les lignes sélectionnées ne s'équilibrent pas (écart " + U.m(s) + ") : il manque une facture ou un règlement.");
+            const compte = [...comptesSel][0], t0 = D.pieces[sel[0].pid].lignes[sel[0].i].tiers || "";
+            const cEcart = s > 0 ? (E.compteValide(D, "6588") ? "6588" : "658") : (E.compteValide(D, "7588") ? "7588" : "758");
+            if (!(await U.confirm("Écart de règlement de " + U.m(Math.abs(s)) + ". Le solder par une écriture en " + cEcart + " (" + (s > 0 ? "charges diverses" : "produits divers") + ") et lettrer les lignes ?", "Solder et lettrer"))) return;
+            S.assurerComptes([cEcart]);
+            ecartPiece = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: [...sel].map(x => D.pieces[x.pid].date).sort().pop(), lib: "Écart de règlement " + (t0 ? (D.tiers[t0] || {}).nom || t0 : compte), ref: "ECART-" + compte,
+              lignes: [{ compte, tiers: t0, lib: "Écart de règlement", d: s < 0 ? -s : 0, c: s > 0 ? s : 0 }, { compte: cEcart, lib: "Écart de règlement", d: s > 0 ? s : 0, c: s < 0 ? -s : 0 }] }, "valide");
+            sel.push({ pid: ecartPiece.id, i: 0 });
+          } }
         const code = a === "let" ? P.prochaineLettre(D) : "";
         const byP = {}; sel.forEach(x => (byP[x.pid] = byP[x.pid] || []).push(x.i));
         for (const pid in byP) { const pc = JSON.parse(JSON.stringify(D.pieces[pid])); byP[pid].forEach(i => pc.lignes[i].lettre = code); S.put("pieces", pc, { silent: true }); }
@@ -307,7 +332,10 @@
     const D = d(); const ctl = E.controlesCloture(D); const ran = P._ran || (P._ran = { detail: "piece" }); const C = E.ecrituresCloture(D, ran.detail); const okAll = ctl.every(c => c[0]) && C.equilibre;
     const suiv = { d1: E.addDays(D.exoFin, 1), d2: E.addDays(E.addDays(D.exoFin, 1), E.days(D.exoDebut, D.exoFin)) };
     host.innerHTML = A.entete("Clôture de l'exercice", "Exercice du " + U.d(D.exoDebut) + " au " + U.d(D.exoFin) + (D.cloture ? " · dernière clôture au " + U.d(D.cloture) : ""), "") +
-      `<div class="g2e"><div class="card"><div class="ch">1. Contrôles avant clôture</div>${ctl.map(c => `<div class="al">${c[0] ? U.pill("OK") : U.pill("Écart")} ${U.esc(c[1])}</div>`).join("")}<p class="mut sm" style="margin-top:10px">Pensez aussi aux écritures d'inventaire : dotations aux amortissements (Immobilisations), variation de stock, provisions, charges et produits constatés d'avance.</p>
+      `<div class="card" style="margin-bottom:16px"><div class="ch">Travaux d'inventaire au ${U.d(D.exoFin)}</div><p class="mut sm">Régularisations de fin d'exercice (Guide d'application SYSCOHADA, chapitre 6). Chaque écriture est créée en brouillon au ${U.d(D.exoFin)} ; celles qui le demandent seront contre-passées automatiquement au ${U.d(suiv.d1)} lors de la clôture. Amortissements : Gestion › Immobilisations ; variation de stocks : Gestion › Stocks.</p>
+        <div class="actions" style="flex-wrap:wrap">${A.lectureSeule() ? "" : Object.entries(E.REGULS).map(([k, r]) => U.btn(r.l, "sec", "regul", ` data-t="${k}"`)).join("")}</div>
+        ${(() => { const R = S.vals("pieces").filter(x => x.inventaire && x.date === D.exoFin); return R.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>Pièce</th><th>Nature</th><th>Libellé</th><th class="r">Montant</th><th>État</th><th></th></tr></thead><tbody>${R.map(x => `<tr><td><a href="#/sai/${x.id}">${U.esc(x.num)}</a></td><td>${U.esc((E.REGULS[x.inventaire] || {}).l || x.inventaire)}</td><td>${U.esc(x.lib)}</td><td class="r">${U.m(E.pieceTotaux(x).td)}</td><td>${x.statut === "valide" ? U.pill("Validée") : U.pill("Brouillon")}</td><td class="r">${x.statut !== "valide" && !A.lectureSeule() ? `<button class="b dan sm" data-act="regdel" data-id="${x.id}">Supprimer</button>` : ""}</td></tr>`).join("")}</tbody></table>` : ""; })()}</div>
+      <div class="g2e"><div class="card"><div class="ch">1. Contrôles avant clôture</div>${ctl.map(c => `<div class="al">${c[0] ? U.pill("OK") : U.pill("Écart")} ${U.esc(c[1])}</div>`).join("")}<p class="mut sm" style="margin-top:10px">Pensez aussi aux écritures d'inventaire : dotations aux amortissements (Immobilisations), variation de stock, provisions, charges et produits constatés d'avance.</p>
       <div class="ch" style="margin-top:16px">2. Résultat</div><dl><dt>Résultat de l'exercice</dt><dd class="${C.resultat >= 0 ? "g" : "r"}">${U.m(C.resultat)} (${C.resultat >= 0 ? "bénéfice" : "perte"})</dd><dt>Lignes d'à-nouveaux</dt><dd>${C.anLignes.length} · ${C.equilibre ? "équilibrées" : '<span class="neg">déséquilibrées</span>'}</dd></dl>
       <div class="f"><label>Détail des comptes de tiers dans les à-nouveaux</label><select id="randet">${[["piece", "Pièce par pièce (factures non soldées)"], ["tiers", "Solde par tiers"], ["compte", "Solde par compte"]].map(([k, t]) => `<option value="${k}" ${k === ran.detail ? "selected" : ""}>${t}</option>`).join("")}</select></div>
       <p class="sm"><a href="#/ran">Voir le détail des écritures de report à nouveau qui seront passées →</a></p></div>
@@ -327,6 +355,17 @@
     host.querySelector("#randet").onchange = e => { ran.detail = e.target.value; A.route(); };
     host.onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "regul") { const t = e.target.closest("[data-t]").dataset.t; const R = E.REGULS[t]; const tiers = S.vals("tiers").filter(x => /^4[01]/.test(String(x.compte || ""))).map(x => ({ v: x.id, t: x.nom }));
+        const f = t === "douteux" ? [{ k: "tiers", l: "Client", t: "sel", o: S.vals("tiers").filter(x => /^41/.test(String(x.compte || ""))).map(x => ({ v: x.id, t: x.nom })), w: "half" }, { k: "montant", l: "Créance TTC", t: "num", w: "q" }, { k: "tauxTva", l: "TVA comprise (%)", t: "num", v: E.tvaDefaut(D) || 18, w: "q" }, { k: "taux", l: "Part jugée irrécouvrable (%)", t: "num", v: 50, w: "half" }, { k: "lib", l: "Libellé", v: "Créance douteuse", w: "half" }]
+          : t === "is" ? [{ k: "montant", l: "Impôt dû (Fiscalité › impôt sur les sociétés)", t: "num", w: "half" }, { k: "lib", l: "Libellé", v: "Impôt sur les bénéfices " + D.exoFin.slice(0, 4), w: "half" }]
+          : [{ k: "compte", l: R.sens.startsWith("charge") ? "Compte de charge (classe 6)" : "Compte de produit (classe 7)", t: "compte", w: "half" }, { k: "montant", l: "Montant hors taxes", t: "num", w: "q" }, ...(["fnp", "fae"].includes(t) ? [{ k: "tiers", l: t === "fnp" ? "Fournisseur" : "Client", t: "sel", o: [{ v: "", t: "—" }, ...tiers], w: "q" }] : []), { k: "lib", l: "Libellé (objet, période)", v: R.l, w: "full" }];
+        const v = await U.modal({ title: R.l, sub: "Écriture au " + U.d(D.exoFin) + (R.extourne ? ", contre-passée au " + U.d(suiv.d1) : ""), w: 640, fields: f, ok: "Créer en brouillon" }); if (!v) return;
+        if (t === "douteux") { const ti = D.tiers[v.tiers]; v.compteClient = ti && ti.compte || "411"; }
+        const r = E.regularisation(D, t, v); S.assurerComptes(r.piece.lignes.map(l => l.compte));
+        const pc = S.enregistrerPiece(r.piece, "brouillon");
+        if (r.extourne) S.setMeta({ extournes: (D.extournes || []).concat([{ ...r.extourne, source: pc.id }]) });
+        U.toast("Brouillon " + pc.num + " créé : contrôlez-le puis validez-le."); return A.route(); }
+      if (a === "regdel") { const id = e.target.closest("[data-id]").dataset.id; if (!(await U.confirm("Supprimer ce brouillon de régularisation ?", "Supprimer", true))) return; S.del("pieces", id); S.setMeta({ extournes: (D.extournes || []).filter(x => x.source !== id) }); return A.route(); }
       if (a === "errant") return P.corrigerErreurAnterieure(D);
       if (a === "go") {
         if (!C.equilibre) throw new Error("Les à-nouveaux calculés ne sont pas équilibrés (débit " + U.m(C.td) + ", crédit " + U.m(C.tc) + ") : corrigez les pièces déséquilibrées avant de clôturer.");
@@ -338,8 +377,9 @@
         S.assurerComptes(C.anLignes.map(l => l.compte));
         if (C.anLignes.length) { const pc = S.enregistrerPiece({ jrn: "AN", date: suiv.d1, lib: "À-nouveaux au " + U.d(suiv.d1), lignes: C.anLignes, origine: { type: "Clôture", num: ancien.fin } }, "valide"); clos[clos.length - 1].pieceAN = pc.id; clos[clos.length - 1].detailAN = ran.detail; S.setMeta({ exercicesClos: clos }); }
         // contre-passations prévues au 1er jour du nouvel exercice (écarts de conversion…)
-        const ext = (D.extournes || []).filter(x => x.date >= suiv.d1 && x.date <= suiv.d2);
-        if (ext.length) { const ids = []; for (const x of ext) { S.assurerComptes(x.lignes.map(l => l.compte)); ids.push(S.enregistrerPiece({ jrn: x.jrn, date: x.date, lib: x.lib, lignes: x.lignes, origine: x.origine || { type: "Contre-passation" } }, "valide").id); }
+        const ext = (D.extournes || []).filter(x => x.date >= suiv.d1 && x.date <= suiv.d2 && (!x.source || (D.pieces[x.source] && !D.pieces[x.source]._del))); // régularisation supprimée : pas de contre-passation
+        if (ext.length) { const ids = []; for (const x of ext) { const src = x.source && D.pieces[x.source]; if (src) x.lignes = src.lignes.map(l => ({ ...l, d: E.num(l.c), c: E.num(l.d), lib: "Contre-passation · " + (l.lib || src.lib) })); // suit les corrections apportées au brouillon
+            S.assurerComptes(x.lignes.map(l => l.compte)); ids.push(S.enregistrerPiece({ jrn: x.jrn, date: x.date, lib: x.lib, lignes: x.lignes, origine: x.origine || { type: "Contre-passation" } }, "valide").id); }
           clos[clos.length - 1].extournes = ext; clos[clos.length - 1].piecesExtournes = ids; S.setMeta({ exercicesClos: clos, extournes: (D.extournes || []).filter(x => !ext.includes(x)) }); }
         U.toast("Exercice clôturé. Nouvel exercice ouvert."); A.refresh();
       }

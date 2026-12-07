@@ -466,10 +466,27 @@
       if (bad.length) ok(code + " : échéances = montants", false, bad.length + " ligne(s) dont la répartition par échéance ne correspond pas au montant");
     }
     if (!id["id.ifu"]) ok("Identification : IFU renseigné", false, "Renseignez l'IFU dans l'onglet Identification.");
+    // rapprochements avec les déclarations de l'exercice (contrôles de cohérence du vérificateur DGI)
+    if (!(rec && rec.source === "balance")) { const R = L.rapprochementsFiscaux(D, p, crN); for (const x of R) ok(x.t, x.ok, x.det); }
     return { V, C, ctx, crN, A, pN, TN };
   };
 
   // ---------- identité (en-têtes des feuilles) ----------
+  // chiffre d'affaires de la liasse et chiffre d'affaires déclaré en TVA ; charges de personnel et paie ; impôt sur le résultat et IS calculé
+  L.rapprochementsFiscaux = (D, p, crN) => {
+    const F = root.FISCAL; const out = []; if (!F) return out; const f0 = v => E.fmt(v, 0);
+    const mois = []; let m = p.deb.slice(0, 7); while (m <= p.fin.slice(0, 7) && mois.length < 24) { mois.push(m); m = F.moisSuivant(m); }
+    let caTva = 0; for (const x of mois) { const t = F.tva(D, x); caTva += t.caTaxable + t.caExo; }
+    const xb = num(crN.XB); const ec = Math.round(xb - caTva);
+    if (xb || caTva) out.push({ t: "Chiffre d'affaires de la liasse = chiffre d'affaires des déclarations de TVA (comptes 70)", ok: Math.abs(ec) <= Math.max(1, Math.abs(xb) * 0.005), det: "Liasse (XB) " + f0(xb) + " · TVA " + f0(caTva) + (Math.abs(ec) > 1 ? " · écart " + f0(ec) + " : produits accessoires (75), rabais (709) ou ventes hors comptes 70 à expliquer" : "") });
+    const bul = Object.values(D.bulletins || {}).filter(b => b && !b._del && b.date >= p.deb && b.date <= p.fin);
+    if (bul.length) { const brut = bul.reduce((s, b) => s + num(b.brut) + num(b.indemnites), 0); const ch = num(crN.RK); const ecp = Math.round(ch - brut - bul.reduce((s, b) => s + num(b.cp), 0));
+      out.push({ t: "Charges de personnel (RK) ≥ brut et charges patronales des bulletins", ok: ecp >= -1, det: "RK " + f0(ch) + " · bulletins " + f0(ch - ecp) + (ecp < -1 ? " · des bulletins ne sont pas comptabilisés" : ecp > 1 ? " · dont " + f0(ecp) + " hors bulletins (congés provisionnés, taxes, indemnités…)" : "") }); }
+    const is = (D.liasses || {})["IS" + p.fin.slice(0, 4)]; const rs = num(crN.RS);
+    if (is && !is._del && is.du != null) out.push({ t: "Impôt sur le résultat (RS) = IS calculé (Fiscalité › Résultat fiscal et IS)", ok: Math.abs(rs - num(is.du)) < 1, det: "RS " + f0(rs) + " · IS dû " + f0(is.du) });
+    else if (rs || xb) out.push({ t: "Impôt sur le résultat calculé et comptabilisé", ok: rs > 0, det: rs > 0 ? "RS " + f0(rs) : "Aucun impôt sur le résultat (89) : calculez l'IS ou le minimum d'imposition dans Fiscalité › Résultat fiscal et IS" });
+    return out;
+  };
   L.identite = (D, rec, p) => {
     const tx = (rec && rec.tx) || {}; p = p || L.periodes(D);
     const mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];

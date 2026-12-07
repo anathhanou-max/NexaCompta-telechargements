@@ -9,12 +9,13 @@
     for (const p of S.vals("pieces")) { par[p.jrn] = (par[p.jrn] || 0) + 1; if (!der[p.jrn] || p.date > der[p.jrn]) der[p.jrn] = p.date; }
     const rows = E.journaux(D, true).map(j => ({ ...j, nb: par[j.code] || 0, der: der[j.code] || "", st: j.actif === false ? "Inactif" : "Actif" }));
     const per = P.periode("jrn");
-    host.innerHTML = A.entete("Journaux", "Codes journaux utilisés pour la saisie et les écritures automatiques", [U.btn("+ Nouveau journal", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Activer / désactiver", "sec", "tog"), U.btn("Consulter / imprimer", "sec", "voir"), U.btn("Supprimer", "dan", "del")].join("")) +
+    host.innerHTML = A.entete("Journaux", "Codes journaux utilisés pour la saisie et les écritures automatiques", [U.btn("+ Nouveau journal", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Activer / désactiver", "sec", "tog"), U.btn("Consulter / imprimer", "sec", "voir"), U.btn("Journal centralisateur", "sec", "centr"), U.btn("Supprimer", "dan", "del")].join("")) +
       `<div id="tb"></div><div class="card form"><div class="ch">Journaux utilisés automatiquement</div><p class="mut sm">Les factures, la paie et les opérations générées (amortissements, variation de stock, cessions) sont passées dans ces journaux. Les règlements vont dans le journal de trésorerie rattaché au compte de banque ou de caisse choisi.</p><div class="fg">${[["ventes", "Factures de vente", "Ventes"], ["achats", "Factures d'achat", "Achats"], ["paie", "Bulletins de paie", null], ["od", "Opérations diverses générées", null]].map(([k, l, t]) => U.field({ k, l, t: "sel", o: E.journaux(D).filter(j => !t || j.type === t || j.type === "Opérations diverses").filter(j => j.type !== "À-nouveaux" && j.type !== "Trésorerie").map(j => ({ v: j.code, t: j.code + " – " + j.lib })), v: E.jrnDefaut(D, k), w: "q" })).join("")}</div><div class="actions"><span class="grow"></span>${U.btn("Enregistrer", "pri", "savedef")}</div></div>`;
     const T = U.table(host.querySelector("#tb"), { titre: "journaux", rows, search: false, cols: [{ k: "code", t: "Code", mono: 1 }, { k: "lib", t: "Libellé" }, { k: "type", t: "Type" }, { k: "compte", t: "Compte de trésorerie", mono: 1, f: r => r.compte ? U.esc(r.compte + " – " + E.libCompte(D, r.compte)) : "" }, { k: "nb", t: "Pièces", al: "r" }, { k: "der", t: "Dernière pièce", f: r => U.d(r.der) }, { k: "systeme", t: "Origine", f: r => r.systeme ? "Standard" : "Créé" }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }], onOpen: id => P.jrnForm(id) });
     host.onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "new") return P.jrnForm();
+      if (a === "centr") return P.centralisateur();
       if (a === "savedef") { const v = U.formVals(host.querySelector(".form")); S.setMeta({ jrnDefaut: { ventes: v.ventes, achats: v.achats, paie: v.paie, od: v.od } }); U.toast("Journaux automatiques enregistrés."); return; }
       const id = T.one(); if (!id) throw new Error("Sélectionnez un journal."); const j = D.journaux[id];
       if (a === "edit") return P.jrnForm(id);
@@ -24,6 +25,23 @@
       if (a === "voir") P.jrnVoir(j);
     });
   } };
+  // journal centralisateur : totaux de chaque journal, mois par mois ; leur somme doit égaler celle du grand livre et de la balance
+  P.centralisateur = async () => {
+    const D = d(); const p = P.periode("jrn");
+    const v = await U.modal({ title: "Journal centralisateur", sub: "Totaux mensuels par journal, rapprochés du grand livre", w: 520, fields: [{ k: "d1", l: "Du", t: "date", v: p.d1 }, { k: "d2", l: "Au", t: "date", v: p.d2 }], ok: "Afficher et imprimer" }); if (!v) return;
+    const L = E.lignes(D).filter(l => l.date >= v.d1 && l.date <= v.d2); const T = {}; let gd = 0, gc = 0;
+    for (const l of L) { const k = l.jrn + "|" + l.date.slice(0, 7); const x = T[k] = T[k] || { jrn: l.jrn, mois: l.date.slice(0, 7), d: 0, c: 0, n: new Set() }; x.d += E.num(l.d); x.c += E.num(l.c); x.n.add(l.pid); gd += E.num(l.d); gc += E.num(l.c); }
+    const R = Object.values(T).sort((a, b) => a.jrn < b.jrn ? -1 : a.jrn > b.jrn ? 1 : a.mois < b.mois ? -1 : 1);
+    const parJ = {}; R.forEach(r => { const j = parJ[r.jrn] = parJ[r.jrn] || { d: 0, c: 0 }; j.d += r.d; j.c += r.c; });
+    const ok = Math.abs(gd - gc) < 0.01;
+    const lib = c => (E.journal(D, c) || {}).lib || c, mois = m => ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][+m.slice(5) - 1] + " " + m.slice(0, 4);
+    let html = `<p>Du ${U.d(v.d1)} au ${U.d(v.d2)} · ${L.length} lignes</p><table><thead><tr><th>Journal</th><th>Mois</th><th class="r">Pièces</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>`;
+    let cur = null; for (const r of R) { if (cur && cur !== r.jrn) html += `<tr class="tot"><td colspan="3">Total ${U.esc(cur)}</td><td class="r">${U.m(parJ[cur].d)}</td><td class="r">${U.m(parJ[cur].c)}</td></tr>`; cur = r.jrn;
+      html += `<tr><td>${U.esc(r.jrn)} – ${U.esc(lib(r.jrn))}</td><td>${mois(r.mois)}</td><td class="r">${r.n.size}</td><td class="r">${U.m(r.d)}</td><td class="r">${U.m(r.c)}</td></tr>`; }
+    if (cur) html += `<tr class="tot"><td colspan="3">Total ${U.esc(cur)}</td><td class="r">${U.m(parJ[cur].d)}</td><td class="r">${U.m(parJ[cur].c)}</td></tr>`;
+    html += `<tr class="tot"><td colspan="3"><b>Total général (= grand livre et balance)</b></td><td class="r"><b>${U.m(gd)}</b></td><td class="r"><b>${U.m(gc)}</b></td></tr></tbody></table><p>${ok ? "Total des débits égal au total des crédits : la comptabilité est équilibrée." : "ATTENTION : écart de " + U.m(gd - gc) + " entre débits et crédits."}</p>`;
+    U.imprimer("Journal centralisateur", html);
+  };
   P.jrnForm = async (id) => {
     const D = d(); const old = id ? D.journaux[id] : null;
     await U.modal({ title: old ? "Journal " + old.code : "Nouveau journal", sub: "Exemple : BQ2 pour un deuxième compte bancaire, MM pour Mobile Money", w: 620,

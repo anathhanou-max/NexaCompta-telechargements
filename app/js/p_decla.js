@@ -39,7 +39,7 @@
     if (type === "SAL" || type === "CNSS") actions.push(U.btn("État annuel des salaires", "ghost", "annuel"));
     host.innerHTML = A.entete("Déclarations fiscales et sociales", (PR ? U.esc(PR.nom) + " · " + U.esc(PR.maj) : "Pays non paramétré") + " · montants calculés depuis la comptabilité et la paie", "") + cal +
       `<div class="card form decbar"><div class="tbar2"><button class="b ghost sm" data-nav="-1">‹</button><b style="min-width:140px;text-align:center;text-transform:capitalize">${F.libMois(m)}</b><button class="b ghost sm" data-nav="1">›</button>
-        <span class="grow"></span><span class="decst ${cl}">${stt}</span><span class="mut sm">Échéance : <b>${U.d(ech)}</b></span></div></div>` + tabs +
+        <span class="grow"></span><span class="decst ${cl}">${stt}</span><span class="mut sm">Échéance : <b>${U.d(ech)}</b></span></div></div>` + (stt === "En retard" ? (() => { const pn = F.penalites(D, type, m, montantDu(type, c), { depot: r && r.depot ? r.depot.date : E.today(), paiement: E.today() }); return pn.total > 0 ? `<div class="banner warn">En retard : pénalités estimées à ce jour <b>${U.m(pn.total)}</b> (${U.esc(pn.detail.join(" · "))}). Déposez et payez au plus tôt ; le montant exact est proposé à l'enregistrement du paiement.</div>` : ""; })() : "") + tabs +
       `<div class="actions" style="margin:10px 0">${actions.join("")}</div><div id="decv"></div>`;
     const v = host.querySelector("#decv");
     if (type === "TVA") v.innerHTML = vueTVA(D, c, r);
@@ -116,8 +116,13 @@
     const montant = montantDu(type, c); if (!(montant > 0) && !(type === "AIB" && c.imputation > 0)) throw new Error("Rien à payer pour ce mois.");
     const tresos = Object.values(D.plan).filter(x => !x._del && x.actif !== false && /^5[2-7]/.test(x.id) && x.id.length >= 3).sort((a, b) => a.id < b.id ? -1 : 1);
     const p = F.params(D);
-    const v = await U.modal({ title: "Paiement · " + (TYPES.find(t => t[0] === type) || [])[1] + " " + F.libMois(m), w: 560, fields: [{ k: "date", l: "Date du paiement", t: "date", v: E.today() > D.exoFin ? D.exoFin : E.today(), req: 1 }, { k: "treso", l: "Payé depuis", t: "sel", o: tresos.map(x => ({ v: x.id, t: x.id + " · " + x.lib })), v: E.liaison(D, 7) }, { k: "montant", l: "Montant", t: "num", v: montant, req: 1 }], ok: "Comptabiliser" });
-    if (!v) return; verifDate(D, v.date);
+    const dat0 = E.today() > D.exoFin ? D.exoFin : E.today(); const pen0 = F.penalites(D, type, m, montant, { depot: r && r.depot && r.depot.date || dat0, paiement: dat0 });
+    const v = await U.modal({ title: "Paiement · " + (TYPES.find(t => t[0] === type) || [])[1] + " " + F.libMois(m), w: 600, fields: [{ k: "date", l: "Date du paiement", t: "date", v: dat0, req: 1 }, { k: "treso", l: "Payé depuis", t: "sel", o: tresos.map(x => ({ v: x.id, t: x.id + " · " + x.lib })), v: E.liaison(D, 7) }, { k: "montant", l: "Montant des droits", t: "num", v: montant, req: 1 },
+        ...(type !== "CNSS" && (D.pays || "BJ") === "BJ" ? [{ k: "penalites", l: "Pénalités et intérêts de retard (CGI art. 485 à 488)", t: "num", v: pen0.total }, { k: "med", l: "Mise en demeure restée sans effet 30 jours (pénalité de 40 %)", t: "chk", v: false }] : [])],
+      after: type !== "CNSS" && (D.pays || "BJ") === "BJ" ? `<p class="mut sm" id="pendet">${U.esc(pen0.detail.join(" · ") || "Échéance du " + U.d(F.echeance(D, type === "SAL" ? "ITS" : type, m)) + " : pas de pénalité si vous payez à temps.")}</p>` : "",
+      onChange: (k, x, md) => { if (!["date", "montant", "med"].includes(k) || !md.querySelector("[name=penalites]")) return; const dt = md.querySelector("[name=date]").value; const pn = F.penalites(D, type, m, E.num(md.querySelector("[name=montant]").value), { depot: r && r.depot && r.depot.date || dt, paiement: dt, miseEnDemeure: md.querySelector("[name=med]").checked }); md.querySelector("[name=penalites]").value = pn.total; md.querySelector("#pendet").textContent = pn.detail.join(" · ") || "Pas de pénalité."; },
+      ok: "Comptabiliser" });
+    if (!v) return; verifDate(D, v.date); const pen = E.round(E.num(v.penalites), 2);
     const mt = E.round(E.num(v.montant), 2); const lib = "Paiement " + (TYPES.find(t => t[0] === type) || [])[1] + " " + F.libMois(m);
     let debits;
     if (type === "TVA") debits = [[F.cptTVA(D).payer, mt]];
@@ -127,7 +132,9 @@
       for (const t of c.patronales) { const x = Math.min(reste, t.montant); if (x > 0) { const k = debits.findIndex(y => y[0] === t.compteDette); if (k >= 0) debits[k][1] = E.round(debits[k][1] + x, 2); else debits.push([t.compteDette, x]); reste = E.round(reste - x, 2); } }
       if (reste > 0) debits[0][1] = E.round(debits[0][1] + reste, 2); }
     const credits = type === "AIB" && c.imputation > 0 ? [{ compte: E.liaison(D, 20), d: 0, c: c.imputation, lib: lib + " · imputation de l'AIB supporté" }] : [];
-    const ecr = { jrn: E.journalTreso(D, v.treso), date: v.date, lib, lignes: [...debits.filter(x => x[1] > 0).map(([cpt, x]) => ({ compte: cpt, d: x, c: 0, lib })), ...credits, ...(mt > 0 ? [{ compte: v.treso, d: 0, c: mt, lib }] : [])] };
+    if (pen > 0) { const dep = r && r.depot && r.depot.date || v.date; const pn = F.penalites(D, type, m, mt, { depot: dep, paiement: v.date, miseEnDemeure: !!v.med }); const pd = pn.depotTardif > 0 ? Math.min(pen, pn.depotTardif) : 0;
+      if (pd > 0) debits.push([F.comptePenalite(D, type, "depot"), pd]); if (pen - pd > 0) debits.push([F.comptePenalite(D, type, "paiement"), E.round(pen - pd, 2)]); }
+    const ecr = { jrn: E.journalTreso(D, v.treso), date: v.date, lib, lignes: [...debits.filter(x => x[1] > 0).map(([cpt, x]) => ({ compte: cpt, d: x, c: 0, lib: /^647/.test(cpt) ? lib + " · pénalités (non déductibles)" : lib })), ...credits, ...(mt + pen > 0 ? [{ compte: v.treso, d: 0, c: E.round(mt + pen, 2), lib }] : [])] };
     S.assurerComptes(ecr.lignes.map(l => l.compte)); const err = E.verifierPiece(D, ecr); if (err.length) throw new Error(err[0]);
     const pc = S.posterAuto(ecr, { type: "Paiement " + type, num: m }); sauverRec(D, type, m, { paiement: pc.id }); U.toast("Paiement comptabilisé : " + pc.num); A.route();
   };

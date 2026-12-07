@@ -1,7 +1,7 @@
 /* NexaCompta — application : navigation, session, licence, droits */
 (function () {
   const E = window.ENGINE, S = window.STORE, U = window.UI;
-  const APP = { nom: "NexaCompta", version: "3.9.9", slogan: "Comptabilité & gestion · avec ou sans Internet" };
+  const APP = { nom: "NexaCompta", version: "3.9.10", slogan: "Comptabilité & gestion · avec ou sans Internet" };
   window.APP = APP;
   window.PAGES = window.PAGES || {};
 

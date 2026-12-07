@@ -49,6 +49,15 @@
     immo_en_cours: { l: "Immobilisation en cours (construction)", o: ["2391", "239"], p: ["231"], i: 1 },
   };
 
+  // natures des ventes (lignes d'une facture émise par l'entreprise)
+  SC.VCAT = {
+    v_marchandises: { l: "Vente de marchandises", o: ["7011", "701"], p: ["707"] },
+    v_produits: { l: "Vente de produits finis", o: ["7021", "702"], p: ["701"] },
+    v_services: { l: "Prestations de services", o: ["706"], p: ["706"] },
+    v_travaux: { l: "Travaux facturés", o: ["705"], p: ["704"] },
+    v_accessoires: { l: "Produits accessoires (locations, refacturations, commissions)", o: ["707"], p: ["708"] },
+  };
+  SC.compteVenteCat = (D, cat) => { if (!SC.VCAT[cat] || cat === "v_marchandises") return E.liaison(D, 2); const c = SC.VCAT[cat]; return SC.cpt(D, c.o, c.p) || E.liaison(D, 2); }; // marchandises : compte « Ventes » des Paramètres
   SC.TYPES = [["auto", "Détecter automatiquement"], ["achat", "Achat / dépense"], ["immo", "Immobilisation"], ["vente", "Vente"], ["salaire", "Salaire (bulletin)"], ["impot", "Impôt ou déclaration payée"], ["banque", "Frais bancaires"], ["autre", "Autre"]];
   SC.PAIEMENTS = [["credit", "À crédit (fournisseur / client)"], ["caisse", "Payé en espèces"], ["banque", "Payé par banque"], ["mobile", "Payé par Mobile Money"]];
 
@@ -145,6 +154,10 @@
   SC.controler = (D, a) => {
     const C = { items: [], bloquants: [], refus: null, role: null, derog: null };
     const ok = l => C.items.push(["ok", l]), av = l => C.items.push(["warn", l]);
+    // autres pièces (relevé, emprunt, note de frais…) : le nom ou l'IFU de l'entreprise doit y figurer
+    if (a.sens === "autre" && a.lu && a.luComplet && !(a.derogations || {}).nom) { const v = a.vendeur || {}, c = a.client || {}; const ifuD = chiffres(D.ifu);
+      const vu = [v.ifu, c.ifu].map(chiffres).includes(ifuD) && ifuD || SC.nomProche(v.nom, D) || SC.nomProche(c.nom, D) || (a.texte && SC.nomProche(a.texte, D));
+      if (!vu && (v.nom || c.nom)) { C.bloquants.push("Le nom de " + D.nom + " n'apparaît pas sur la pièce (" + [v.nom, c.nom].filter(Boolean).join(", ") + ") : vérifiez qu'elle concerne bien l'entreprise."); C.derog = "nom"; } }
     if (a.comptabilisable === false || !a.lu || !["achat", "immo", "vente", "banque"].includes(a.sens)) return C;
     const dg = a.derogations || {}; const ifuD = chiffres(D.ifu); const lib = D.pays === "BJ" ? "IFU" : "identifiant fiscal";
     const v = a.vendeur || {}, c = a.client || {}; const vI = chiffres(v.ifu || a.qrIfu), cI = chiffres(c.ifu);
@@ -218,7 +231,7 @@
     if (d0.getUTCDate() === 1 && finMois(d1) && finMois(c)) { const m = x => x.getUTCFullYear() * 12 + x.getUTCMonth(); return (m(d1) - m(c)) / (m(d1) - m(d0) + 1); }
     return (d1 - c) / (d1 - d0 + 864e5);
   };
-  SC.effCat = (a, c) => { const def = a.categorie || (a.sens === "immo" ? "immo_informatique" : a.sens === "banque" ? "frais_bancaires" : "marchandises"); c = SC.CAT[c] ? c : def;
+  SC.effCat = (a, c) => { const def = a.categorie || (a.sens === "immo" ? "immo_informatique" : a.sens === "banque" ? "frais_bancaires" : "marchandises"); c = SC.CAT[c] || SC.VCAT[c] ? c : def;
     if ((c === "frais_achat" || c === "frais_transit") && (a.douane || {}).nature === "immobilisation") return SC.CAT[a.categorieImmo] ? a.categorieImmo : "immo_materiel"; return c; };
   SC.compteLigne = (D, a, cat) => {
     if (cat === "marchandises" && a.horsRegion) return SC.cpt(D, ["6012", "601"], ["607"]) || SC.compteCat(D, cat);
@@ -363,37 +376,17 @@
     } else if (a.sens === "vente" && a.categorie === "cession_immo") {
       al.push("Cession d'immobilisation : enregistrez-la dans Gestion › Immobilisations › Céder (sortie de l'actif, valeur nette et prix de cession). Le scanner ne crée pas d'écriture pour éviter un doublon.");
     } else if (a.sens === "vente") {
-      const vente = a.sens === "vente";
-      const cat = vente ? null : a.categorie || (a.sens === "immo" ? "immo_informatique" : a.sens === "banque" ? "frais_bancaires" : "marchandises"); const C = SC.CAT[cat] || {};
-      let deductible = true; const motifs = [];
-      if (!vente) {
-        if (R.nd.includes(cat) && tva) motifs.push((C.nd || "TVA non récupérable sur cette dépense") + (R.source ? " (" + R.source + ")." : "."));
-        if (R.facture && tva && !a.codeMecef) motifs.push("Pas de " + R.facture + " lue : la TVA n'est déductible que sur ce type de facture.");
-        if (tva && a.derogations && a.derogations.ifu) motifs.push("Pièce sans l'identifiant fiscal de l'entreprise : TVA non déductible.");
-        deductible = a.tvaDeductible != null ? a.tvaDeductible : !motifs.length;
-        if (!deductible && tva) al.push("TVA incorporée au coût : " + (motifs.join(" ") || "choix de l'utilisateur."));
-      } else if (R.facture && !a.codeMecef) al.push("Vente : la facture doit être émise en " + R.facture + ". Utilisez plutôt Ventes › Nouvelle facture pour l'émettre" + (D.pays === "BJ" ? " et la normaliser." : "."));
+      // vente ligne par ligne : chaque ligne dans le compte de produit de sa nature, TVA collectée par taux, AIB facturé au client
+      if (R.facture && !a.codeMecef) al.push("Vente : la facture doit être émise en " + R.facture + ". Utilisez plutôt Ventes › Nouvelle facture pour l'émettre" + (D.pays === "BJ" ? " et la normaliser." : "."));
       if (R.alerte) al.push(R.alerte);
-      const compteHT = vente ? (a.categorie === "services" ? SC.compteVente(D, true) : E.liaison(D, 2)) : SC.compteCat(D, cat);
-      const pctAib = ht ? E.round(aib / ht * 100, 2) : 0;
-      const f = { id: "scan", type: vente ? "V" : "A", nature: "FAC", num: a.numero || "scan", date: a.date, tiers: tiersTrouve, tvaDef: deductible || vente ? taux : 0, aib: pctAib,
-        lignes: [{ des: lib, qte: 1, pu: deductible || vente ? ht : r(ht + tva), tva: deductible || vente ? taux : 0, remise: 0, compte: compteHT }] };
-      // ventilation e-MECeF : une ligne par groupe de taxe (B et D taxables ; A exonéré, C export, E TPS, F : sans TVA)
-      const V = (a.ventilation || []).filter(x => x && E.num(x.total));
-      if (V.length > 1 || (V.length === 1 && !["B", "D"].includes(String(V[0].groupe).toUpperCase()))) { f.tvaDef = 0; f.lignes = V.map(x => { const g = String(x.groupe || "").toUpperCase(); const im = ["B", "D"].includes(g) ? E.num(x.impot) : 0; const base = im ? r(E.num(x.imposable) || E.num(x.total) - im) : r(E.num(x.total)); const tx = im ? E.round(im / base * 100, 2) : 0;
-        return { des: lib + " (groupe " + g + ")", qte: 1, pu: im && !(deductible || vente) ? r(base + im) : base, tva: im && (deductible || vente) ? tx : 0, remise: 0, compte: compteHT }; }); }
+      const parts = SC.ventiler(D, { ...a, categorie: SC.VCAT[a.categorie] ? a.categorie : null }, ht, tva).map(p => ({ ...p, cat: SC.VCAT[p.cat] ? p.cat : SC.VCAT[a.categorie] ? a.categorie : "v_marchandises" }));
+      const f = { id: "scan", type: "V", nature: a.typeDocument === "avoir" ? "AV" : "FAC", num: a.numero || "scan", date: a.date, tiers: tiersTrouve, tvaDef: 0, aib: ht ? E.round(aib / ht * 100, 4) : 0,
+        lignes: parts.map(p => ({ des: lib + (p.des ? " · " + p.des : ""), qte: 1, pu: p.base, tva: p.tva && p.base ? E.round(p.tva / p.base * 100, 2) : 0, remise: 0, compte: SC.compteVenteCat(D, p.cat) })) };
       const e = E.facEcriture(D, f); jrn = e.jrn; L = e.lignes.map(l => ({ ...l }));
-      // immobilisation : TVA sur immobilisations et fournisseur d'investissements (si le tiers n'a pas son propre compte)
-      if (C.i) { const ctva = SC.cpt(D, ["4451"], ["44562"]); const cfi = SC.cpt(D, ["481"], ["404"]);
-        L.forEach(l => { if (ctva && l.compte === E.compteTVA(D, "A", taux) && l.d) l.compte = ctva; if (cfi && l.compte === E.liaison(D, 4) && l.c) l.compte = cfi; });
-        al.push("Immobilisation : pensez à créer la fiche dans Gestion › Immobilisations (date de mise en service, durée) pour calculer les amortissements."); }
-      else if (C.s && !vente) { const cs = SC.cpt(D, ["4454"], []); if (cs) L.forEach(l => { if (l.compte === E.compteTVA(D, "A", taux) && l.d) l.compte = cs; }); }
-      // écart d'arrondi éventuel avec le TTC lu (la facture recalcule la TVA à partir du HT)
-      const net = L.filter(l => vente ? l.d && l.compte !== E.liaison(D, 20) : l.c && l.compte !== E.liaison(D, 19)).reduce((s0, l) => s0 + (vente ? l.d : l.c), 0);
-      if (a.ttc != null && Math.abs(net - r(a.ttc + aib)) > 1) al.push("Le total recalculé (" + E.fmt(net) + ") diffère du TTC lu (" + E.fmt(a.ttc) + ") : vérifiez le taux de TVA.");
-      // payé comptant : règlement immédiat (banque ou caisse des comptes de liaison), le tiers est soldé
-      if (modeReg) { const rg = E.regEcriture(D, { sens: vente ? "Encaissement" : "Décaissement", tiers: tiersTrouve, montant: net, mode: modeReg, date: a.date, lib: lib });
-        L = L.concat(rg.lignes.map(l => ({ ...l }))); }
+      const cCli = E.tiersCompte(D, tiersTrouve, E.liaison(D, 1)); const net = L.filter(l => l.compte === cCli).reduce((s0, l) => s0 + (f.nature === "AV" ? l.c : l.d), 0);
+      if (a.ttc != null && Math.abs(net - r(a.ttc + aib)) > 1 && Math.abs(net - r(a.ttc)) > 1) al.push("Le total recalculé (" + E.fmt(net) + ") diffère du TTC lu (" + E.fmt(a.ttc) + ") : vérifiez les montants et la TVA.");
+      if (a.typeDocument === "avoir") al.push("Avoir client : ventes et TVA collectée diminuées ; rapprochez-le de la facture d'origine.");
+      if (modeReg && f.nature !== "AV") { const rg = E.regEcriture(D, { sens: "Encaissement", tiers: tiersTrouve, montant: net, mode: modeReg, date: a.date, lib }); L = L.concat(rg.lignes.map(l => ({ ...l }))); }
     } else if (a.sens === "salaire") {
       jrn = E.jrnDefaut(D, "paie"); const s0 = a.salaire || {}; const brut = r(s0.brut || ht || a.ttc), cnss = r(s0.cnssSalarie || 0), its = r(s0.its || 0), pat = r(s0.cnssPatronale || 0), net = r(s0.net || brut - cnss - its);
       // comptes de liaison de la paie (Paramètres) : salaires bruts, organismes sociaux, rémunérations dues, impôt sur salaires, charges patronales
@@ -416,32 +409,71 @@
     if (!a.lu) { const dbl = a.numero && S.vals("pieces").find(p => p.ref && p.ref === a.numero && Math.abs(E.pieceTotaux(p).td - td) < 1); if (dbl) al.push("Une pièce porte déjà cette référence et ce montant (" + dbl.num + ") : doublon possible."); }
     if (a.date && (a.date < D.exoDebut || a.date > D.exoFin)) al.push("Date hors de l'exercice en cours (" + E.fdate(D.exoDebut) + " – " + E.fdate(D.exoFin) + ").");
     if (famille(D) === "x" && !a.ecritureIA) al.push("Référentiel " + D.ref + " : comptes de liaison des Paramètres utilisés pour la nature de la dépense ; ajustez si besoin.");
-    const pr = { lignes: L, alertes: al, jrn, lib, controle: ctl, regul, questions: SC.questions(D, a, parts) };
+    if (a.sens === "autre" && !a.ecritureIA) al.push("Pièce sans modèle d'écriture automatique (relevé, emprunt, note de frais…) : l'écriture vient de la lecture par l'IA ; sans elle, saisissez-la avec « Modifier l'écriture ».");
+    if (a.noteHabitude) al.unshift(a.noteHabitude);
+    const pr = { lignes: L, alertes: al, jrn, lib, controle: ctl, regul, questions: SC.questions(D, a, parts), source: "moteur" };
     // proposition de l'IA (lue avec le plan comptable du dossier) : contrôlée ici, jamais appliquée sans ce contrôle
     const ia = a.ecritureIA ? SC.ecritureIA(D, a, tiersTrouve, lib) : null;
     if (ia) { pr.ia = ia; const okM = L.length && Math.abs(td - tc) <= 0.005; const okIA = !ia.erreurs.length;
       pr.source = a.sourceEcriture === "ia" && okIA ? "ia" : a.sourceEcriture === "moteur" && okM ? "moteur" : !okM && okIA ? "ia" : famille(D) === "x" && okIA ? "ia" : "moteur";
-      const cle = X => X.map(l => l.compte.slice(0, 4) + ":" + Math.round(l.d) + ":" + Math.round(l.c)).sort().join("|"); pr.differe = okM && okIA && cle(L) !== cle(ia.lignes);
+      const cle = X => { const m = {}; X.forEach(l => { const k = String(l.compte).slice(0, 3); m[k] = Math.round((m[k] || 0) + E.num(l.d) - E.num(l.c)); }); return Object.keys(m).filter(k => m[k]).sort().map(k => k + ":" + m[k]).join("|"); }; pr.differe = okM && okIA && cle(L) !== cle(ia.lignes);
       if (pr.source === "ia") { pr.lignes = ia.lignes; pr.regul = null; if (!jrn) pr.jrn = a.sens === "vente" ? E.jrnDefaut(D, "ventes") : E.jrnDefaut(D, "achats");
         pr.alertes = [...(a.explicationIA ? ["Écriture proposée par l'IA : " + a.explicationIA] : []), ...al.filter(x => /Nouveau (client|fournisseur)|Tiers non lu|Date hors|doublon|AIB de .* déjà payé/.test(x))]; } }
+    // écriture corrigée à la main : elle prime, mêmes contrôles
+    if (a.lignesManuelles) { const m = SC.ecritureIA(D, a, tiersTrouve, lib, a.lignesManuelles); pr.manuel = m; pr.source = "manuel"; pr.lignes = m.lignes; pr.regul = null; if (!pr.jrn) pr.jrn = a.sens === "vente" ? E.jrnDefaut(D, "ventes") : E.jrnDefaut(D, "achats"); }
+    if (!pr.jrn) pr.jrn = a.sens === "vente" ? E.jrnDefaut(D, "ventes") : a.sens === "autre" ? E.jrnDefaut(D, "od") : E.jrnDefaut(D, "achats");
+    pr.verif = SC.verifierEcriture(D, a, pr);
     return pr;
   };
+  // ---------- contrôle de l'écriture, quelle que soit son origine (règles, IA, saisie) : ce qui est faux ne peut pas être créé ----------
+  SC.verifierEcriture = (D, a, pr) => {
+    const L = pr.lignes || []; const out = []; const ko = m => out.push(["ko", m]), av = m => out.push(["warn", m]), ok = m => out.push(["ok", m]); const r = x => E.round(E.num(x), E.dec(D));
+    if (!L.length) return out;
+    const td = L.reduce((x, l) => x + r(l.d), 0), tc = L.reduce((x, l) => x + r(l.c), 0);
+    if (Math.abs(td - tc) > 0.005) ko("Écriture déséquilibrée : débit " + E.fmt(td) + ", crédit " + E.fmt(tc) + "."); else ok("Écriture équilibrée (" + E.fmt(td) + ")");
+    const parent3 = c => { for (let i = c.length - 1; i >= 2; i--) if (E.compte(D, c.slice(0, i))) return true; return false; };
+    const inconnus = [...new Set(L.map(l => String(l.compte || "")).filter(c => !c || !(E.compte(D, c) || parent3(c))))];
+    if (inconnus.length) ko("Compte(s) absent(s) du plan du dossier : " + inconnus.map(c => c || "(vide)").join(", ") + "."); else ok("Tous les comptes existent dans le plan " + (D.ref || ""));
+    if (L.some(l => r(l.d) < 0 || r(l.c) < 0 || (r(l.d) && r(l.c)))) ko("Une ligne porte un montant négatif ou à la fois un débit et un crédit.");
+    const cl = c => String(c || "")[0]; const tvaDed = c => /^445/.test(c) || (famille(D) === "p" && /^4456/.test(c)); const tvaCol = c => /^443/.test(c) || (famille(D) === "p" && /^4457/.test(c));
+    const solde = f => L.filter(l => f(String(l.compte))).reduce((x, l) => x + r(l.d) - r(l.c), 0);
+    const aib = r(a.aib || 0), dz = a.douane || {}, ttc = a.ttc != null ? r(a.ttc) : null, av_ = a.typeDocument === "avoir" ? -1 : 1;
+    if (["achat", "immo", "banque"].includes(a.sens)) {
+      const avance = c => /^(25|238|409)/.test(c);
+      const dep = solde(c => (["2", "3", "6"].includes(cl(c)) && !avance(c)) || tvaDed(c) || c === E.liaison(D, 20));
+      if (ttc != null && a.typeDocument !== "recu_avance") { const att0 = r(ttc + aib), att1 = r(att0 + E.num(dz.tva || 0) + E.num(dz.aib || 0)); const att = Math.abs(av_ * dep - att1) <= 1 ? att1 : att0; if (Math.abs(av_ * dep - att) > 1) ko("Montant de la dépense dans l'écriture (" + E.fmt(av_ * dep) + ") ≠ total de la pièce (" + E.fmt(att) + (aib ? ", AIB compris" : "") + ")."); else ok("Total de la pièce retrouvé dans l'écriture (" + E.fmt(att) + ")"); }
+      const tv = av_ * solde(tvaDed), lue = r(a.tva || 0) + r(dz.tva || 0); if (tv > lue + 1) ko("TVA récupérée (" + E.fmt(tv) + ") supérieure à la TVA de la pièce (" + E.fmt(lue) + ")."); else if (tv && !a.codeMecef && !a.douane && D.pays === "BJ") av("TVA récupérée sans code MECeF : à justifier.");
+      if (L.some(l => cl(l.compte) === "7" && r(l.c))) av("Un compte de produit (classe 7) est crédité sur un achat : vérifiez le sens de l'opération.");
+    } else if (a.sens === "vente") {
+      const pdt = -solde(c => cl(c) === "7" || tvaCol(c) || c === E.liaison(D, 19));
+      if (ttc != null) { if (Math.abs(av_ * pdt - r(ttc + aib)) > 1 && Math.abs(av_ * pdt - ttc) > 1) ko("Montant de la vente dans l'écriture (" + E.fmt(av_ * pdt) + ") ≠ total de la pièce (" + E.fmt(ttc) + ")."); else ok("Total de la facture retrouvé dans l'écriture (" + E.fmt(ttc) + ")"); }
+      const tv = -av_ * solde(tvaCol); if (a.tva != null && Math.abs(tv - r(a.tva)) > 1) ko("TVA collectée (" + E.fmt(tv) + ") ≠ TVA de la facture (" + E.fmt(a.tva) + ").");
+      if (L.some(l => cl(l.compte) === "6" && r(l.d))) av("Un compte de charge (classe 6) est débité sur une vente : vérifiez le sens de l'opération.");
+    }
+    const tiersL = L.filter(l => /^4[01]/.test(String(l.compte))); if (tiersL.length && tiersL.some(l => !l.tiers) && !a.tiersNom) av("Ligne de tiers sans fournisseur ou client : indiquez son nom.");
+    if (a.date && D.exoDebut && (a.date < D.exoDebut || a.date > D.exoFin)) av("Date " + E.fdate(a.date) + " hors de l'exercice ouvert.");
+    if (pr.ia && pr.ia.lignes.length && pr.source !== "ia" && !pr.ia.erreurs.length && pr.differe) { const g = X => { const m = {}; X.forEach(l => { const k = String(l.compte).slice(0, 3); m[k] = r((m[k] || 0) + r(l.d) - r(l.c)); }); return m; };
+      const A = g(L), B = g(pr.ia.lignes); const diff = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(k => Math.abs((A[k] || 0) - (B[k] || 0)) > 1).map(k => k + " : " + E.fmt(A[k] || 0) + " ici, " + E.fmt(B[k] || 0) + " selon l'IA");
+      if (diff.length) av("Deuxième avis de l'IA différent — " + diff.slice(0, 4).join(" ; ") + "."); }
+    else if (pr.ia && !pr.ia.erreurs.length && pr.source !== "ia" && !pr.differe) ok("Deuxième avis de l'IA identique");
+    return out;
+  };
   // écriture proposée par l'IA : comptes du plan du dossier (ou sous-comptes d'un compte connu), équilibre, tiers sur son compte individuel
-  SC.ecritureIA = (D, a, tiers, lib) => {
-    const r = x => E.round(E.num(x), E.dec(D)); const erreurs = []; const coll = [E.liaison(D, 4), E.liaison(D, 1)].filter(Boolean);
-    const lignes = (a.ecritureIA || []).filter(l => r(l.d) || r(l.c)).map(l => {
+  SC.ecritureIA = (D, a, tiers, lib, source) => {
+    const r = x => E.round(E.num(x), E.dec(D)); const erreurs = []; const coll = [E.liaison(D, 4), E.liaison(D, 1), SC.cpt(D, ["481"], ["404"])].filter(Boolean);
+    const lignes = (source || a.ecritureIA || []).filter(l => r(l.d) || r(l.c)).map(l => {
       let compte = String(l.compte || "").replace(/\D/g, "");
-      const parent3 = c => { for (let i = c.length - 1; i >= 3; i--) if (E.compte(D, c.slice(0, i))) return true; return false; };
+      const parent3 = c => { for (let i = c.length - 1; i >= 2; i--) if (E.compte(D, c.slice(0, i))) return true; return false; };
       if (!compte || !(E.compte(D, compte) || parent3(compte))) erreurs.push("Compte " + (l.compte || "vide") + " absent du plan du dossier.");
       let t = ""; if (coll.some(c => compte === c || (compte.length > c.length && compte.startsWith(c))) || /^4[01]1?$/.test(compte)) { t = tiers || ""; if (tiers) compte = E.tiersCompte(D, tiers, compte); }
       return { compte, tiers: t, d: r(l.d), c: r(l.c), lib: lib || l.lib };
     });
-    if (!lignes.length) erreurs.push("L'IA n'a pas proposé d'écriture.");
+    if (!lignes.length) erreurs.push(source ? "Écriture vide." : "L'IA n'a pas proposé d'écriture.");
     const td = lignes.reduce((x, l) => x + l.d, 0), tc = lignes.reduce((x, l) => x + l.c, 0); if (Math.abs(td - tc) > 0.005) erreurs.push("Écriture de l'IA déséquilibrée (" + E.fmt(td - tc) + ").");
     return { lignes, erreurs, explication: a.explicationIA || "" };
   };
   SC.cpt = (D, o, p) => choisir(D, famille(D) === "p" ? p : famille(D) === "o" ? o : []);
-  SC.compteVente = (D, services) => SC.cpt(D, services ? ["706"] : ["701"], services ? ["706"] : ["707"]) || E.liaison(D, 2);
+  SC.compteVente = (D, services) => SC.compteVenteCat(D, services ? "v_services" : "v_marchandises");
   SC.trouverTiers = (D, a) => {
     const T = S.vals("tiers"); const ifu = chiffres(a.tiersIfu || (a.lu ? "" : a.ifu)); if (ifu) { const t = T.find(x => chiffres(x.nif) === ifu); if (t) return t.id; }
     if (a.tiersNom) { const n = a.tiersNom.toLowerCase().replace(/[^a-z0-9]/g, ""); const t = n.length > 3 && T.find(x => { const m = String(x.nom || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return m.length > 3 && (m.includes(n) || n.includes(m)); }); if (t) return t.id; }
@@ -500,6 +532,9 @@
     if (indices.paiement) a.paiement = indices.paiement;
     if (!a.sens) a.sens = !a.lu && a.ifu && D.ifu && String(a.ifu) === String(D.ifu).replace(/\D/g, "") ? "vente" : (SC.CAT[a.categorie] || {}).i ? "immo" : "achat";
     if (a.lu && !(indices.type && indices.type !== "auto")) SC.appliquerRole(D, a);
+    // nature habituelle du fournisseur (retenue lors des écritures précédentes) : appliquée si la pièce ne détaille pas ses lignes
+    const tH = ["achat", "immo"].includes(a.sens) && (D.tiers || {})[SC.trouverTiers(D, a)];
+    if (tH && SC.CAT[tH.scanCat] && tH.scanCat !== a.categorie) { if (!a.categorie && !(a.lignesDetail || []).some(l => l.categorie)) { a.noteHabitude = "Nature habituelle de " + tH.nom + " appliquée : " + SC.CAT[tH.scanCat].l + "."; a.categorie = tH.scanCat; } else a.noteHabitude = "Pour information, " + tH.nom + " est habituellement classé en : " + SC.CAT[tH.scanCat].l + " (nature lue sur cette pièce : " + ((SC.CAT[a.categorie] || {}).l || "par ligne") + ")."; }
     if (a.comptabilisable == null) a.comptabilisable = !!(a.ttc || a.ht);
     if (!a.date) a.date = E.today();
     if (!a.paiement) a.paiement = "credit";
@@ -520,15 +555,15 @@
   };
   // réponse du service d'analyse en ligne → format interne
   SC.depuisServeur = (x) => {
-    const n = v => v == null || v === "" ? null : E.num(v); const sens = { achat: "achat", vente: "vente", salaire: "salaire", impot: "impot", banque: "banque", immobilisation: "immo" }[x.sens] || null;
-    return { comptabilisable: x.comptabilisable !== false, raison: x.raison || "", typeDocument: x.type_document || "", sens, categorie: x.vehicule === "utilitaire" && x.categorie === "immo_vehicule" ? "immo_vehicule_utilitaire" : SC.CAT[x.categorie] || x.categorie === "cession_immo" ? x.categorie : null, date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : null,
+    const n = v => v == null || v === "" ? null : E.num(v); const sens = { achat: "achat", vente: "vente", salaire: "salaire", impot: "impot", banque: "banque", immobilisation: "immo", tresorerie: "autre", emprunt: "autre", social: "autre", note_frais: "autre", autre: "autre" }[x.sens] || null;
+    return { comptabilisable: x.comptabilisable !== false, raison: x.raison || "", typeDocument: x.type_document || "", sens, categorie: x.vehicule === "utilitaire" && x.categorie === "immo_vehicule" ? "immo_vehicule_utilitaire" : SC.CAT[x.categorie] || SC.VCAT[x.categorie] || x.categorie === "cession_immo" ? x.categorie : null, sousType: String(x.sens || ""), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : null,
       numero: x.numero || "", tiersNom: x.tiers_nom || "", ifu: x.tiers_ifu || "", ht: n(x.montant_ht), tva: n(x.montant_tva), tauxTva: n(x.taux_tva), ttc: n(x.montant_ttc), aib: n(x.aib), codeMecef: x.code_mecef || "", nim: x.nim || "",
       paiement: { especes: "caisse", banque: "banque", virement: "banque", cheque: "banque", mobile_money: "mobile", carte: "banque", credit: "credit" }[x.mode_paiement] || null,
       salaire: x.salaire ? { brut: n(x.salaire.brut), net: n(x.salaire.net), cnssSalarie: n(x.salaire.cnss_salarie), its: n(x.salaire.its), cnssPatronale: n(x.salaire.cnss_patronale) } : null,
       impotNature: x.impot && x.impot.nature || "", confiance: n(x.confiance), libelle: x.libelle || "",
       typeDocument: { avoir: "avoir", recu_avance: "recu_avance" }[x.type_document] || x.type_document || "", vendeur: x.vendeur && (x.vendeur.nom || x.vendeur.ifu) ? { nom: x.vendeur.nom || "", ifu: chiffres(x.vendeur.ifu) } : null,
       client: x.client && (x.client.nom || x.client.ifu) ? { nom: x.client.nom || "", ifu: chiffres(x.client.ifu) } : null, compteurs: x.compteurs || "",
-      lignesDetail: Array.isArray(x.lignes) ? x.lignes.slice(0, 200).map(l => ({ des: l.designation || "", qte: n(l.quantite), pu: n(l.prix_unitaire), montant: n(l.montant), groupe: l.groupe_taxe || "", categorie: SC.CAT[l.categorie] ? l.categorie : (x.vehicule === "utilitaire" && l.categorie === "immo_vehicule" ? "immo_vehicule_utilitaire" : null) })) : null,
+      lignesDetail: Array.isArray(x.lignes) ? x.lignes.slice(0, 200).map(l => ({ des: l.designation || "", qte: n(l.quantite), pu: n(l.prix_unitaire), montant: n(l.montant), groupe: l.groupe_taxe || "", categorie: SC.CAT[l.categorie] || SC.VCAT[l.categorie] ? l.categorie : (x.vehicule === "utilitaire" && l.categorie === "immo_vehicule" ? "immo_vehicule_utilitaire" : null) })) : null,
       ventilation: Array.isArray(x.ventilation) && x.ventilation.length ? x.ventilation.map(v => ({ groupe: String(v.groupe || "").toUpperCase(), total: n(v.total), imposable: n(v.imposable), impot: n(v.impot) })) : null,
       devise: /^[A-Z]{3}$/.test(x.devise || "") ? x.devise : null, horsRegion: x.fournisseur_hors_zone === true ? true : null, acompteDeduit: n(x.acompte_deduit),
       periode: x.periode && /^\d{4}-\d{2}-\d{2}$/.test(x.periode.debut || "") && /^\d{4}-\d{2}-\d{2}$/.test(x.periode.fin || "") ? { debut: x.periode.debut, fin: x.periode.fin } : null,
@@ -552,7 +587,7 @@
     host.innerHTML = A.entete("Scanner une pièce", "Photographiez ou choisissez une facture, un reçu, un bulletin, une quittance : la pièce est analysée, puis une écriture est proposée en brouillon", "") +
       (ro ? `<div class="banner warn">Lecture seule : le scanner ne peut pas créer d'écriture ici.</div>` : "") +
       `<div class="scan-zone"><div class="card"><div class="ch">1. La pièce</div>
-        <div class="actions" style="flex-wrap:wrap">${U.btn("Prendre une photo", "pri", "photo")}${U.btn("Caméra en direct", "sec", "camera")}${U.btn("Choisir un fichier (image ou PDF)", "sec", "fichier")}</div>
+        <div class="actions" style="flex-wrap:wrap">${U.btn("Prendre une photo", "pri", "photo")}${U.btn("Caméra en direct", "sec", "camera")}${U.btn("Choisir un ou plusieurs fichiers (images, PDF)", "sec", "fichier")}</div>
         <div id="scanvue" style="margin-top:10px">${st.apercu ? `<img src="${st.apercu}" alt="Pièce scannée">` : st.nomFichier ? `<p class="mut">${U.esc(st.nomFichier)}</p>` : `<p class="mut sm">Aucune pièce. Sur téléphone, « Prendre une photo » ouvre l'appareil photo.</p>`}</div></div>
       <div class="card form"><div class="ch">2. Indications (facultatives)</div><div class="fg">
         ${U.field({ k: "type", l: "Type d'opération", t: "sel", o: SC.TYPES.map(x => ({ v: x[0], t: x[1] })), v: st.indices && st.indices.type || "auto", w: "half" })}
@@ -563,7 +598,13 @@
       <div id="scanres" style="margin-top:14px"></div>`;
     const vue = host.querySelector("#scanvue"); const etat = host.querySelector("#scanst");
     const prendre = (f) => { if (!f) return; st.fichier = f; st.nomFichier = f.name; st.analyse = null; if (/^image\//.test(f.type)) { const r = new FileReader(); r.onload = () => { st.apercu = r.result; vue.innerHTML = `<img src="${st.apercu}" alt="Pièce scannée">`; }; r.readAsDataURL(f); } else { st.apercu = null; vue.innerHTML = `<p>${U.esc(f.name)}</p>`; } host.querySelector("#scanres").innerHTML = ""; };
-    const choisirFichier = (capture) => { const i = document.createElement("input"); i.type = "file"; i.accept = capture ? "image/*" : "image/*,application/pdf"; if (capture) i.setAttribute("capture", "environment"); i.onchange = () => prendre(i.files[0]); i.click(); };
+    const choisirFichier = (capture) => { const i = document.createElement("input"); i.type = "file"; i.accept = capture ? "image/*" : "image/*,application/pdf"; if (capture) i.setAttribute("capture", "environment"); else i.multiple = true;
+      i.onchange = () => { const F = [...i.files]; if (!F.length) return; st.file = F.slice(1); st.faits = []; st.total = F.length; prendre(F[0]); if (F.length > 1) { etat.textContent = F.length + " pièces choisies : elles seront analysées l'une après l'autre."; lancer(); } }; i.click(); };
+    const lancer = async () => { st.indices = U.formVals(host); const rang = (st.total || 1) - (st.file || []).length; etat.textContent = (st.total > 1 ? "Pièce " + rang + " sur " + st.total + " : " : "") + "analyse en cours…";
+      st.analyse = await SC.analyser(D, st.fichier || null, st.indices); st.edition = false;
+      etat.textContent = (st.total > 1 ? "Pièce " + rang + " sur " + st.total + ". " : "") + (st.analyse.traces && st.analyse.traces.length ? "Lecture : " + st.analyse.traces.join(", ") + "." : "");
+      return SC.resultat(host.querySelector("#scanres"), D); };
+    st.suivantFichier = async () => { const f = (st.file || []).shift(); if (!f) { SC._etat = {}; location.hash = "#/bro"; return; } prendre(f); return A.action(lancer); };
     const stopper = () => { if (st.flux) { st.flux.getTracks().forEach(t => t.stop()); st.flux = null; } };
     host.onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
@@ -578,10 +619,7 @@
       if (a === "capturer") { const v = vue.querySelector("video"); const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0); stopper(); const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.9)); return prendre(new File([b], "photo_" + Date.now() + ".jpg", { type: "image/jpeg" })); }
       if (a === "analyser") {
         if (!st.fichier && !U.formVals(host).ttc) throw new Error("Prenez une photo ou choisissez un fichier (ou indiquez au moins le montant TTC).");
-        st.indices = U.formVals(host); etat.textContent = "Analyse en cours…";
-        st.analyse = await SC.analyser(D, st.fichier || null, st.indices);
-        etat.textContent = st.analyse.traces && st.analyse.traces.length ? "Lecture : " + st.analyse.traces.join(", ") + "." : "";
-        return SC.resultat(host.querySelector("#scanres"), D);
+        return lancer();
       }
     });
     if (st.analyse) SC.resultat(host.querySelector("#scanres"), D);
@@ -611,8 +649,8 @@
       const nAutres = (a.autresPieces || []).length; const autres = nAutres ? `<div class="banner" style="margin-bottom:12px"><b>Cette photo contient ${nAutres + 1} pièces distinctes.</b> Vous traitez la première ; ${nAutres > 1 ? "les " + nAutres + " autres seront proposées" : "l'autre sera proposée"} juste après la création de l'écriture. ${U.btn("Passer à la pièce suivante", "sec", "suivante")}</div>` : "";
       const notes = a.annotations ? `<p class="mut sm" style="margin-bottom:10px">Mentions manuscrites lues : ${U.esc(a.annotations)}</p>` : "";
       h.innerHTML = lecture + autres + notes + controles + quest + `<div class="g2e"><div class="card form"><div class="ch">3. Ce qui a été lu (modifiable)</div><div class="fg">
-        ${U.field({ k: "sens", l: "Opération", t: "sel", o: [["achat", "Achat / dépense"], ["immo", "Immobilisation"], ["vente", "Vente"], ["salaire", "Salaire"], ["impot", "Impôt / déclaration"], ["banque", "Frais bancaires"]].map(x => ({ v: x[0], t: x[1] })), v: a.sens, w: "half" })}
-        ${["achat", "immo", "banque"].includes(a.sens) ? U.field({ k: "categorie", l: "Nature de la dépense", t: "sel", o: cats, v: a.categorie || (a.sens === "immo" ? "immo_informatique" : a.sens === "banque" ? "frais_bancaires" : "marchandises"), w: "half" }) : a.sens === "impot" ? U.field({ k: "impotNature", l: "Impôt (TVA, ITS, CNSS, IS, patente…)", v: a.impotNature || "", w: "half" }) : ""}
+        ${U.field({ k: "sens", l: "Opération", t: "sel", o: [["achat", "Achat / dépense"], ["immo", "Immobilisation"], ["vente", "Vente"], ["salaire", "Salaire"], ["impot", "Impôt / déclaration"], ["banque", "Frais bancaires"], ["autre", "Autre pièce (relevé, emprunt, note de frais…)"]].map(x => ({ v: x[0], t: x[1] })), v: a.sens, w: "half" })}
+        ${["achat", "immo", "banque"].includes(a.sens) ? U.field({ k: "categorie", l: "Nature de la dépense", t: "sel", o: cats, v: a.categorie || (a.sens === "immo" ? "immo_informatique" : a.sens === "banque" ? "frais_bancaires" : "marchandises"), w: "half" }) : a.sens === "vente" ? U.field({ k: "categorie", l: "Nature de la vente", t: "sel", o: Object.entries(SC.VCAT).map(([k, v]) => ({ v: k, t: v.l })), v: SC.VCAT[a.categorie] ? a.categorie : "v_marchandises", w: "half" }) : a.sens === "impot" ? U.field({ k: "impotNature", l: "Impôt (TVA, ITS, CNSS, IS, patente…)", v: a.impotNature || "", w: "half" }) : ""}
         ${a.lu && ["achat", "immo", "vente", "banque"].includes(a.sens) ? U.field({ k: "vNom", l: "Vendeur (émetteur)", v: vd.nom || "", w: "half" }) + U.field({ k: "vIfu", l: "IFU du vendeur", v: vd.ifu || a.qrIfu || "", w: "half" }) + U.field({ k: "cNom", l: "Client (destinataire)", v: cl.nom || "", w: "half" }) + U.field({ k: "cIfu", l: "IFU du client", v: cl.ifu || "", w: "half" }) : ""}
         ${U.field({ k: "date", l: "Date de la pièce", t: "date", v: a.date, w: "q" })}${U.field({ k: "numero", l: "N° de la pièce", v: a.numero || "", w: "q" })}
         ${U.field({ k: "tiersNom", l: a.sens === "vente" ? "Client (tiers)" : "Fournisseur (tiers)", v: a.tiersNom || "", w: "q" })}${U.field({ k: "tiersIfu", l: "IFU du tiers", v: a.tiersIfu || "", w: "q" })}
@@ -627,13 +665,18 @@
         ${aLoyer ? U.field({ k: "retenueLoyer", l: "Retenue de 12 % sur le loyer", t: "sel", o: [{ v: "", t: "Oui (locataire personne morale)" }, { v: "0", t: "Non" }], v: a.retenueLoyer === false ? "0" : "", w: "half" }) : ""}
         ${achat && (a.douane || a.categorie === "frais_achat") ? U.field({ k: "dTva", l: "TVA payée en douane", t: "num", v: dz.tva || "", w: "q" }) + U.field({ k: "dAib", l: "AIB payé en douane", t: "num", v: dz.aib || "", w: "q" }) + U.field({ k: "dNature", l: "Biens importés", t: "sel", o: [["marchandises", "Marchandises"], ["matieres", "Matières premières"], ["fournitures", "Fournitures"], ["immobilisation", "Immobilisation"]].map(x => ({ v: x[0], t: x[1] })), v: dz.nature || "marchandises", w: "q" }) + U.field({ k: "dJust", l: "Déclaration et quittance jointes", t: "sel", o: [{ v: "1", t: "Oui" }, { v: "0", t: "Non" }], v: dz.justifie === false ? "0" : "1", w: "q" }) : ""}</div>
         ${a.confiance != null ? `<p class="mut sm">Confiance de la lecture : ${Math.round(a.confiance * 100)} %</p><div class="scan-conf"><i style="width:${Math.round(a.confiance * 100)}%"></i></div>` : ""}</div>
-        <div class="card"><div class="ch">4. Écriture proposée (brouillon)</div>
+        <div class="card" style="min-width:0;overflow-x:auto"><div class="ch">4. Écriture proposée (brouillon)</div>
         ${pr.ia && !bloque ? U.field({ k: "sourceEcriture", l: "Proposition", t: "sel", o: [{ v: "moteur", t: "Règles NexaCompta (fiscalité du pays, comptes de liaison)" }, { v: "ia", t: "IA : lecture de la pièce avec le plan du dossier" + (pr.ia.erreurs.length ? " (incomplète)" : "") }], v: pr.source, w: "full" }) + (pr.differe ? `<p class="mut sm">Les deux propositions diffèrent : comparez-les avant de choisir.</p>` : "") + (pr.source === "moteur" && pr.ia.erreurs.length ? `<p class="mut sm">Proposition de l'IA écartée : ${U.esc(pr.ia.erreurs.join(" "))}</p>` : "") : ""}
+        ${!bloque && !pr.lignes.length && !st.edition && !A.lectureSeule() ? `<div class="actions">${U.btn("Saisir l'écriture", "sec", "editer")}</div>` : ""}
         ${bloque ? `<div class="banner err">Aucune écriture : ${ctl.refus ? "la pièce est refusée." : "levez d'abord les points bloquants des contrôles (corrigez la lecture si elle est fausse)."}</div>` : `<p class="mut sm">Journal ${U.esc(pr.jrn)} · ${U.esc(pr.lib || "")}</p>
-        <table class="t"><thead><tr><th>Compte</th><th>Intitulé</th><th>Tiers</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>${pr.lignes.map(l => `<tr><td class="mono">${U.esc(l.compte || "?")}</td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td>${U.esc(l.tiers || "")}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}</tbody></table>
+        ${st.edition ? `<div style="overflow-x:auto"><table class="t scan-ed"><thead><tr><th>Compte</th><th>Intitulé</th><th class="r">Débit</th><th class="r">Crédit</th><th></th></tr></thead><tbody>${(a.lignesManuelles || []).map((l, i) => `<tr><td><input name="ed_k_${i}" value="${U.esc(l.compte || "")}" inputmode="numeric" style="width:6.5em"></td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td class="r"><input name="ed_d_${i}" value="${l.d || ""}" inputmode="decimal" style="width:6.5em;text-align:right"></td><td class="r"><input name="ed_c_${i}" value="${l.c || ""}" inputmode="decimal" style="width:6.5em;text-align:right"></td><td>${U.btn("✕", "ghost", "ligneMoins", ` data-i="${i}"`)}</td></tr>`).join("")}</tbody></table></div>
+          <div class="actions">${U.btn("Ajouter une ligne", "sec", "lignePlus")}${U.btn("Revenir à la proposition", "ghost", "annulerEdition")}</div>`
+        : `<table class="t"><thead><tr><th>Compte</th><th>Intitulé</th><th>Tiers</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>${pr.lignes.map(l => `<tr><td class="mono">${U.esc(l.compte || "?")}</td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td>${U.esc(l.tiers || "")}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}</tbody></table>`}
+        ${(pr.verif || []).length ? `<div class="ch" style="margin-top:12px">Contrôle de l'écriture</div><ul class="scan-ctl">${pr.verif.map(([k, l]) => `<li class="${k}"><span>${ico[k]}</span>${U.esc(l)}</li>`).join("")}</ul>` : ""}
         ${pr.regul ? `<p class="mut sm" style="margin-top:10px"><b>Régularisation au ${E.fdate(pr.regul.date)}</b> (charges constatées d'avance)</p><table class="t"><tbody>${pr.regul.lignes.map(l => `<tr><td class="mono">${U.esc(l.compte)}</td><td>${U.esc(E.libCompte(D, l.compte) || "")}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`).join("")}</tbody></table>${U.field({ k: "regulCloture", l: "Créer aussi cette régularisation (brouillon)", t: "sel", o: [{ v: "", t: "Oui" }, { v: "0", t: "Non" }], v: a.regulCloture === false ? "0" : "", w: "full" })}` : ""}
         ${pr.alertes.map(x => `<div class="banner warn" style="margin-top:8px">${U.esc(x)}</div>`).join("")}
-        <div class="actions" style="margin-top:10px"><span class="grow"></span>${A.lectureSeule() ? "" : U.btn("Créer l'écriture en brouillon", "pri", "creer")}</div>
+        ${(pr.verif || []).some(x => x[0] === "ko") ? `<div class="banner err" style="margin-top:8px">Écriture non créée tant que les points en rouge ne sont pas corrigés : corrigez la lecture (montants, nature) ou modifiez l'écriture.</div>` : ""}
+        <div class="actions" style="margin-top:10px">${!A.lectureSeule() && !st.edition && pr.lignes.length ? U.btn("Modifier l'écriture", "sec", "editer") : ""}${(st.file || []).length ? U.btn("Ignorer cette pièce", "ghost", "ignorer") : ""}<span class="grow"></span>${A.lectureSeule() || (pr.verif || []).some(x => x[0] === "ko") ? "" : U.btn("Créer l'écriture en brouillon", "pri", "creer")}</div>
         <p class="mut sm">L'écriture reste en brouillon : contrôlez-la (pièce, comptes, TVA) puis validez-la dans Comptabilité › Brouillons.</p>`}</div></div>` + detail;
     };
     dessiner();
@@ -650,12 +693,18 @@
       if (["ht", "tva", "ttc"].includes(k)) { a.ht = n(v.ht); a.tva = n(v.tva); a.ttc = n(v.ttc); a.ventilation = null; if (k === "ttc") a.ht = a.tva = null; if (k === "ht") a.ttc = a.tva = null; }
       if (k === "sens" && v.sens === "immo" && !(SC.CAT[a.categorie] || {}).i) a.categorie = "immo_informatique";
       if (k === "sourceEcriture") { a.sourceEcriture = v.sourceEcriture; return dessiner(); }
+      if (/^ed_[kdc]_\d+$/.test(k)) { const i = +k.split("_")[2], f = k.split("_")[1]; const l = a.lignesManuelles[i]; if (l) { if (f === "k") l.compte = String(e.target.value).replace(/\D/g, ""); else { l[f] = E.num(e.target.value) || 0; if (l[f]) l[f === "d" ? "c" : "d"] = 0; } } return dessiner(); }
       if (["aibRetenu", "autresTaxes"].includes(k)) { a[k] = n(v[k]); }
       if (k === "sens") { const t = v.sens === "vente" ? a.client : a.vendeur; if (t && t.nom) { a.tiersNom = t.nom; a.tiersIfu = chiffres(t.ifu); } }
       dessiner(); };
     h.onclick = e => A.action(async () => {
       const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
       if (act === "forcer") { a.comptabilisable = true; return dessiner(); }
+      if (act === "editer") { const pr = st.prop; a.lignesManuelles = (pr.lignes.length ? pr.lignes : [{ compte: "", d: 0, c: 0 }, { compte: "", d: 0, c: 0 }]).map(l => ({ compte: l.compte, d: l.d, c: l.c })); st.edition = true; return dessiner(); }
+      if (act === "lignePlus") { const L = a.lignesManuelles; const td = L.reduce((x, l) => x + E.num(l.d), 0), tc = L.reduce((x, l) => x + E.num(l.c), 0); L.push({ compte: "", d: tc > td ? E.round(tc - td, E.dec(D)) : 0, c: td > tc ? E.round(td - tc, E.dec(D)) : 0 }); return dessiner(); }
+      if (act === "ligneMoins") { a.lignesManuelles.splice(+e.target.closest("[data-i]").dataset.i, 1); return dessiner(); }
+      if (act === "annulerEdition") { delete a.lignesManuelles; st.edition = false; return dessiner(); }
+      if (act === "ignorer") { st.edition = false; return st.suivantFichier && st.suivantFichier(); }
       if (act === "suivante") { const suite = await SC.autrePiece(D, a, 0); suite.autresPieces = a.autresPieces.slice(1); st.analyse = suite; return SC.resultat(h, D); }
       if (act === "derog") { let c = (st.prop.controle || {}).derog; if (c === "tiers") c = "ifu"; if (c) { a.derogations = { ...(a.derogations || {}), [c]: true }; if (c === "ifu") a.tvaDeductible = false; } return dessiner(); }
       if (act === "verifier") { if (!navigator.onLine) throw new Error("Pas de connexion Internet : la vérification se fera une fois en ligne."); await SC.verifierExistence(D, a); if ((a.mecefVerif || {}).statut === "hors_ligne") throw new Error("Connectez-vous à votre compte en ligne pour vérifier la facture."); U.toast({ existe: "Facture trouvée à la DGI.", introuvable: "La DGI ne trouve pas cette facture.", indetermine: "Réponse de la DGI non concluante : vérifiez sur son site." }[(a.mecefVerif || {}).statut] || "Vérification faite."); return dessiner(); }
@@ -663,12 +712,17 @@
         let pr = st.prop; if (!pr.lignes.length) throw new Error("Aucune écriture à créer.");
         if (["achat", "immo", "vente", "banque"].includes(a.sens) && !SC.trouverTiers(D, a)) { if (!a.tiersNom) throw new Error("Indiquez le nom du " + (a.sens === "vente" ? "client" : "fournisseur") + " : il sera créé avec l'écriture."); const id = SC.creerTiers(D, a.tiersNom, a.tiersIfu, a.sens === "vente"); U.toast((a.sens === "vente" ? "Client" : "Fournisseur") + " « " + a.tiersNom + " » créé (" + id + ")."); pr = st.prop = SC.proposer(D, a); }
         if (pr.lignes.some(l => !l.compte)) throw new Error("Un compte manque dans l'écriture proposée.");
+        if ((pr.verif || []).some(x => x[0] === "ko")) throw new Error("Corrigez d'abord les points en rouge du contrôle de l'écriture.");
         S.assurerComptes(pr.lignes.map(l => l.compte));
         const pc = S.enregistrerPiece({ jrn: pr.jrn, date: a.date, lib: pr.lib, ref: a.numero || "", lignes: pr.lignes, scan: { mecef: a.codeMecef || "", nim: a.nim || "", compteurs: a.compteurs || "", existenceDGI: (a.mecefVerif || {}).statut || "", sources: a.traces || [], lignes: (a.lignesDetail || []).slice(0, 200), derogations: a.derogations || null } }, "brouillon");
         if (st.apercu || a.image) { try { await S.joindreJustif(pc.id, a.image || st.apercu, { nom: st.nomFichier || "pièce scannée", type: "image/jpeg", le: new Date().toISOString() }); } catch (x) {} }
         let rg = null; if (pr.regul && a.regulCloture !== false) { S.assurerComptes(pr.regul.lignes.map(l => l.compte)); rg = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: pr.regul.date, lib: "Charges constatées d'avance · " + pr.lib, ref: a.numero || "", lignes: pr.regul.lignes.map(l => ({ ...l, lib: "CCA · " + pr.lib })) }, "brouillon"); }
         U.toast("Brouillon " + pc.num + " créé" + (rg ? " (et régularisation " + rg.num + ")" : "") + ". Contrôlez-le puis validez-le.");
+        st.edition = false;
+        const tid = SC.trouverTiers(D, a); const t = tid && (D.tiers || {})[tid]; if (t && SC.CAT[a.categorie] && ["achat", "immo"].includes(a.sens) && t.scanCat !== a.categorie) { try { S.put("tiers", { ...t, scanCat: a.categorie }); } catch (x) {} }
         if ((a.autresPieces || []).length) { const suite = await SC.autrePiece(D, a, 0); suite.autresPieces = a.autresPieces.slice(1); st.analyse = suite; U.toast("Brouillon " + pc.num + " créé. Pièce suivante de la même photo."); return SC.resultat(h, D); }
+        if ((st.file || []).length && st.suivantFichier) { U.toast("Brouillon " + pc.num + " créé. Pièce suivante : " + st.file.length + " restante(s)."); st.faits = (st.faits || []).concat(pc.num); return st.suivantFichier(); }
+        if ((st.faits || []).length) { U.toast("Lot terminé : " + (st.faits.length + 1) + " brouillons créés."); SC._etat = {}; location.hash = "#/bro"; return; }
         SC._etat = {}; location.hash = "#/sai/" + pc.id;
       }
     });

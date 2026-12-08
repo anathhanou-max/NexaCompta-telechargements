@@ -68,6 +68,7 @@
     return `<div class="card form" id="fparam"><div class="ch">Déclarations mensuelles (Fiscalité › Déclarations fiscales)</div><div class="fg">
         ${U.field({ k: "echeanceTVA", l: "Échéance TVA (jour du mois suivant)", t: "num", v: p.echeanceTVA, w: "q" })}${U.field({ k: "echeanceITS", l: "Échéance impôt sur salaires (jour)", t: "num", v: p.echeanceITS, w: "q" })}${U.field({ k: "echeanceCNSS", l: "Échéance cotisations sociales (jour)", t: "num", v: p.echeanceCNSS, w: "q" })}
         ${D.pays === "BJ" ? U.field({ k: "ortbMars", l: "ORTB de mars (F)", t: "num", v: p.ortbMars, w: "q" }) + U.field({ k: "ortbJuin", l: "ORTB de juin (F)", t: "num", v: p.ortbJuin, w: "q" }) + U.field({ k: "seuilOrtb", l: "Pas d'ORTB de juin sous (F)", t: "num", v: p.seuilOrtb, w: "q" }) : ""}
+        ${U.field({ k: "assujettiTVA", l: "TVA sur les achats", t: "sel", o: [{ v: "1", t: "Récupérée : entreprise assujettie à la TVA (régime réel)" }, { v: "0", t: "Non récupérée : achats comptés TTC (TPS, exonérée, association…)" }], v: (D.fiscal || {}).assujettiTVA === false ? "0" : "1", w: "half" })}
         ${D.pays === "BJ" ? U.field({ k: "aibRetenue", l: "AIB sur les prestataires (CGI)", t: "sel", o: [{ v: "1", t: "Retenir 3 % services, 1 % travaux, 5 % sans IFU (régime réel)" }, { v: "0", t: "Ne pas retenir (hors régime réel)" }], v: (D.fiscal || {}).aibRetenue === false ? "0" : "1", w: "half" }) : ""}
         ${U.field({ k: "irvm", l: "Retenue sur dividendes (%)", t: "num", v: (D.fiscal || {}).irvm ?? (pr ? pr.dividendes.taux : 0), w: "q", h: "Proposée à l'affectation du résultat" })}</div>
       <div class="ch2">Taxes patronales sur salaires</div><div class="tscroll"><table class="t ed"><thead><tr><th>Actif</th><th>Code</th><th>Libellé</th><th class="r">Taux %</th><th>Assiette</th><th>Compte de charge</th><th>Compte de dette</th></tr></thead><tbody id="tpat">
@@ -94,6 +95,7 @@
       for (const k of ["echeanceTVA", "echeanceITS", "echeanceCNSS"]) { n[k] = E.num(v[k]); if (n[k] < 1 || n[k] > 31) throw new Error("Jour d'échéance entre 1 et 31."); }
       if (D.pays === "BJ") for (const k of ["ortbMars", "ortbJuin", "seuilOrtb"]) { n[k] = E.num(v[k]); if (n[k] < 0) throw new Error("Valeurs positives uniquement."); }
       if (D.pays === "BJ") n.aibRetenue = v.aibRetenue !== "0";
+      n.assujettiTVA = v.assujettiTVA !== "0";
       n.irvm = E.num(v.irvm); if (n.irvm < 0 || n.irvm > 100) throw new Error("Taux de retenue sur dividendes invalide.");
       const codes = new Set();
       for (const x of emp) { x.code = String(x.code || "").toUpperCase(); x.taux = E.num(x.taux); if (!/^[A-Z0-9_-]{2,8}$/.test(x.code)) throw new Error("Code de taxe invalide : « " + x.code + " »."); if (codes.has(x.code)) throw new Error("Code en double : " + x.code); codes.add(x.code); if (!x.lib) throw new Error("Libellé manquant pour " + x.code); if (x.taux < 0 || x.taux > 100) throw new Error("Taux invalide pour " + x.code);

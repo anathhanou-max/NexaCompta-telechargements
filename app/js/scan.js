@@ -134,6 +134,7 @@
     if (((D.fiscal || {}).aibRetenue) === false) return hors("Retenue d'AIB désactivée dans Paramètres › Fiscalité (entreprise hors régime réel).");
     if (a.typeDocument === "recu_avance") return hors("");
     if (a.aibDejaPaye) return hors("AIB déjà payé en ligne par le prestataire avec la facture normalisée : aucune retenue.");
+    if (E.num(a.aib || 0) > 0) return hors("AIB facturé par le fournisseur sur la facture (acompte payé à lui, imputable sur l'impôt de l'entreprise) : pas de retenue en plus.");
     if (a.horsRegion || (a.devise && D.devise && a.devise !== D.devise)) return hors("Prestataire non-résident : retenue sur prestations de non-résidents (art. 141), pas d'AIB.");
     const t = (D.tiers || {})[SC.trouverTiers(D, a)]; if (t && t.aibDispense) return hors("Prestataire dispensé d'AIB selon sa fiche (CGI art. 131 : entreprise nouvelle à la TPS dans ses 12 premiers mois, ou exonérée).");
     const P = (parts || []).map(p => ({ ...p, n: SC.natureAIB(p.cat) })); const biens = P.some(p => !p.n && !["frais_achat"].includes(p.cat) && !SC.AIB_HORS.has(p.cat));
@@ -226,9 +227,14 @@
   };
 
   // ---------- montants cohérents ----------
+  // groupe de taxe e-MECeF portant de la TVA : B et D ; un autre groupe (sauf A exonéré, C export, E TPS) qui affiche un impôt est traité comme taxable
+  SC.groupeTaxable = (g, impot) => { g = String(g || "").toUpperCase(); return ["B", "D"].includes(g) || (E.num(impot) > 0 && !["A", "C", "E"].includes(g)); };
   SC.completer = (D, a) => {
+    // déclaration en douane seule : le total lu est la liquidation (droits + TVA + AIB) ; la TVA et l'AIB d'importation sont portés à part
+    const dz0 = a.douane; if (dz0 && a.ttc != null && !(a.lignesDetail || []).length && (a.ht == null || a.tva == null || Math.abs(E.num(a.tva) - E.num(dz0.tva || 0)) <= 1)) { const t2 = E.num(dz0.tva || 0) + E.num(dz0.aib || 0);
+      if (t2 && dz0.droits != null && Math.abs(a.ttc - t2 - E.num(dz0.droits)) <= 1) { a.ht = E.round(a.ttc - t2, E.dec(D)); a.tva = 0; a.ttc = a.ht; a.tauxTva = 0; } }
     const V = (a.ventilation || []).filter(v => v && E.num(v.total));
-    if (V.length) { const imp = v => ["B", "D"].includes(String(v.groupe).toUpperCase()) ? E.num(v.impot) : 0;
+    if (V.length) { const imp = v => SC.groupeTaxable(v.groupe, v.impot) ? E.num(v.impot) : 0;
       if (a.ttc == null) a.ttc = V.reduce((x, v) => x + E.num(v.total), 0);
       if (a.tva == null) a.tva = V.reduce((x, v) => x + imp(v), 0);
       if (a.ht == null) a.ht = V.reduce((x, v) => x + (imp(v) ? E.num(v.imposable) || E.num(v.total) - imp(v) : E.num(v.total)), 0); }
@@ -244,8 +250,15 @@
     else if (a.ttc != null && a.tva != null && a.ht == null) a.ht = r(a.ttc - a.tva);
     else if (a.ttc != null && a.ht != null && a.tva == null) a.tva = r(a.ttc - a.ht);
     a.tauxTva = a.ht ? E.round(a.tva / a.ht * 100, 2) : taux;
-    const alertes = [];
-    if (a.ht != null && a.tva != null && a.ttc != null && Math.abs(a.ht + a.tva - a.ttc) > 1 && Math.abs(a.ht + a.tva + ax - a.ttc) > 1 && !(a.douane && Math.abs(a.ht + a.tva + ax + E.num(a.douane.tva || 0) + E.num(a.douane.aib || 0) - a.ttc) <= 1)) alertes.push("Les montants lus ne sont pas cohérents (HT + TVA ≠ TTC) : vérifiez-les.");
+    const alertes = []; const aibF = E.num(a.aib || 0);
+    // « net à payer » lu comme TTC : il comprend l'AIB facturé par le vendeur (HT + TVA + AIB) → TTC ramené à HT + TVA (+ autres taxes)
+    if (aibF > 0 && a.ht != null && a.tva != null && a.ttc != null && Math.abs(a.ht + a.tva + ax - a.ttc) > 1 && Math.abs(a.ht + a.tva + ax + aibF - a.ttc) <= 1) { a.netAPayer = a.ttc; a.ttc = r(a.ht + a.tva + ax); }
+    const dz = a.douane;
+    // eau, électricité, télécoms : taxes hors TVA (surtaxe, électrification rurale, CVSCEROP…) = TTC − HT − TVA quand elles n'ont pas été lues
+    if (!ax && a.ht != null && a.tva != null && a.ttc != null && !dz && a.ttc - a.ht - a.tva > 1 && Math.abs(a.ht + a.tva + aibF - a.ttc) > 1 && (SC.estUtilite(a) || ["telecom", "internet"].includes(a.categorie))) {
+      a.autresTaxes = r(a.ttc - a.ht - a.tva); }
+    if (a.ht > 0 && a.tva > 0 && !(a.ventilation || []).length && D.pays === "BJ" && Math.abs(a.tva / a.ht * 100 - 18) > 1.5) alertes.push("TVA lue (" + E.fmt(a.tva) + ", soit " + E.round(a.tva / a.ht * 100, 1) + " % du HT) différente du taux de 18 % : vérifiez la lecture ou la pièce.");
+    const ax2 = E.num(a.autresTaxes || 0); if (a.ht != null && a.tva != null && a.ttc != null && Math.abs(a.ht + a.tva - a.ttc) > 1 && Math.abs(a.ht + a.tva + ax2 - a.ttc) > 1 && !(a.douane && Math.abs(a.ht + a.tva + ax + E.num(a.douane.tva || 0) + E.num(a.douane.aib || 0) - a.ttc) <= 1)) alertes.push("Les montants lus ne sont pas cohérents (HT + TVA ≠ TTC) : vérifiez-les.");
     return alertes;
   };
 
@@ -258,11 +271,17 @@
   SC.nomProche = (x, D) => { const n = normNom(x); if (!n) return false; const c = n.replace(/ /g, ""); const mots = new Set(n.split(" ").filter(w => w.length > 2));
     for (const ref of [D.nom, D.sigle]) { const m = normNom(ref); if (!m) continue; const mc = m.replace(/ /g, ""); if (mc.length >= 3 && (c.includes(mc) || (c.length >= 4 && mc.includes(c)))) return true;
       const B = m.split(" ").filter(w => w.length > 2); if (B.length && B.filter(w => mots.has(w)).length / B.length >= 0.6) return true; } return false; };
+  // fournisseurs d'eau et d'électricité, et pièces de l'État (impôts, Trésor, douane, CNSS, mairie…) : la facture peut être au nom d'un tiers
+  // (compteur au nom du propriétaire du local loué) ou ne pas porter l'IFU de l'entreprise ; elle reste une pièce de l'entreprise
+  SC.ORGANISMES = /\b(SBEE|SONEB|CEB)\b|soci[ée]t[ée] b[ée]ninoise d.?[ée]nergie|soci[ée]t[ée] nationale des eaux|\bDGI\b|direction g[ée]n[ée]rale des (imp[ôo]ts|douanes)|\bDGDDI\b|tr[ée]sor public|recette des imp[ôo]ts|centre des imp[ôo]ts|\bCNSS\b|caisse nationale de s[ée]curit[ée] sociale|\bdouanes?\b|\bmairie\b|\bpr[ée]fecture\b|\bANIP\b|\bAPIEX\b|guichet unique|tribunal|greffe/i;
+  SC.organisme = a => { const v = a.vendeur || {}; return SC.ORGANISMES.test([v.nom, a.tiersNom].filter(Boolean).join(" ")) || ((a.categorie === "eau" || a.categorie === "electricite") && SC.ORGANISMES.test(String(a.texte || "").slice(0, 1500))); };
+  SC.estUtilite = a => /\b(SBEE|SONEB|CEB)\b|[ée]nergie [ée]lectrique|nationale des eaux/i.test([(a.vendeur || {}).nom, a.tiersNom].filter(Boolean).join(" ")) || ["eau", "electricite"].includes(a.categorie);
+  SC.auNomEntreprise = (D, a) => { const ifuD = chiffres(D.ifu); const c = a.client || {}; return !!ifuD && [chiffres(c.ifu), chiffres(a.ifu), ...(a.ifusTexte || []).map(chiffres)].includes(ifuD) || SC.nomProche(c.nom, D); };
   SC.controler = (D, a) => {
     const C = { items: [], bloquants: [], refus: null, role: null, derog: null };
     const ok = l => C.items.push(["ok", l]), av = l => C.items.push(["warn", l]);
     // autres pièces (relevé, emprunt, note de frais…) : le nom ou l'IFU de l'entreprise doit y figurer
-    if (a.sens === "autre" && a.lu && a.luComplet && !(a.derogations || {}).nom) { const v = a.vendeur || {}, c = a.client || {}; const ifuD = chiffres(D.ifu);
+    if (a.sens === "autre" && a.lu && a.luComplet && !(a.derogations || {}).nom && !SC.organisme(a)) { const v = a.vendeur || {}, c = a.client || {}; const ifuD = chiffres(D.ifu);
       const vu = [v.ifu, c.ifu].map(chiffres).includes(ifuD) && ifuD || SC.nomProche(v.nom, D) || SC.nomProche(c.nom, D) || (a.texte && SC.nomProche(a.texte, D));
       if (!vu && (v.nom || c.nom)) { C.bloquants.push("Le nom de " + D.nom + " n'apparaît pas sur la pièce (" + [v.nom, c.nom].filter(Boolean).join(", ") + ") : vérifiez qu'elle concerne bien l'entreprise."); C.derog = "nom"; } }
     if (a.comptabilisable === false || !a.lu || !["achat", "immo", "vente", "banque"].includes(a.sens)) return C;
@@ -290,6 +309,8 @@
         if (C.role === "vente" && a.sens !== "vente") C.bloquants.push("L'entreprise est le vendeur sur cette pièce : c'est une vente, pas un achat.");
       } else if (a.luComplet === false && !(c.nom || cI) && !dg.lecture) { C.bloquants.push("Lecture incomplète : seul " + (a.qrIfu ? "le QR code" : "une partie de la pièce") + " a été lu, l'" + lib + " de " + D.nom + " (" + ifuD + ") n'a donc pas pu être vérifié. Complétez le client et les montants, ou confirmez qu'il figure bien sur la pièce."); C.derog = "lecture"; }
       else if (a.luComplet === false && !(c.nom || cI)) av("L'utilisateur confirme que l'" + lib + " de l'entreprise figure sur la pièce (non lu automatiquement).");
+      // eau, électricité, pièces de l'État : pas de restriction d'IFU ; au nom d'un tiers, la TVA n'est pas récupérable (facture non établie au nom de l'entreprise, CGI art. 244)
+      else if (a.sens !== "vente" && SC.organisme(a)) { a._auNomTiers = !!(c.nom || cI); av((SC.estUtilite(a) ? "Facture d'eau ou d'électricité" : "Pièce d'un organisme public") + (c.nom || cI ? " au nom de « " + (c.nom || cI) + " » (compteur ou dossier au nom du propriétaire ou d'un tiers) : acceptée sans restriction d'" + lib + ", TVA non récupérable car la facture n'est pas au nom de l'entreprise. Gardez le bail ou une attestation." : " sans l'" + lib + " de l'entreprise : acceptée (pas de restriction d'" + lib + " pour ces pièces)" + (a.tva ? ", TVA non récupérable sans facture au nom de l'entreprise" : "") + ".")); }
       else if ((c.nom || cI) && a.sens !== "vente" && dg.ifu) av("Facture au nom de « " + (c.nom || cI) + " » acceptée comme dépense réelle de l'entreprise (locaux loués, compteur au nom du bailleur…) : TVA non récupérable, gardez le bail ou une attestation.");
       else if (c.nom || cI) { const utilite = a.auNomDe || ["eau", "electricite", "loyer", "telecom", "internet"].includes(a.categorie);
         C.refus = "Cette pièce n'est pas au nom de " + D.nom + " : son " + lib + " (" + ifuD + ") n'y figure ni côté vendeur ni côté client" + (autres ? " (" + autres + ")" : "") + "." + (utilite && a.sens !== "vente" ? " S'il s'agit d'une facture des locaux de l'entreprise au nom du propriétaire, confirmez-le ci-dessous." : " Aucune écriture n'est proposée.");
@@ -310,7 +331,8 @@
       else if (vf.statut === "introuvable") av("Facture introuvable à la DGI, acceptée par l'utilisateur.");
       else if (vf.statut === "en_cours") av("Vérification de la facture auprès de la DGI en cours…");
       else if (D.pays === "BJ") av("Existence à vérifier à la DGI" + (!a.nim ? " (NIM non lu)" : vf.statut === "hors_ligne" ? " (hors connexion : relancez la vérification une fois en ligne)" : vf.erreur ? " (" + vf.erreur + ")" : "") + ".");
-    } else if (D.pays === "BJ" && a.sens !== "vente") av("Aucun code MECeF : facture non normalisée, la TVA n'est pas récupérable.");
+    } else if (a.douane) ok("Déclaration en douane : la TVA d'importation se déduit sur la déclaration et sa quittance (CGI art. 244), sans code MECeF.");
+    else if (D.pays === "BJ" && a.sens !== "vente") av("Aucun code MECeF : facture non normalisée, la TVA n'est pas récupérable.");
     // 3. doublon : même code MECeF, ou même référence et même montant
     const dbl = (code && (S.vals("pieces").find(p => p.scan && codeNet(p.scan.mecef) === code) || S.vals("factures").find(f => f.mecef && codeNet(f.mecef.code) === code)))
       || (a.numero && a.ttc && S.vals("pieces").find(p => p.ref && p.ref === a.numero && Math.abs(E.pieceTotaux(p).td - a.ttc) <= 1));
@@ -354,9 +376,9 @@
     return SC.compteCat(D, cat);
   };
   SC.ventiler = (D, a, ht, tva) => {
-    const r = x => E.round(E.num(x), E.dec(D)); const taxable = g => ["B", "D"].includes(String(g || "").toUpperCase());
+    const r = x => E.round(E.num(x), E.dec(D));
     const V = (a.ventilation || []).filter(x => x && E.num(x.total));
-    const G = V.length ? V.map(x => { const g = String(x.groupe || "").toUpperCase(); const im = taxable(g) ? r(E.num(x.impot)) : 0; return { g, base: im ? r(E.num(x.imposable) || E.num(x.total) - im) : r(E.num(x.total)), tva: im }; }) : [{ g: tva ? "B" : "E", base: r(ht), tva: r(tva) }];
+    const G = V.length ? V.map(x => { const g = String(x.groupe || "").toUpperCase(); const im = SC.groupeTaxable(g, x.impot) ? r(E.num(x.impot)) : 0; return { g, base: im ? r(E.num(x.imposable) || E.num(x.total) - im) : r(E.num(x.total)), tva: im }; }) : [{ g: tva ? "B" : "E", base: r(ht), tva: r(tva) }];
     const LD = (a.lignesDetail || []).filter(l => E.num(l.montant)); const parts = []; const pris = new Set();
     G.forEach((X, gi) => {
       let ls = LD.filter(l => !pris.has(l) && (G.length === 1 || String(l.groupe || "").toUpperCase() === X.g));
@@ -384,6 +406,8 @@
     const totHt = parts.reduce((x, p) => x + p.base, 0), totTva = parts.reduce((x, p) => x + p.tva, 0) + (dz ? r(dz.tva) : 0);
     if (R.facture && totTva && !a.codeMecef && !(dz && dz.justifie !== false)) motifs.push("Pas de " + R.facture + " lue : la TVA n'est déductible que sur ce type de facture (CGI art. 244).");
     if (totTva && a.derogations && a.derogations.ifu) motifs.push("Pièce sans l'identifiant fiscal de l'entreprise : TVA non déductible.");
+    if (totTva && !(a.derogations || {}).ifu && SC.organisme(a) && !SC.auNomEntreprise(D, a)) motifs.push("Facture qui n'est pas au nom de l'entreprise (compteur ou dossier au nom d'un tiers) : TVA non déductible (CGI art. 244).");
+    if (totTva && (D.fiscal || {}).assujettiTVA === false) motifs.push("Entreprise non assujettie à la TVA (Paramètres › Fiscalité) : la TVA fait partie du coût, les achats sont comptés TTC.");
     // CGI 2026 art. 245 : achat de 100 000 HT ou plus à payer par chèque, carte ou virement ; sanction (art. 503) : droit de timbre-quittance de 1 % du paiement en espèces (art. 423-4). La TVA reste déductible.
     if (D.pays === "BJ" && a.paiement === "caisse" && totHt >= 100000) al.push("Achat de " + E.fmt(totHt) + " HT payé en espèces : le CGI impose le paiement par chèque, carte ou virement à partir de 100 000 HT (art. 245) ; à défaut, droit de timbre-quittance de 1 % du paiement (" + E.fmt(r((E.num(a.ttc) || totHt) * 0.01)) + ", art. 503 et 423-4).");
     const global = !motifs.length; if (!global && a.tvaDeductible == null) al.push("TVA incorporée au coût : " + motifs.join(" "));
@@ -399,7 +423,7 @@
     for (const c of nd) al.push(SC.CAT[c].nd + (R.source ? " (" + R.source + ")." : "."));
     // taxes facturées sans TVA (surtaxe, électrification rurale, CVSCEROP, stock de sécurité…) : coût de la dépense, sans double compte
     let ax = r(a.autresTaxes || 0); if (ax && a.ttc != null) ax = Math.max(0, Math.min(ax, r(E.num(a.ttc) - totHt - parts.reduce((x, p) => x + p.tva, 0))));
-    if (ax > 0) { const pp = parts.filter(p => !(SC.CAT[p.cat] || {}).i).sort((x, y) => y.base - x.base)[0] || parts[0]; if (pp) { plus(charges, SC.compteLigne(D, a, pp.cat), ax); plus(dette, (SC.CAT[pp.cat] || {}).i ? cImmo : cTiers, ax); al.push("Taxes facturées sans TVA (" + E.fmt(ax) + ") ajoutées au coût de la dépense."); } }
+    if (ax > 0) { const pp = parts.filter(p => !(SC.CAT[p.cat] || {}).i).sort((x, y) => y.base - x.base)[0] || parts[0]; if (pp) { plus(charges, SC.compteLigne(D, a, pp.cat), ax); plus(dette, (SC.CAT[pp.cat] || {}).i ? cImmo : cTiers, ax); al.push("Taxes facturées sans TVA (" + E.fmt(ax) + " : surtaxe, électrification rurale, redevances…) ajoutées au coût de la dépense."); } }
     // déclaration en douane payée par le transitaire : TVA (déductible sur la déclaration et sa quittance) et AIB d'importation
     if (dz) { const imm = dz.nature === "immobilisation"; const ded = global && dz.justifie !== false && a.tvaDeductible !== false;
       const cdz = imm ? cImmo : cTiers;
@@ -493,15 +517,15 @@
   };
   // questions à trancher plutôt que deviner
   SC.questions = (D, a, parts) => {
-    const q = []; const cats = new Set((parts || []).map(p => p.cat));
+    const q = []; const cats = new Set((parts || []).map(p => p.cat)); const avecTva = new Set((parts || []).filter(p => E.num(p.tva) > 0).map(p => p.cat));
     if (cats.has("immo_vehicule") || cats.has("immo_vehicule_utilitaire")) q.push("Véhicule de tourisme (TVA non récupérable) ou utilitaire (camion, pick-up, moto de livraison : TVA récupérable) ? Choisissez la nature de la ligne.");
-    if (cats.has("entretien") && D.pays === "BJ") q.push("Entretien d'un véhicule de tourisme ou à usage mixte (TVA non récupérable, CGI art. 247) ou d'un utilitaire / du matériel (TVA récupérable) ? Choisissez la nature de la ligne.");
-    if (cats.has("publicite") && D.pays === "BJ") q.push("Cadeaux ou objets publicitaires d'une valeur unitaire de plus de 10 000 F HT : TVA non récupérable (CGI art. 247-6°).");
-    if (cats.has("cadeaux_clients") && D.pays === "BJ") q.push("Cadeaux de plus de 10 000 F HT par unité : TVA non récupérable (CGI art. 247-6°). Valeur unitaire des cadeaux ?");
-    if (cats.has("location_vehicule") || cats.has("location_materiel")) q.push("Location d'un véhicule de tourisme (TVA non récupérable) ou d'un utilitaire, d'un engin ou de matériel (TVA récupérable) ? Choisissez la nature de la ligne.");
+    if (avecTva.has("entretien") && D.pays === "BJ") q.push("Entretien d'un véhicule de tourisme ou à usage mixte (TVA non récupérable, CGI art. 247) ou d'un utilitaire / du matériel (TVA récupérable) ? Choisissez la nature de la ligne.");
+    if (avecTva.has("publicite") && D.pays === "BJ") q.push("Cadeaux ou objets publicitaires d'une valeur unitaire de plus de 10 000 F HT : TVA non récupérable (CGI art. 247-6°).");
+    if (avecTva.has("cadeaux_clients") && D.pays === "BJ") q.push("Cadeaux de plus de 10 000 F HT par unité : TVA non récupérable (CGI art. 247-6°). Valeur unitaire des cadeaux ?");
+    if (avecTva.has("location_vehicule") || avecTva.has("location_materiel")) q.push("Location d'un véhicule de tourisme (TVA non récupérable) ou d'un utilitaire, d'un engin ou de matériel (TVA récupérable) ? Choisissez la nature de la ligne.");
     if (cats.has("immo_moto")) q.push("Moto ou mobylette de livraison (utilitaire) ou de déplacement du personnel ? Pour un usage de transport de personnes, la TVA n'est pas récupérable.");
     if (cats.has("transport") && !(parts || []).some(p => p.cat !== "transport")) q.push("Transport d'un achat (coût d'achat, compte 6015 ou suivant la nature du bien) ou livraison à un client (612) ou transport du personnel (614) ?");
-    if (cats.has("carburant") || cats.has("carburant_groupe")) q.push("Carburant pour des véhicules (TVA non récupérable) ou pour un groupe électrogène ou une machine (TVA récupérable) ?");
+    if (avecTva.has("carburant") || avecTva.has("carburant_groupe")) q.push("Carburant pour des véhicules (TVA non récupérable) ou pour un groupe électrogène ou une machine (TVA récupérable) ?");
     const tot = {}; for (const p of parts || []) tot[p.cat] = (tot[p.cat] || 0) + p.base;
     if ((tot.entretien || 0) >= 1000000) q.push("Entretien d'un montant élevé : s'agit-il du remplacement d'un composant significatif (moteur, boîte…) à immobiliser ?");
     if (Object.keys(tot).some(c => (SC.CAT[c] || {}).i && tot[c] < 100000)) q.push("Bien de faible valeur classé en immobilisation : petit matériel en charge plutôt ?");
@@ -673,6 +697,8 @@
     const catsP = [...new Set([a.categorie, ...(a.lignesDetail || []).map(l => l.categorie)].filter(c => SC.CAT[c]))];
     if (["achat", "immo", "banque"].includes(a.sens) && a.typeDocument !== "recu_avance") {
       const ndC = SC.regle(D).nd; const tvR = solde(tvaDed) * av_;
+      if (tvR > 1 && (D.fiscal || {}).assujettiTVA === false && a.tvaDeductible !== true) ko("TVA récupérée (" + E.fmt(tvR) + ") alors que l'entreprise n'est pas assujettie à la TVA (Paramètres › Fiscalité) : la dépense se compte TTC.");
+      if (tvR > 1 && SC.organisme(a) && !SC.auNomEntreprise(D, a) && a.tvaDeductible !== true) ko("TVA récupérée (" + E.fmt(tvR) + ") sur une facture qui n'est pas au nom de l'entreprise (compteur ou dossier au nom d'un tiers, CGI art. 244).");
       if (catsP.length && catsP.every(c => ndC.includes(c)) && tvR > 1 && a.tvaDeductible !== true) ko("TVA récupérée (" + E.fmt(tvR) + ") sur une dépense dont la TVA est exclue du droit à déduction (" + catsP.map(c => SC.CAT[c].l).join(", ") + ").");
       if (catsP.some(c => SC.CAT[c].i) && !L.some(l => /^2[0-4]/.test(String(l.compte)) && r(l.d) * av_ > 0)) av("Bien durable (immobilisation) passé en charge : vérifiez le seuil d'immobilisation de l'entreprise.");
       if (catsP.length && catsP.every(c => !SC.CAT[c].i && !SC.CAT[c].f) && L.some(l => /^2[0-4]/.test(String(l.compte)) && r(l.d))) av("Dépense courante immobilisée (classe 2) : vérifiez qu'il s'agit bien d'un bien durable.");
@@ -729,7 +755,33 @@
   const textePdf = async (buf) => { const pdf = await LECTEURS.pdf(buf); const lignes = new Map(); for (const it of pdf.items || []) { const k = it.p + ":" + Math.round(it.y); lignes.set(k, (lignes.get(k) || []).concat([it])); } return [...lignes.values()].map(l => l.sort((a, b) => a.x - b.x).map(i => i.t).join(" ")).join("\n"); };
 
   // ---------- analyse complète d'un fichier ----------
+  // pages d'une même pièce assemblées en une image (aperçu et justificatif), de haut en bas
+  const assembler = async (imgs) => { const L = await Promise.all(imgs.map(d => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = d; }))); const w = Math.min(1400, Math.max(...L.map(i => i.width)));
+    const hs = L.map(i => Math.round(i.height * w / i.width)); const c = document.createElement("canvas"); c.width = w; c.height = Math.min(20000, hs.reduce((x, y) => x + y + 12, 0)); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    let y = 0; L.forEach((i, k) => { g.drawImage(i, 0, y, w, hs[k]); y += hs[k] + 12; }); return { canvas: c, dataUrl: c.toDataURL("image/jpeg", 0.8) }; };
+  SC.analyserPages = async (D, fichiers, indices = {}) => {
+    let a = {}; const traces = [fichiers.length + " pages lues ensemble"]; const pages = []; const imgs = []; let txt = "";
+    for (const f of fichiers) { const pdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || "");
+      if (pdf) { const buf = await f.arrayBuffer(); txt += "\n" + await textePdf(buf).catch(() => ""); pages.push({ type: "application/pdf", data: await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(f); }) }); }
+      else { const im = await versImage(f, 1600, 0.8); imgs.push(im.dataUrl); pages.push({ type: "image/jpeg", data: im.dataUrl.split(",")[1] });
+        if (!a.codeMecef) { const q = await qrImage(im.canvas); if (q) { Object.assign(a, { codeMecef: q.codeMecef, nim: q.nim, ifu: q.ifuVendeur, qrIfu: q.ifuVendeur, date: q.date, comptabilisable: true }); traces.push("QR code e-MECeF lu"); } }
+        txt += "\n" + await texteImage(im.canvas, im.dataUrl); } }
+    if (txt.trim()) { a = { ...SC.analyserTexte(txt), ...a }; a.texte = txt.slice(0, 6000); a.luComplet = txt.length > 80; traces.push("texte des pages lu sur l'appareil"); }
+    const image = imgs.length ? await assembler(imgs) : null;
+    if (!navigator.onLine) { traces.push("hors connexion : pages non analysées en ligne"); a.erreurLecture = "Pas de connexion Internet : les pages n'ont pas été lues en ligne."; }
+    else if (window.SYNC && SYNC.analyserPiece && (!SYNC.peutAnalyser || SYNC.peutAnalyser())) {
+      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D), precision: indices.precision || "" };
+        const t0 = Date.now(); const j = await SYNC.analyserPiece({ type: pages[0].type, data: pages[0].data, pages, rapide: true, ...ctx }); a.dureeLecture = Date.now() - t0;
+        if (j && j.analyse) { const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k]; a = { ...a, ...sv }; a.luComplet = true; a._lecture = j.lecture || j.analyse; traces.push("pages lues par l'IA en ligne");
+          if (j.consultation && j.consultation.differee && SYNC.consulterPiece) a._consulter = { ...ctx, lecture: j.lecture || j.analyse }; }
+        else { traces.push("analyse en ligne sans réponse"); a.erreurLecture = "Le service en ligne n'a pas répondu."; } }
+      catch (e) { traces.push("analyse en ligne indisponible"); a.erreurLecture = e.message; } }
+    else { traces.push("compte non connecté au service en ligne"); a.erreurLecture = "Votre compte n'est pas connecté au service en ligne : les pages n'ont pas été lues en ligne."; }
+    if (a.luComplet !== true) a.luComplet = false; a.lu = true; a.nbPages = fichiers.length;
+    return SC.finaliser(D, a, indices, { fichier: fichiers[0], estPdf: false, image, traces });
+  };
   SC.analyser = async (D, fichier, indices = {}) => {
+    if (Array.isArray(fichier)) return fichier.length > 1 ? SC.analyserPages(D, fichier, indices) : SC.analyser(D, fichier[0] || null, indices);
     let a = {}; const traces = []; let image = null;
     const estPdf = !!fichier && (/pdf$/i.test(fichier.type) || /\.pdf$/i.test(fichier.name || ""));
     if (!fichier) traces.push("saisie manuelle");
@@ -789,6 +841,8 @@
   SC.autrePiece = async (D, a0, i) => {
     const raw = (a0.autresPieces || [])[i]; if (!raw) return null; const sv = SC.depuisServeur(raw); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k];
     const a = { ...sv, lu: true, luComplet: true, autresPieces: [] };
+    const memeCode = codeNet(a.codeMecef) && codeNet(a.codeMecef) === codeNet(a0.codeMecef), memeNum = a.numero && a.numero === a0.numero && E.num(a.ttc) === E.num(a0.ttc);
+    if (memeCode || memeNum) { a.comptabilisable = false; a.raison = "copie de la pièce 1 sur la même photo (même " + (memeCode ? "code MECeF" : "numéro et montant") + ") : elle n'est comptabilisée qu'une fois."; }
     return SC.finaliser(D, a, {}, { fichier: true, estPdf: false, image: a0.image ? { dataUrl: a0.image } : null, traces: ["pièce " + (i + 2) + " de la même photo, lue par l'IA en ligne"] });
   };
   SC.verifierExistence = async (D, a) => {
@@ -813,6 +867,32 @@
     return true;
   };
   SC.nomSource = s => /CGI/.test(s) ? "CGI" : /SYCEBNL guide/.test(s) ? "Guide SYCEBNL" : /SYCEBNL/.test(s) ? "SYCEBNL" : /Fiches/.test(s) ? "Fiches de comptabilité approfondie" : /Inventaire/.test(s) ? "Manuel d'inventaire" : "SYSCOHADA";
+  // écriture en brouillon d'une pièce analysée (pièce seule ou lot) : tiers créé si besoin, justificatif joint, régularisation, habitudes du tiers
+  SC.creerEcriture = async (D, a, pr0, o = {}) => {
+    const S = window.STORE; let pr = pr0 || SC.proposer(D, a); if (!pr.lignes.length) throw new Error("Aucune écriture à créer.");
+    if (SC.avecTiers(a) && !SC.trouverTiers(D, a)) { if (!a.tiersNom) throw new Error("Indiquez le nom du " + (SC.estClient(a) ? "client" : "fournisseur") + " : il sera créé avec l'écriture."); SC.creerTiers(D, a.tiersNom, a.tiersIfu, SC.estClient(a)); pr = SC.proposer(D, a); }
+    if (pr.lignes.some(l => !l.compte)) throw new Error("Un compte manque dans l'écriture proposée.");
+    if ((pr.verif || []).some(x => x[0] === "ko")) throw new Error("Corrigez d'abord les points en rouge du contrôle de l'écriture.");
+    S.assurerComptes(pr.lignes.map(l => l.compte));
+    const pc = S.enregistrerPiece({ jrn: pr.jrn, date: a.date, lib: pr.lib, ref: a.numero || "", lignes: pr.lignes, scan: { mecef: a.codeMecef || "", nim: a.nim || "", compteurs: a.compteurs || "", existenceDGI: (a.mecefVerif || {}).statut || "", sources: a.traces || [], lignes: (a.lignesDetail || []).slice(0, 200), derogations: a.derogations || null, textes: (pr.textes || []).map(r => r.source + " " + r.ref + " : " + r.objet).slice(0, 12), source: pr.source || "moteur", pages: a.nbPages || 1 } }, "brouillon");
+    if (o.apercu || a.image) { try { await S.joindreJustif(pc.id, a.image || o.apercu, { nom: o.nom || "pièce scannée", type: "image/jpeg", le: new Date().toISOString(), pages: a.nbPages || 1 }); } catch (x) {} }
+    let rg = null; if (pr.regul && a.regulCloture !== false) { S.assurerComptes(pr.regul.lignes.map(l => l.compte)); rg = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: pr.regul.date, lib: "Charges constatées d'avance · " + pr.lib, ref: a.numero || "", lignes: pr.regul.lignes.map(l => ({ ...l, lib: "CCA · " + pr.lib })) }, "brouillon"); }
+    const tid = SC.trouverTiers(D, a); const t = tid && (D.tiers || {})[tid];
+    if (t) { const cs = [...new Set(pr.lignes.map(l => String(l.compte)).filter(c => /^[267]/.test(c)))].map(c => c + " " + (E.libCompte(D, c) || ""));
+      const maj = { ...t }; if (SC.CAT[a.categorie] && ["achat", "immo"].includes(a.sens)) maj.scanCat = a.categorie; if (cs.length) maj.scanComptes = [...new Set(cs.concat(t.scanComptes || []))].slice(0, 6);
+      if (maj.scanCat !== t.scanCat || JSON.stringify(maj.scanComptes) !== JSON.stringify(t.scanComptes)) { try { S.put("tiers", maj); } catch (x) {} } }
+    return { pc, rg, pr };
+  };
+  // état d'une pièce d'un lot : prête (écriture créable sans intervention), à revoir (question, contrôle à confirmer) ou bloquée
+  SC.etatLot = (D, a) => { if (!a) return { k: "attente" }; if (a.comptabilisable === false) return { k: "bloque", m: "Pièce non comptabilisable : " + (a.raison || "") };
+    const pr = SC.proposer(D, a); const ctl = pr.controle || { bloquants: [] };
+    if (ctl.refus) return { k: "bloque", m: ctl.refus, pr }; if ((ctl.bloquants || []).length) return { k: "bloque", m: ctl.bloquants[0], pr };
+    if (!pr.lignes.length || pr.lignes.some(l => !l.compte)) return { k: "revoir", m: "Écriture incomplète : précisez la nature ou les montants.", pr };
+    const koV = (pr.verif || []).find(x => x[0] === "ko"); if (koV) return { k: "bloque", m: koV[1], pr };
+    if ((pr.questions || []).length) return { k: "revoir", m: pr.questions[0], pr };
+    if (SC.avecTiers(a) && !SC.trouverTiers(D, a) && !a.tiersNom) return { k: "revoir", m: "Nom du tiers non lu.", pr };
+    if (a.erreurLecture) return { k: "revoir", m: a.erreurLecture, pr };
+    return { k: "pret", pr }; };
   // réponse du service d'analyse en ligne → format interne
   SC.depuisServeur = (x) => {
     const n = v => v == null || v === "" ? null : E.num(v); const sens = { achat: "achat", vente: "vente", salaire: "salaire", impot: "impot", banque: "banque", immobilisation: "immo", tresorerie: "autre", emprunt: "autre", social: "autre", note_frais: "autre", autre: "autre" }[x.sens] || null;
@@ -853,7 +933,8 @@
     host.innerHTML = A.entete("Scanner une pièce", "Photographiez ou choisissez une facture, un reçu, un bulletin, une quittance : la pièce est analysée, puis une écriture est proposée en brouillon", "") +
       (ro ? `<div class="banner warn">Lecture seule : le scanner ne peut pas créer d'écriture ici.</div>` : "") +
       `<div class="scan-zone"><div class="card"><div class="ch">1. La pièce</div>
-        <div class="actions" style="flex-wrap:wrap">${U.btn("Prendre une photo", "pri", "photo")}${U.btn("Caméra en direct", "sec", "camera")}${U.btn("Choisir un ou plusieurs fichiers (images, PDF)", "sec", "fichier")}</div>
+        <div class="actions" style="flex-wrap:wrap">${U.btn("Prendre une photo", "pri", "photo")}${U.btn("Caméra en direct", "sec", "camera")}${U.btn("Choisir un ou plusieurs fichiers (images, PDF)", "sec", "fichier")}<span id="scanpage" style="${st.fichier && !st.lot ? "" : "display:none"}">${U.btn("Ajouter une page à cette pièce", "ghost", "ajouterPage")}</span></div>
+        <p class="mut sm">Plusieurs fichiers : un lot de pièces (une écriture par pièce) ou les pages d'une même pièce (facture longue, dossier de douane…).</p>
         <div id="scanvue" style="margin-top:10px">${st.apercu ? `<img src="${st.apercu}" alt="Pièce scannée">` : st.nomFichier ? `<p class="mut">${U.esc(st.nomFichier)}</p>` : `<p class="mut sm">Aucune pièce. Sur téléphone, « Prendre une photo » ouvre l'appareil photo.</p>`}</div></div>
       <div class="card form"><div class="ch">2. Indications (facultatives)</div><div class="fg">
         ${U.field({ k: "type", l: "Type d'opération", t: "sel", o: SC.TYPES.map(x => ({ v: x[0], t: x[1] })), v: st.indices && st.indices.type || "auto", w: "half" })}
@@ -864,9 +945,33 @@
         <div class="actions"><span class="grow"></span>${U.btn("Analyser la pièce", "pri", "analyser")}</div><p class="mut sm" id="scanst"></p></div></div>
       <div id="scanres" style="margin-top:14px"></div>`;
     const vue = host.querySelector("#scanvue"); const etat = host.querySelector("#scanst");
-    const prendre = (f) => { if (!f) return; st.fichier = f; st.nomFichier = f.name; st.analyse = null; if (/^image\//.test(f.type)) { const r = new FileReader(); r.onload = () => { st.apercu = r.result; vue.innerHTML = `<img src="${st.apercu}" alt="Pièce scannée">`; }; r.readAsDataURL(f); } else { st.apercu = null; vue.innerHTML = `<p>${U.esc(f.name)}</p>`; } host.querySelector("#scanres").innerHTML = ""; };
+    const prendre = (f) => { if (!f) return; st.lot = null; st.lotIndex = null; st.fichier = f; host.querySelector("#scanpage").style.display = ""; st.nomFichier = f.name; st.analyse = null; if (/^image\//.test(f.type)) { const r = new FileReader(); r.onload = () => { st.apercu = r.result; vue.innerHTML = `<img src="${st.apercu}" alt="Pièce scannée">`; }; r.readAsDataURL(f); } else { st.apercu = null; vue.innerHTML = `<p>${U.esc(f.name)}</p>`; } host.querySelector("#scanres").innerHTML = ""; };
     const choisirFichier = (capture) => { const i = document.createElement("input"); i.type = "file"; i.accept = capture ? "image/*" : "image/*,application/pdf"; if (capture) i.setAttribute("capture", "environment"); else i.multiple = true;
-      i.onchange = () => { const F = [...i.files]; if (!F.length) return; st.file = F.slice(1); st.faits = []; st.total = F.length; prendre(F[0]); if (F.length > 1) { etat.textContent = F.length + " pièces choisies : elles seront analysées l'une après l'autre."; lancer(); } }; i.click(); };
+      i.onchange = () => { const F = [...i.files]; if (!F.length) return; if (F.length === 1) return prendre(F[0]);
+        // plusieurs fichiers : lot de pièces ou pages d'une même pièce
+        st.choix = F; st.analyse = null; st.lot = null; vue.innerHTML = `<p>${F.length} fichiers choisis : ${U.esc(F.slice(0, 4).map(f => f.name).join(", "))}${F.length > 4 ? "…" : ""}</p>`;
+        host.querySelector("#scanres").innerHTML = `<div class="card"><div class="ch">${F.length} fichiers : que contiennent-ils ?</div><div class="actions" style="flex-wrap:wrap">${U.btn("Un lot de " + F.length + " pièces (une écriture par pièce)", "pri", "lotPieces")}${U.btn("Les " + F.length + " pages d'une même pièce (facture longue, dossier de douane…)", "sec", "lotPages")}</div></div>`; }; i.click(); };
+    // ---------- lot de pièces : analyse de toutes les pièces, récapitulatif, création des écritures prêtes en une fois ----------
+    const ETATS = { attente: ["…", "En cours d'analyse", ""], pret: ["✔", "Prête", "ok"], revoir: ["⚠", "À revoir", "warn"], bloque: ["✖", "Bloquée", "ko"], cree: ["✔", "Brouillon créé", "ok"], ignore: ["–", "Ignorée", ""] };
+    const dessinerLot = () => { const res = host.querySelector("#scanres"); const L = st.lot || []; if (!L.length) return;
+      const n = k => L.filter(x => (x.statut === "cree" || x.statut === "ignore" ? x.statut : (x.etat || {}).k || "attente") === k).length; const enCours = n("attente");
+      res.innerHTML = `<div class="card"><div class="tbar2"><div class="grow"><b>Lot de ${L.length} pièces</b> <span class="mut sm">${enCours ? "analyse en cours : " + (L.length - enCours) + " sur " + L.length : "analyse terminée"} · ${n("pret")} prête(s), ${n("revoir")} à revoir, ${n("bloque")} bloquée(s), ${n("cree")} brouillon(s) créé(s)</span></div>
+        ${!A.lectureSeule() && n("pret") ? U.btn("Créer les " + n("pret") + " écritures prêtes en brouillon", "pri", "lotCreer") : ""}${L.some(x => x.a && !["cree", "ignore"].includes(x.statut)) ? U.btn("Revoir les pièces une à une", "sec", "lotRevoir") : ""}</div>
+        <div style="overflow-x:auto"><table class="t"><thead><tr><th>N°</th><th>Fichier</th><th>Tiers</th><th>Date</th><th class="r">TTC</th><th>Écriture</th><th>État</th><th></th></tr></thead><tbody>${L.map((x, i) => { const st0 = x.statut === "cree" || x.statut === "ignore" ? x.statut : (x.etat || {}).k || "attente"; const e = ETATS[st0]; const a = x.a || {}; const pr = (x.etat || {}).pr;
+          return `<tr><td>${i + 1}</td><td>${U.esc(x.nom)}${a.nbPages > 1 ? " (" + a.nbPages + " p.)" : ""}</td><td>${U.esc(a.tiersNom || "")}</td><td>${a.date ? U.d(a.date) : ""}</td><td class="r">${a.ttc != null ? U.mz(a.ttc) : ""}</td><td class="mono sm">${pr ? U.esc(pr.jrn + " · " + pr.lignes.slice(0, 3).map(l => l.compte).join(", ") + (pr.lignes.length > 3 ? "…" : "")) : ""}</td><td><span class="scan-etat ${e[2]}" title="${U.esc((x.etat || {}).m || "")}">${e[0]} ${e[1]}${x.num ? " " + U.esc(x.num) : ""}</span>${(x.etat || {}).m && st0 !== "pret" && st0 !== "cree" ? `<div class="mut sm">${U.esc(String(x.etat.m).slice(0, 120))}</div>` : ""}</td><td>${x.a && st0 !== "cree" ? U.btn("Voir", "ghost", "lotVoir", ` data-i="${i}"`) : ""}</td></tr>`; }).join("")}</tbody></table></div>
+        <p class="mut sm">« Prête » : écriture complète, contrôles sans point rouge ni question. Les autres pièces s'ouvrent une à une pour être complétées ; tout reste en brouillon, à valider dans Comptabilité › Brouillons.</p></div>`; };
+    const analyserLot = async () => { st.indices = indic(); const L = st.lot; let k = 0;
+      const travail = async () => { while (k < L.length) { const it = L[k++]; if (st.lot !== L) return; try { it.a = await SC.analyser(D, it.f, st.indices); it.etat = SC.etatLot(D, it.a); } catch (e) { it.a = null; it.etat = { k: "bloque", m: e.message }; } if (st.lot === L && st.lotIndex == null) dessinerLot(); } };
+      dessinerLot(); await Promise.all([travail(), travail()]); etat.textContent = "Lot analysé : " + L.length + " pièces."; };
+    const ouvrirLot = (i) => { const it = st.lot[i]; if (!it || !it.a) return; st.lotIndex = i; st.analyse = it.a; st.fichier = it.f; st.nomFichier = it.nom; st.apercu = it.a.image || null; st.edition = false;
+      vue.innerHTML = st.apercu ? `<img src="${st.apercu}" alt="Pièce scannée">` : `<p>${U.esc(it.nom)}</p>`; etat.textContent = "Lot : pièce " + (i + 1) + " sur " + st.lot.length + " (" + it.nom + ").";
+      const res = host.querySelector("#scanres"); SC.resultat(res, D); res.insertAdjacentHTML("afterbegin", `<div class="actions" style="margin-bottom:8px">${U.btn("← Retour au récapitulatif du lot", "ghost", "lotRetour")}<span class="mut sm">Pièce ${i + 1} sur ${st.lot.length}</span></div>`);
+      if (it.a._consulter) SC.consulterEnFond(D, it.a).then(ok => { if (ok && st.analyse === it.a && !st.edition) { SC.resultat(res, D); res.insertAdjacentHTML("afterbegin", `<div class="actions" style="margin-bottom:8px">${U.btn("← Retour au récapitulatif du lot", "ghost", "lotRetour")}<span class="mut sm">Pièce ${i + 1} sur ${st.lot.length}</span></div>`); } }); };
+    // après une création (ou « ignorer ») dans la vue d'une pièce du lot : pièce suivante non traitée, sinon retour au récapitulatif
+    st.lotSuivant = (cree) => { if (!st.lot) return; if (st.lotIndex != null) { const it = st.lot[st.lotIndex]; if (it && !cree && it.statut !== "cree") it.statut = "ignore"; if (it && it.a) it.etat = it.statut === "cree" ? it.etat : SC.etatLot(D, it.a); }
+      const i0 = st.lotIndex == null ? -1 : st.lotIndex; const nx = st.lot.findIndex((x, i) => i > i0 && x.a && !["cree", "ignore"].includes(x.statut));
+      if (nx >= 0) { U.toast((cree ? "Brouillon créé. " : "") + "Pièce suivante : " + (nx + 1) + " sur " + st.lot.length + "."); return ouvrirLot(nx); }
+      st.lotIndex = null; st.analyse = null; vue.innerHTML = `<p>${st.lot.length} fichiers du lot</p>`; dessinerLot(); U.toast("Toutes les pièces du lot ont été vues."); };
     const indic = () => U.formVals(host.querySelector(".scan-zone .card.form") || host); // seulement les indications, pas les champs du résultat précédent
     const lancer = async () => { st.indices = indic(); const rang = (st.total || 1) - (st.file || []).length; etat.textContent = (st.total > 1 ? "Pièce " + rang + " sur " + st.total + " : " : "") + "lecture de la pièce puis consultation du SYSCOHADA" + (D.pays === "BJ" ? " et du CGI" : "") + "…";
       const t0 = Date.now(); st.analyse = await SC.analyser(D, st.fichier || null, st.indices); st.edition = false; const a0 = st.analyse; a0.dureeProposition = Date.now() - t0;
@@ -877,7 +982,7 @@
       if (a0._verifDGI) a0._verifDGI.then(() => { delete a0._verifDGI; rafraichir(); });
       if (a0._consulter) SC.consulterEnFond(D, a0).then(ok => ok && rafraichir());
     };
-    st.suivantFichier = async () => { const f = (st.file || []).shift(); if (!f) { SC._etat = {}; location.hash = "#/bro"; return; } prendre(f); return A.action(lancer); };
+    st.suivantFichier = async () => st.lot ? st.lotSuivant(false) : null;
     const stopper = () => { if (st.flux) { st.flux.getTracks().forEach(t => t.stop()); st.flux = null; } };
     host.onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
@@ -890,7 +995,19 @@
       }
       if (a === "stop") { stopper(); vue.innerHTML = `<p class="mut sm">Caméra fermée.</p>`; return; }
       if (a === "capturer") { const v = vue.querySelector("video"); const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0); stopper(); const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.9)); return prendre(new File([b], "photo_" + Date.now() + ".jpg", { type: "image/jpeg" })); }
+      if (a === "lotPieces") { host.querySelector("#scanpage").style.display = "none"; st.lot = st.choix.map(f => ({ f, nom: f.name, statut: "" })); st.lotIndex = null; st.fichier = null; st.choix = null; etat.textContent = "Analyse du lot : " + st.lot.length + " pièces…"; return analyserLot(); }
+      if (a === "lotPages") { const F = st.choix; st.choix = null; st.lot = null; st.fichier = F; st.nomFichier = F.length + " pages"; st.apercu = null; host.querySelector("#scanres").innerHTML = ""; vue.innerHTML = `<p>${F.length} pages d'une même pièce : ${U.esc(F.map(f => f.name).join(", "))}</p>`; return lancer(); }
+      if (a === "lotVoir") return ouvrirLot(+e.target.closest("[data-i]").dataset.i);
+      if (a === "lotRetour") { st.lotIndex = null; st.analyse = null; return dessinerLot(); }
+      if (a === "lotRevoir") { st.lotIndex = -1; const nx = st.lot.findIndex(x => x.a && !["cree", "ignore"].includes(x.statut)); st.lotIndex = null; return nx >= 0 ? ouvrirLot(nx) : null; }
+      if (a === "lotCreer") { const P0 = st.lot.filter(x => x.a && x.statut !== "cree" && x.statut !== "ignore" && (x.etat || {}).k === "pret"); let n = 0; const err = [];
+        for (const it of P0) { try { const r = await SC.creerEcriture(D, it.a, null, { apercu: it.a.image, nom: it.nom }); it.statut = "cree"; it.num = r.pc.num; n++; } catch (x) { it.etat = { k: "revoir", m: x.message }; err.push(it.nom); } dessinerLot(); }
+        U.toast(n + " brouillon(s) créé(s)" + (err.length ? ", " + err.length + " pièce(s) à revoir" : "") + ". Contrôlez-les dans Comptabilité › Brouillons."); return; }
+      if (a === "ajouterPage") { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*,application/pdf"; i.multiple = true;
+        i.onchange = () => { const F = [...i.files]; if (!F.length) return; st.fichier = (Array.isArray(st.fichier) ? st.fichier : [st.fichier]).concat(F); st.nomFichier = st.fichier.length + " pages"; st.analyse = null; host.querySelector("#scanres").innerHTML = "";
+          vue.insertAdjacentHTML("beforeend", `<p class="mut sm">${st.fichier.length} pages : ${U.esc(st.fichier.map(f => f.name).join(", "))} — elles seront lues ensemble.</p>`); }; i.click(); return; }
       if (a === "analyser") {
+        if (st.lot && !st.fichier) return analyserLot();
         if (!st.fichier && !indic().ttc) throw new Error("Prenez une photo ou choisissez un fichier (ou indiquez au moins le montant TTC).");
         return lancer();
       }
@@ -1002,23 +1119,11 @@
       if (act === "derog") { let c = (st.prop.controle || {}).derog; if (c === "tiers") c = "ifu"; if (c) { a.derogations = { ...(a.derogations || {}), [c]: true }; if (c === "ifu") a.tvaDeductible = false; } return dessiner(); }
       if (act === "verifier") { if (!navigator.onLine) throw new Error("Pas de connexion Internet : la vérification se fera une fois en ligne."); await SC.verifierExistence(D, a); if ((a.mecefVerif || {}).statut === "hors_ligne") throw new Error("Connectez-vous à votre compte en ligne pour vérifier la facture."); U.toast({ existe: "Facture trouvée à la DGI.", introuvable: "La DGI ne trouve pas cette facture.", indetermine: "Réponse de la DGI non concluante : vérifiez sur son site." }[(a.mecefVerif || {}).statut] || "Vérification faite."); return dessiner(); }
       if (act === "creer") {
-        let pr = st.prop; if (!pr.lignes.length) throw new Error("Aucune écriture à créer.");
-        if (SC.avecTiers(a) && !SC.trouverTiers(D, a)) { if (!a.tiersNom) throw new Error("Indiquez le nom du " + (SC.estClient(a) ? "client" : "fournisseur") + " : il sera créé avec l'écriture."); const id = SC.creerTiers(D, a.tiersNom, a.tiersIfu, SC.estClient(a)); U.toast((SC.estClient(a) ? "Client" : "Fournisseur") + " « " + a.tiersNom + " » créé (" + id + ")."); pr = st.prop = SC.proposer(D, a); }
-        if (pr.lignes.some(l => !l.compte)) throw new Error("Un compte manque dans l'écriture proposée.");
-        if ((pr.verif || []).some(x => x[0] === "ko")) throw new Error("Corrigez d'abord les points en rouge du contrôle de l'écriture.");
-        S.assurerComptes(pr.lignes.map(l => l.compte));
-        const pc = S.enregistrerPiece({ jrn: pr.jrn, date: a.date, lib: pr.lib, ref: a.numero || "", lignes: pr.lignes, scan: { mecef: a.codeMecef || "", nim: a.nim || "", compteurs: a.compteurs || "", existenceDGI: (a.mecefVerif || {}).statut || "", sources: a.traces || [], lignes: (a.lignesDetail || []).slice(0, 200), derogations: a.derogations || null, textes: (pr.textes || []).map(r => r.source + " " + r.ref + " : " + r.objet).slice(0, 12), source: pr.source || "moteur" } }, "brouillon");
-        if (st.apercu || a.image) { try { await S.joindreJustif(pc.id, a.image || st.apercu, { nom: st.nomFichier || "pièce scannée", type: "image/jpeg", le: new Date().toISOString() }); } catch (x) {} }
-        let rg = null; if (pr.regul && a.regulCloture !== false) { S.assurerComptes(pr.regul.lignes.map(l => l.compte)); rg = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: pr.regul.date, lib: "Charges constatées d'avance · " + pr.lib, ref: a.numero || "", lignes: pr.regul.lignes.map(l => ({ ...l, lib: "CCA · " + pr.lib })) }, "brouillon"); }
+        const { pc, rg, pr } = await SC.creerEcriture(D, a, st.prop, { apercu: st.apercu, nom: st.nomFichier }); st.prop = pr;
         U.toast("Brouillon " + pc.num + " créé" + (rg ? " (et régularisation " + rg.num + ")" : "") + ". Contrôlez-le puis validez-le.");
         st.edition = false;
-        const tid = SC.trouverTiers(D, a); const t = tid && (D.tiers || {})[tid];
-        if (t) { const cs = [...new Set(pr.lignes.map(l => String(l.compte)).filter(c => /^[267]/.test(c)))].map(c => c + " " + (E.libCompte(D, c) || ""));
-          const maj = { ...t }; if (SC.CAT[a.categorie] && ["achat", "immo"].includes(a.sens)) maj.scanCat = a.categorie; if (cs.length) maj.scanComptes = [...new Set(cs.concat(t.scanComptes || []))].slice(0, 6);
-          if (maj.scanCat !== t.scanCat || JSON.stringify(maj.scanComptes) !== JSON.stringify(t.scanComptes)) { try { S.put("tiers", maj); } catch (x) {} } }
         if ((a.autresPieces || []).length) { const suite = await SC.autrePiece(D, a, 0); suite.autresPieces = a.autresPieces.slice(1); st.analyse = suite; U.toast("Brouillon " + pc.num + " créé. Pièce suivante de la même photo."); return SC.resultat(h, D); }
-        if ((st.file || []).length && st.suivantFichier) { U.toast("Brouillon " + pc.num + " créé. Pièce suivante : " + st.file.length + " restante(s)."); st.faits = (st.faits || []).concat(pc.num); return st.suivantFichier(); }
-        if ((st.faits || []).length) { U.toast("Lot terminé : " + (st.faits.length + 1) + " brouillons créés."); SC._etat = {}; location.hash = "#/bro"; return; }
+        if (st.lot && st.lotIndex != null) { const it = st.lot[st.lotIndex]; if (it) { it.statut = "cree"; it.num = pc.num; } return st.lotSuivant ? st.lotSuivant(true) : null; }
         SC._etat = {}; location.hash = "#/sai/" + pc.id;
       }
     });

@@ -13,12 +13,13 @@
   // comptes selon le plan du dossier
   const CPT = d => {
     const ref = d.ref || "SYSCOHADA";
+    if (ref === "SYCEBNL") return { patente: "6412", foncier: "6411", vehicule: "6418", autre: "6418", is: "6418", detteIS: "4428", dette: "4421", local: "4422" };
     if (ref === "SYSCOHADA") return { patente: "6412", foncier: "6411", vehicule: "6463", autre: "6418", is: "891", detteIS: "441", dette: "4421", local: "4422" };
     if (ref === "CGNC") return { patente: "6161", foncier: "6161", vehicule: "6167", autre: "6167", is: "6701", detteIS: "4453", dette: "4458", local: "4458" };
     return { patente: "63511", foncier: "63512", vehicule: "63514", autre: "6358", is: "695", detteIS: "444", dette: "447", local: "447" };
   };
   // regex des comptes : chiffre d'affaires, impôt sur le résultat
-  const RX = d => { const ref = d.ref || "SYSCOHADA"; return ref === "SYSCOHADA" ? { ca: /^70/, is: /^89/ } : ref === "CGNC" ? { ca: /^71[12]/, is: /^67/ } : { ca: /^70/, is: /^69[5-9]/ }; };
+  const RX = d => { const ref = d.ref || "SYSCOHADA"; return ref === "SYCEBNL" ? { ca: /^70[5-8]/, is: /^$/ } : ref === "SYSCOHADA" ? { ca: /^70/, is: /^89/ } : ref === "CGNC" ? { ca: /^71[12]/, is: /^67/ } : { ca: /^70/, is: /^69[5-9]/ }; };
   const an = d => +String(d.exoDebut || E.today()).slice(0, 4);
   const date = (y, m, j) => y + "-" + String(m).padStart(2, "0") + "-" + String(j).padStart(2, "0");
 

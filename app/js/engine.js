@@ -20,6 +20,12 @@
   Object.keys(LIAISON_COMPLEMENTS).forEach(ref => LIAISON[ref].push(...LIAISON_COMPLEMENTS[ref]));
   LIAISON.PCG = LIAISON.PCG.map((c, i) => ({ 7: "531", 15: "775", 16: "675", 18: "447" })[i] || c);
   LIAISON.PCGMG = LIAISON.PCG; LIAISON.USGAAP = LIAISON.IFRS; LIAISON.CAGAAP = LIAISON.IFRS;
+  // SYCEBNL (entités à but non lucratif) : même codification que le SYSCOHADA sauf les comptes qui y changent de sens
+  // (411 = adhérents, 701 = cotisations, 16 = fonds affectés, 13 = excédent ou déficit, pas d'impôt sur les bénéfices en classe 8)
+  E.EQUIV_SYCEBNL = { "411": "412", "4111": "412", "701": "7051", "7011": "7051", "7012": "7051", "7013": "7051", "7014": "7051", "7015": "7051", "702": "7053", "7021": "7053", "7022": "7053", "704": "7053", "705": "7052", "706": "7052", "7061": "7052", "7062": "7052",
+    "162": "182", "1621": "182", "164": "188", "4191": "4192", "1301": "131", "1309": "139", "111": "118", "1181": "118", "311": "321", "3111": "321", "6031": "6032", "6582": "652", "6588": "658", "891": "64", "8911": "64", "441": "4428", "4411": "4428", "465": "4478", "4431": "443", "4432": "443", "4451": "445", "4452": "445", "4453": "445", "4454": "445", "4455": "445", "4441": "444", "4449": "444", "6713": "6712", "775": "7748", "531": "53" };
+  E.equiv = (ref, c) => ref === "SYCEBNL" && E.EQUIV_SYCEBNL[c] || c;
+  LIAISON.SYCEBNL = LIAISON.SYSCOHADA.map(c => E.equiv("SYCEBNL", c));
   E.LIAISON_NOMS = ["Client","Ventes","TVA collectée","Fournisseur","Achats","TVA déductible","Banque","Caisse","Salaires bruts","Organismes sociaux","Rémunérations dues","Matériel (immobilisations)","Dotations aux amortissements","Stock de marchandises","Variation de stocks","Produits de cession d'immobilisations","VNC des immobilisations cédées","État - impôt sur salaires","État - AIB perçu (à reverser)","État - AIB supporté (acompte sur impôt)","Charges sociales patronales","Amortissements (cumul)",
     "Carburant","Péages et stationnement","Impôt sur les sociétés (charge)","Impôt sur les sociétés à payer","Pertes de change","Gains de change","Bénéfice de l'exercice","Perte de l'exercice","Report à nouveau créditeur","Report à nouveau débiteur","Réserve légale","Réserves statutaires","Réserves facultatives","Dividendes à payer","Impôt retenu sur dividendes","Avances au personnel","Écarts de conversion actif","Écarts de conversion passif","Dotation pour perte de change latente","Provision pour perte de change","Reprise de provision pour change"];
   const LIAISONS_OPERATION = {
@@ -43,8 +49,8 @@
     },
   };
   E.liaisonsOperationDefaut = ref => {
-    const r = ref === "PCGMG" ? "PCG" : ["USGAAP","CAGAAP"].includes(ref) ? "IFRS" : ref;
-    return Object.fromEntries(Object.entries(LIAISONS_OPERATION).map(([type, group]) => [type, group.noms.map((nom, i) => ({ id: type + "-" + (i + 1), nom, compte: group.comptes[r]?.[i] || E.liaisonDefaut(ref)[4] }))]));
+    const r = ref === "PCGMG" ? "PCG" : ["USGAAP","CAGAAP"].includes(ref) ? "IFRS" : ref === "SYCEBNL" ? "SYSCOHADA" : ref;
+    return Object.fromEntries(Object.entries(LIAISONS_OPERATION).map(([type, group]) => [type, group.noms.map((nom, i) => ({ id: type + "-" + (i + 1), nom, compte: E.equiv(ref, group.comptes[r]?.[i] || E.liaisonDefaut(ref)[4]) }))]));
   };
   E.liaisonsOperation = (d, type) => (d.liaisonsOperation && d.liaisonsOperation[type]) || E.liaisonsOperationDefaut(d.ref)[type] || [];
   // comptes lettrables par défaut : comptes de tiers (fournisseurs, clients, personnel, organismes sociaux, État,
@@ -54,7 +60,7 @@
     PCG: { oui: ["40", "41", "42", "43", "44", "45", "46", "47", "58"], non: ["476", "477", "478"] },
     CGNC: { oui: ["341", "342", "343", "345", "346", "348", "441", "442", "443", "444", "445", "446", "448", "5115"], non: [] },
   };
-  LETTR.PCGMG = LETTR.PCG; LETTR.USGAAP = LETTR.CAGAAP = LETTR.IFRS = { oui: ["40", "41", "42", "43", "44", "45", "46", "47"], non: ["476", "477", "478"] };
+  LETTR.SYCEBNL = LETTR.SYSCOHADA; LETTR.PCGMG = LETTR.PCG; LETTR.USGAAP = LETTR.CAGAAP = LETTR.IFRS = { oui: ["40", "41", "42", "43", "44", "45", "46", "47"], non: ["476", "477", "478"] };
   E.lettrableDefaut = (ref, id) => { const r = LETTR[ref] || LETTR.SYSCOHADA; id = String(id || ""); return id.length >= 3 && r.oui.some(p => id.startsWith(p)) && !r.non.some(p => id.startsWith(p)); };
   E.liaisonDefaut = ref => (LIAISON[ref] || LIAISON.SYSCOHADA).slice();
   E.liaison = (d, k) => { const v = (d.liaison && d.liaison[k - 1]) || E.liaisonDefaut(d.ref)[k - 1];
@@ -374,7 +380,7 @@
   E.decDevise = dev => E.DEVISES_SANS_DEC.includes(dev) ? 0 : 2;
   // comptes de change selon le référentiel (pris dans le plan du dossier quand ils existent)
   E.comptesChange = d => {
-    const R = { SYSCOHADA: ["676", "776", "478", "479", "6971", "194", "7971"], PCG: ["656", "756", "476", "477", "6865", "1515", "7865"], PCGMG: ["656", "756", "476", "477", "6865", "1515", "7865"], CGNC: ["633", "733", "370", "470", "", "", ""], CAGAAP: ["666", "766", "476", "477", "", "", ""], USGAAP: ["666", "766", "476", "477", "", "", ""], IFRS: ["666", "766", "476", "477", "", "", ""] }[d.ref] || ["676", "776", "478", "479", "", "", ""];
+    const R = { SYSCOHADA: ["676", "776", "478", "479", "6971", "194", "7971"], SYCEBNL: ["676", "776", "478", "479", "6971", "194", "7971"], PCG: ["656", "756", "476", "477", "6865", "1515", "7865"], PCGMG: ["656", "756", "476", "477", "6865", "1515", "7865"], CGNC: ["633", "733", "370", "470", "", "", ""], CAGAAP: ["666", "766", "476", "477", "", "", ""], USGAAP: ["666", "766", "476", "477", "", "", ""], IFRS: ["666", "766", "476", "477", "", "", ""] }[d.ref] || ["676", "776", "478", "479", "", "", ""];
     const ex = c => { if (!c) return ""; if (!d.plan || d.plan[c]) return c; const p = Object.keys(d.plan).filter(k => k.startsWith(c) || c.startsWith(k)).sort((a, b) => b.length - a.length)[0]; return p || ""; };
     const [perte, gain, ecaActif, ecaPassif, dotation, provision, reprise] = R.map(ex);
     return { perte: E.liaison(d, 27) || perte || "676", gain: E.liaison(d, 28) || gain || "776",
@@ -864,12 +870,34 @@
     conges: { l: "Provision pour congés payés", sens: "charge", contre: ["4281", "428"], extourne: true },
     douteux: { l: "Créance douteuse et dépréciation", sens: "douteux" },
     is: { l: "Impôt sur les bénéfices de l'exercice", sens: "is" },
+    // opérations d'inventaire complémentaires (manuel « Opérations d'inventaire et élaboration des ETAFI » ; fiches de comptabilité approfondie)
+    rrr_obtenir: { l: "Rabais, remises, ristournes à obtenir (4098)", sens: "charge-", contre: ["4098", "409"], extourne: true, aide: "Compte de RRR obtenus de la nature d'achat (6019, 6029, 6049…)" },
+    rrr_accorder: { l: "Rabais, remises, ristournes à accorder (4198)", sens: "produit-", contre: ["4198", "419"], extourne: true, aide: "Compte de ventes concerné (701, 706…)" },
+    icne: { l: "Intérêts courus non échus sur emprunts", sens: "charge", contre: ["1662", "166"], extourne: true, aide: "Compte d'intérêts (6712)" },
+    provision_risque: { l: "Provision pour risques et charges (litige, amende…)", sens: "charge", contre: ["198", "191", "19"], aide: "Dotation (6911 exploitation, 6971 financière, 8511 HAO)" },
+    depreciation_stock: { l: "Dépréciation des stocks", sens: "charge", contre: ["391", "39"], aide: "Charge pour dépréciation des stocks (6593)" },
+    interim: { l: "Personnel intérimaire et détaché : transfert en charges de personnel (637 → 667)", sens: "interim" },
+    lac: { l: "Location-acquisition (crédit-bail) : éclatement des loyers de l'exercice", sens: "lac" },
+    fonds_dedies: { l: "Fonds non consommés destinés à un projet (165)", sens: "charge", contre: ["165"], ref: "SYCEBNL", aide: "Dotation de fonds affectés non consommés (692)" },
   };
+  E.reguls = d => Object.entries(E.REGULS).filter(([, r]) => !r.ref || r.ref === (d.ref || "SYSCOHADA"));
   E.regularisation = (d, type, o) => {
     const R = E.REGULS[type]; if (!R) throw new Error("Régularisation inconnue.");
+    if (type === "interim") { // les rémunérations de personnel extérieur (637) sont virées, pour solde, en charges de personnel (667) à la clôture
+      const s = p => E.round(E.lignesPour(d, d.exoFin).filter(l => l.date >= d.exoDebut && l.date <= d.exoFin && String(l.compte).startsWith(p)).reduce((x, l) => x + l.d - l.c, 0), E.dec(d));
+      const i1 = s("6371"), i2 = s("6372"); if (!(i1 > 0 || i2 > 0)) throw new Error("Aucune rémunération de personnel intérimaire ou détaché (6371, 6372) dans l'exercice.");
+      o = { ...o, montant: i1 + i2 }; o._interim = [i1, i2]; }
+    if (type === "lac") o = { ...o, montant: E.num(o.capital) + E.num(o.interets) };
     const m = E.round(E.num(o.montant), E.dec(d)); if (!(m > 0)) throw new Error("Montant de la régularisation obligatoire.");
     const choisir = L => L.find(c => E.compte(d, c)) || L[0]; const date = d.exoFin; const lib = (o.lib || R.l).slice(0, 120); const L = [];
-    if (["fnp", "cap", "cca", "fae", "par", "pca", "conges"].includes(type)) {
+    if (type === "interim") { const [i1, i2] = o._interim;
+      if (i1) L.push({ compte: choisir(["6671", "667"]), d: i1, c: 0, lib }, { compte: "6371", d: 0, c: i1, lib }); if (i2) L.push({ compte: choisir(["6672", "667"]), d: i2, c: 0, lib }, { compte: "6372", d: 0, c: i2, lib });
+    } else if (type === "lac") { // loyers payés en cours d'exercice (623) éclatés : remboursement de la dette (17) et intérêts (672)
+      const cap = E.round(E.num(o.capital), E.dec(d)), it = E.round(E.num(o.interets), E.dec(d)); const loyer = String(o.compte || "6233"); if (!/^623/.test(loyer)) throw new Error("Le compte des loyers doit être un compte 623 (redevances de location-acquisition).");
+      const dette = o.contre || choisir(loyer.startsWith("6232") ? ["172", "17"] : loyer.startsWith("6234") ? ["174", "17"] : ["173", "17"]);
+      if (cap) L.push({ compte: dette, d: cap, c: 0, lib: "Remboursement de la dette · " + lib }); if (it) L.push({ compte: choisir(loyer.startsWith("6232") ? ["6721", "672"] : loyer.startsWith("6234") ? ["6723", "672"] : ["6722", "672"]), d: it, c: 0, lib: "Intérêts · " + lib });
+      L.push({ compte: loyer, d: 0, c: cap + it, lib });
+    } else if (["fnp", "cap", "cca", "fae", "par", "pca", "conges", "rrr_obtenir", "rrr_accorder", "icne", "provision_risque", "depreciation_stock", "fonds_dedies"].includes(type)) {
       const c = String(o.compte || "").trim(); if (!c) throw new Error("Compte de " + (R.sens.startsWith("charge") ? "charge" : "produit") + " obligatoire.");
       if (R.sens.startsWith("charge") && !/^6/.test(c)) throw new Error("Le compte doit être un compte de charges (classe 6).");
       if (R.sens.startsWith("produit") && !/^7/.test(c)) throw new Error("Le compte doit être un compte de produits (classe 7).");
@@ -904,6 +932,7 @@
   };
   // ---------- comptes de résultat, de report à nouveau et d'affectation selon le référentiel ----------
   const CPT_AFF = {
+    SYCEBNL: { resB: ["131", "13"], resP: ["139", "13"], ranC: ["121", "12"], ranD: ["129", "12"], legale: ["118"], statut: ["112"], facult: ["118"], divid: ["4478", "447"], impot: ["4478", "447"], capital: ["101", "10"] },
     SYSCOHADA: { resB: ["1301", "130", "131"], resP: ["1309", "130", "139"], ranC: ["121", "12"], ranD: ["129", "12"], legale: ["111"], statut: ["112"], facult: ["1181", "118"], divid: ["465"], impot: ["4478", "447"], capital: ["101", "10"] },
     PCG: { resB: ["120", "12"], resP: ["129", "12"], ranC: ["110", "11"], ranD: ["119", "11"], legale: ["1061", "106"], statut: ["1063", "106"], facult: ["1068", "106"], divid: ["457"], impot: ["4423", "442"], capital: ["101", "10"] },
     CGNC: { resB: ["118", "119"], resP: ["118", "119"], ranC: ["116"], ranD: ["116"], legale: ["114"], statut: ["115"], facult: ["115"], divid: ["4465", "446", "4463"], impot: ["4457", "445"], capital: ["111"] },

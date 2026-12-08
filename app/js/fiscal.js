@@ -18,7 +18,7 @@
   // taxes patronales sur salaires (VPS, CFCE, TPA, FDFP, CFC…) : profil du pays ou liste propre au dossier
   F.taxesPatronales = d => { const p = F.params(d); const pr = F.profil(d); const L = Array.isArray((d.fiscal || {}).employeur) ? d.fiscal.employeur : ((pr && pr.paie.employeur) || []);
     // comptes du profil exprimés en SYSCOHADA : dans un autre plan, on prend les comptes de liaison du dossier (charges sociales patronales, État impôts sur salaires)
-    const adapter = x => (d.ref || "SYSCOHADA") === "SYSCOHADA" || !d.plan ? x : { ...x, compteCharge: d.plan[x.compteCharge] ? x.compteCharge : E.liaison(d, 21), compteDette: d.plan[x.compteDette] ? x.compteDette : E.liaison(d, 18) };
+    const adapter = x => ["SYSCOHADA", "SYCEBNL"].includes(d.ref || "SYSCOHADA") && d.plan && d.plan[x.compteCharge] || (d.ref || "SYSCOHADA") === "SYSCOHADA" || !d.plan ? x : { ...x, compteCharge: d.plan[x.compteCharge] ? x.compteCharge : E.liaison(d, 21), compteDette: d.plan[x.compteDette] ? x.compteDette : E.liaison(d, 18) };
     return L.filter(x => x && x.actif !== false).map(x => x.code === "VPS" ? { ...x, taux: p.vps, compteCharge: p.chargeVPS || x.compteCharge, compteDette: p.compteVPS || x.compteDette } : x).map(adapter).filter(x => E.num(x.taux) > 0); };
   // libellés des déclarations selon le pays
   F.libelles = d => { const pr = F.profil(d) || {}; const pa = pr.paie || {}; const pat = F.taxesPatronales(d).map(x => x.code);
@@ -31,6 +31,8 @@
   // comptes de TVA selon le plan du dossier (SYSCOHADA 443/445/4441/4449, PCG 44571/4456x/44551/44567, CGNC 4455/3455…)
   F.cptTVA = d => {
     const ref = d.ref || "SYSCOHADA";
+    // SYCEBNL : comptes de TVA à 3 chiffres (443 facturée, 445 récupérable, 444 due ou crédit) ; chiffre d'affaires taxable : ventes et revenus 705 à 708
+    if (ref === "SYCEBNL") return { coll: /^443/, ded: /^445/, immo: /^4451/, ca: /^70[5-8]/, payer: "444", credit: "444", retenue: "4478", lColl: "443", lImmo: "445" };
     if (ref === "SYSCOHADA") return { coll: /^443/, ded: /^445/, immo: /^4451/, ca: /^70/, payer: "4441", credit: "4449", retenue: "4458", lColl: "443", lImmo: "4451" };
     if (ref === "CGNC") return { coll: /^4455/, ded: /^3455/, immo: /^34551/, ca: /^71[12]/, payer: "4456", credit: "3456", retenue: "3458", lColl: "4455", lImmo: "34551" };
     return { coll: /^4457/, ded: /^4456/, immo: /^44562/, ca: /^70/, payer: "44551", credit: "44567", retenue: "44584", lColl: "44571", lImmo: "44562" };

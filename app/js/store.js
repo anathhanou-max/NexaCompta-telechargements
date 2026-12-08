@@ -72,7 +72,7 @@
     d.decimales = E.dec(d);
     COLS.forEach(c => d[c] = {});
     for (const r of (seed.plans[ref] || seed.plans.SYSCOHADA)) d.plan[r[0]] = { id: r[0], lib: r[1], classe: r[2], sens: r[3], lettrable: !!r[4] || E.lettrableDefaut(ref, r[0]), perso: false }; d.lettrDefaut = 1;
-    for (const t of seed.taxes.filter(t => t[0] === d.pays)) { const id = t[1]; d.taxes[id] = { id, code: t[1], lib: t[2], taux: t[3], type: t[4], sens: t[5], compte: t[6], statut: "Actif", verif: t[7], source: t[8] }; }
+    for (const t of seed.taxes.filter(t => t[0] === d.pays)) { const id = t[1]; d.taxes[id] = { id, code: t[1], lib: t[2], taux: t[3], type: t[4], sens: t[5], compte: E.equiv ? E.equiv(ref, t[6]) : t[6], statut: "Actif", verif: t[7], source: t[8] }; }
     const owner = p.owner || { email: S.app.sync.email || "local", nom: p.ownerNom || "Propriétaire" };
     for (const j of E.journauxDefaut(d)) d.journaux[j.id] = { ...j, _u: Date.now() };
     d.users[owner.email] = { id: owner.email, email: owner.email, nom: owner.nom, role: "Propriétaire", actif: true };

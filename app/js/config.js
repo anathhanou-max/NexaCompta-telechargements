@@ -20,4 +20,6 @@ window.NEXA_CONFIG = {
   // pages publiques (GitHub Pages du dépôt des téléchargements)
   confidentialite: "https://anathhanou-max.github.io/NexaCompta-telechargements/confidentialite.html",
   cgu: "https://anathhanou-max.github.io/NexaCompta-telechargements/cgu.html",
+  // clé publique des mises à jour automatiques (la clé privée est dans le secret GitHub NEXA_MAJ_SIGNATURE)
+  majCle: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAELQpCbbu6e1duTaJ0TF430978LyNtfyzjQx+hXtQK0kW7EZFIeK3QiZAbT/mshAJqsV+dW5UX+G8Fn8TKXe4o/w==",
 };

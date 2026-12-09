@@ -136,6 +136,7 @@
     if (a.aibDejaPaye) return hors("AIB déjà payé en ligne par le prestataire avec la facture normalisée : aucune retenue.");
     if (E.num(a.aib || 0) > 0) return hors("AIB facturé par le fournisseur sur la facture (acompte payé à lui, imputable sur l'impôt de l'entreprise) : pas de retenue en plus.");
     if (a.horsRegion || (a.devise && D.devise && a.devise !== D.devise)) return hors("Prestataire non-résident : retenue sur prestations de non-résidents (art. 141), pas d'AIB.");
+    if (((D.fiscal || {}).aibTelecom) === false && (parts || []).length && (parts || []).every(p => ["telecom", "internet"].includes(p.cat))) return hors("Téléphone et internet traités comme l'électricité (Paramètres › Fiscalité) : pas de retenue d'AIB. Le CGI (art. 130 et 131) ne les dispense pas expressément.");
     const t = (D.tiers || {})[SC.trouverTiers(D, a)]; if (t && t.aibDispense) return hors("Prestataire dispensé d'AIB selon sa fiche (CGI art. 131 : entreprise nouvelle à la TPS dans ses 12 premiers mois, ou exonérée).");
     const P = (parts || []).map(p => ({ ...p, n: SC.natureAIB(p.cat) })); const biens = P.some(p => !p.n && !["frais_achat"].includes(p.cat) && !SC.AIB_HORS.has(p.cat));
     const S0 = P.filter(p => p.n || (p.cat === "frais_achat" && !biens && P.some(q => q.n)));
@@ -652,6 +653,10 @@
     const ia = a.ecritureIA ? SC.ecritureIA(D, a, tiersTrouve, lib) : null;
     // facture payée comptant (mode de paiement lu sur la facture normalisée) : comme le moteur, l'écriture de l'IA passe par le compte
     // du fournisseur (ou du client), débité et crédité, pour garder l'historique du tiers et le lettrage ; seul un ticket ou une note de frais va droit en trésorerie
+    if (ia && !ia.erreurs.length && a.sens === "achat") { const cA = SC.aibRetenue(D, a, parts);
+      const cAib = String(E.liaison(D, 19) || "4478"); const lA = ia.lignes.filter(l => (String(l.compte).startsWith("4478") || String(l.compte) === cAib) && E.num(l.c) > 0);
+      if (cA && !(E.num(cA.montant) > 0) && cA.motif && lA.length && !(E.num(a.aibRetenu) > 0)) { const tot = lA.reduce((x, l) => x + E.num(l.c), 0); const lf = ia.lignes.find(l => /^40/.test(String(l.compte)) && E.num(l.c) > 0);
+        if (lf) { lf.c = E.round(E.num(lf.c) + tot, E.dec(D)); ia.lignes = ia.lignes.filter(l => !lA.includes(l)); al.push(cA.motif); } } }
     if (ia && !ia.erreurs.length && (a.sens === "achat" || a.sens === "vente") && a.typeDocument !== "ticket" && a.typeDocument !== "note_frais") {
       const pT = a.sens === "achat" ? "40" : "41"; const lt = L.find(l => String(l.compte).startsWith(pT) && !String(l.compte).startsWith(pT === "40" ? "409" : "419"));
       if (lt && !ia.lignes.some(l => String(l.compte).startsWith(pT))) { const nv = [];

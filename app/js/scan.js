@@ -431,6 +431,19 @@
       const cdz = imm ? cImmo : cTiers;
       if (r(dz.tva)) { if (ded) plus(tvas, imm ? SC.cpt(D, ["4451"], ["44562"]) || E.liaison(D, 6) : E.liaison(D, 6), r(dz.tva)); else { plus(charges, SC.compteLigne(D, a, SC.effCat(a, "frais_achat")), r(dz.tva)); if (dz.justifie === false) al.push("TVA d'importation sans déclaration en douane ni quittance : non déductible tant que le justificatif manque (CGI art. 244)."); } plus(dette, cdz, r(dz.tva)); }
       if (r(dz.aib)) { plus(tvas, E.liaison(D, 20), r(dz.aib)); plus(dette, cdz, r(dz.aib)); } }
+    // valeur des marchandises importées (case 22 « montant total facturé » × case 23 « taux de change ») : achat hors Région envers le
+    // fournisseur étranger, en devise. Il n'est ajouté que si la facture du fournisseur n'est pas déjà comptabilisée (même montant en devise).
+    let impEtr = null;
+    if (dz && E.num(dz.montantFacture) > 0 && dz.nature !== "immobilisation" && a.achatImportInclus !== false) {
+      const dev = dz.deviseFacture || D.devise; const tx = dev === D.devise ? 1 : E.num(dz.taux); 
+      if (!(tx > 0)) al.push("Valeur des marchandises lue (" + E.fmt(dz.montantFacture) + " " + dev + ") sans taux de change : indiquez le cours de la déclaration (case 23) pour comptabiliser l'achat.");
+      else { const val = r(E.num(dz.montantFacture) * tx); const ex = Object.values(D.pieces || {}).find(p => p && !p._del && (p.lignes || []).some(l => /^60[12]/.test(String(l.compte)) && Math.abs(E.num(l.d) - val) <= Math.max(2, val * 0.002)));
+        if (ex) al.push("Valeur des marchandises (" + E.fmt(val) + ") déjà comptabilisée (pièce " + (ex.num || ex.id) + ") : seule la déclaration est passée.");
+        else { const cat = dz.nature === "matieres" ? "matieres" : dz.nature === "fournitures" ? "fournitures_bureau" : "marchandises";
+          const cAch = cat === "marchandises" ? (SC.cpt(D, ["6012", "601"], ["607"]) || SC.compteCat(D, cat)) : cat === "matieres" ? (SC.cpt(D, ["6022", "602"], ["601"]) || SC.compteCat(D, cat)) : SC.compteCat(D, cat);
+          const idFe = SC.tiersParNom(D, dz.fournisseur); const cFe = idFe ? E.tiersCompte(D, idFe, E.liaison(D, 4)) : E.liaison(D, 4);
+          plus(charges, cAch, val); impEtr = { c: cFe, v: val, t: idFe || "" };
+          al.push("Marchandises importées : " + E.fmt(dz.montantFacture, 2) + " " + dev + (dev !== D.devise ? " × " + dz.taux + " = " + E.fmt(val) + " " + D.devise : "") + " en achats hors Région (" + cAch + ") envers le fournisseur " + (dz.fournisseur || "étranger") + (dz.provenance ? " (" + dz.provenance + ")" : "") + " (" + cFe + "). L'écart de change sera constaté au règlement (676 / 776). Si la facture du fournisseur est saisie à part, décochez « valeur des marchandises » pour ne pas la compter deux fois."); } } }
     const princ = () => Object.keys(dette).sort((x, y) => dette[y] - dette[x])[0] || cTiers;
     if (o.aib > 0) { plus(tvas, E.liaison(D, 20), o.aib); plus(dette, princ(), o.aib); }
     // loyer : retenue de 12 % du loyer brut par le locataire, reversée aux impôts (Bénin)
@@ -456,6 +469,7 @@
     // retenue sur loyers (impôt sur les revenus fonciers du bailleur) : compte 4471, distinct de l'AIB (4478) pour ne pas fausser la déclaration d'AIB
     if (ret) { add(SC.cpt(D, ["4471", "447"], ["4471"]) || E.liaison(D, 19), 0, ret); dette[cTiers in dette ? cTiers : princ()] -= ret; }
     for (const c in dette) add(c, 0, dette[c], o.tiers);
+    if (impEtr) add(impEtr.c, 0, impEtr.v, impEtr.t); a._impVal = impEtr ? impEtr.v : 0;
     // acompte déjà versé, imputé sur la facture
     const reste = { ...dette }; const acp = r(a.acompteDeduit || 0);
     if (acp > 0) { const c = princ(); add(c, acp, 0, o.tiers); add(c === cImmo && c !== cTiers ? avImmo : avance, 0, acp, c === cImmo && c !== cTiers ? "" : o.tiers); reste[c] -= acp; al.push("Acompte de " + E.fmt(acp) + " imputé sur la facture."); }
@@ -731,7 +745,7 @@
     if (["achat", "immo", "banque"].includes(a.sens)) {
       const avance = c => /^(25|238|409)/.test(c);
       const dep = solde(c => (["2", "3", "6"].includes(cl(c)) && !avance(c)) || tvaDed(c) || c === E.liaison(D, 20) || /^773/.test(c));
-      if (ttc != null && a.typeDocument !== "recu_avance") { const att0 = r(ttc + aib), att1 = r(att0 + E.num(dz.tva || 0) + E.num(dz.aib || 0)); const att = Math.abs(av_ * dep - att1) <= 1 ? att1 : att0; if (Math.abs(av_ * dep - att) > 1) ko("Montant de la dépense dans l'écriture (" + E.fmt(av_ * dep) + ") ≠ total de la pièce (" + E.fmt(att) + (aib ? ", AIB compris" : "") + ")."); else ok("Total de la pièce retrouvé dans l'écriture (" + E.fmt(att) + ")"); }
+      if (ttc != null && a.typeDocument !== "recu_avance") { const att0 = r(ttc + aib), att1 = r(att0 + E.num(dz.tva || 0) + E.num(dz.aib || 0)), att2 = r(att1 + E.num(a._impVal || 0)); const att = Math.abs(av_ * dep - att2) <= 1 && a._impVal ? att2 : Math.abs(av_ * dep - att1) <= 1 ? att1 : att0; if (Math.abs(av_ * dep - att) > 1) ko("Montant de la dépense dans l'écriture (" + E.fmt(av_ * dep) + ") ≠ total de la pièce (" + E.fmt(att) + (aib ? ", AIB compris" : "") + ")."); else ok("Total de la pièce retrouvé dans l'écriture (" + E.fmt(att) + ")"); }
       const tv = av_ * solde(tvaDed), lue = r(a.tva || 0) + r(dz.tva || 0); if (tv > lue + 1) ko("TVA récupérée (" + E.fmt(tv) + ") supérieure à la TVA de la pièce (" + E.fmt(lue) + ")."); else if (tv && !a.codeMecef && !a.douane && D.pays === "BJ") av("TVA récupérée sans code MECeF : à justifier.");
       if (L.some(l => cl(l.compte) === "7" && !/^77/.test(String(l.compte)) && r(l.c))) av("Un compte de produit (classe 7) est crédité sur un achat : vérifiez le sens de l'opération.");
       const ca = a._aibCalc || {}; const retenu = -solde(c => c === E.liaison(D, 19)) * av_;
@@ -790,6 +804,9 @@
   };
 
   // tiers absent du dossier : créé avec son nom et son identifiant fiscal, compte individuel sous le compte collectif de liaison
+  // fournisseur repéré par son nom seul (exportateur d'une déclaration en douane, sans IFU au Bénin)
+  SC.tiersParNom = (D, nom) => { const n = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim(); const k = n(nom); if (!k) return null;
+    const t = Object.values(D.tiers || {}).find(x => x && !x._del && x.type !== "Client" && (n(x.nom) === k || (k.length > 6 && (n(x.nom).startsWith(k) || k.startsWith(n(x.nom)))))); return t ? t.id : null; };
   SC.creerTiers = (D, nom, ifu, vente) => {
     const type = vente ? "Client" : "Fournisseur"; const parent = E.liaison(D, vente ? 1 : 4); let compte = parent; try { compte = S.nouveauSousCompte(parent); } catch (e) {}
     const id = window.PAGES && PAGES.nouveauCodeTiers ? PAGES.nouveauCodeTiers(nom) : E.uid();
@@ -807,7 +824,7 @@
 
   // ---------- analyse complète d'un fichier ----------
   // pages d'une même pièce assemblées en une image (aperçu et justificatif), de haut en bas
-  const assembler = async (imgs) => { const L = await Promise.all(imgs.map(d => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = d; }))); const w = Math.min(1400, Math.max(...L.map(i => i.width)));
+  const assembler = async (imgs) => { const L = await Promise.all(imgs.map(d => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = d; }))); let w = Math.min(1400, Math.max(...L.map(i => i.width))); const hTot = L.reduce((x, i) => x + i.height * w / i.width + 12, 0); if (hTot > 20000) w = Math.max(400, Math.floor(w * 20000 / hTot));
     const hs = L.map(i => Math.round(i.height * w / i.width)); const c = document.createElement("canvas"); c.width = w; c.height = Math.min(20000, hs.reduce((x, y) => x + y + 12, 0)); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
     let y = 0; L.forEach((i, k) => { g.drawImage(i, 0, y, w, hs[k]); y += hs[k] + 12; }); return { canvas: c, dataUrl: c.toDataURL("image/jpeg", 0.8) }; };
   SC.analyserPages = async (D, fichiers, indices = {}) => {
@@ -933,6 +950,8 @@
   SC.creerEcriture = async (D, a, pr0, o = {}) => {
     const S = window.STORE; let pr = pr0 || SC.proposer(D, a); if (!pr.lignes.length) throw new Error("Aucune écriture à créer.");
     if (SC.avecTiers(a) && !SC.trouverTiers(D, a)) { if (!a.tiersNom) throw new Error("Indiquez le nom du " + (SC.estClient(a) ? "client" : "fournisseur") + " : il sera créé avec l'écriture."); SC.creerTiers(D, a.tiersNom, a.tiersIfu, SC.estClient(a)); pr = SC.proposer(D, a); }
+    // fournisseur étranger lu sur la déclaration en douane : créé à son tour pour suivre sa dette en devise
+    { const dz = a.douane || {}; if (E.num(dz.montantFacture) > 0 && dz.fournisseur && a.achatImportInclus !== false && !SC.tiersParNom(D, dz.fournisseur)) { SC.creerTiers(D, dz.fournisseur, "", false); pr = SC.proposer(D, a); } }
     if (pr.lignes.some(l => !l.compte)) throw new Error("Un compte manque dans l'écriture proposée.");
     if ((pr.verif || []).some(x => x[0] === "ko")) throw new Error("Corrigez d'abord les points en rouge du contrôle de l'écriture.");
     S.assurerComptes(pr.lignes.map(l => l.compte));
@@ -971,7 +990,7 @@
       ventilation: Array.isArray(x.ventilation) && x.ventilation.length ? x.ventilation.map(v => ({ groupe: String(v.groupe || "").toUpperCase(), total: n(v.total), imposable: n(v.imposable), impot: n(v.impot) })) : null,
       devise: /^[A-Z]{3}$/.test(x.devise || "") ? x.devise : null, horsRegion: x.fournisseur_hors_zone === true ? true : null, acompteDeduit: n(x.acompte_deduit),
       periode: x.periode && /^\d{4}-\d{2}-\d{2}$/.test(x.periode.debut || "") && /^\d{4}-\d{2}-\d{2}$/.test(x.periode.fin || "") ? { debut: x.periode.debut, fin: x.periode.fin } : null,
-      douane: x.douane && (n(x.douane.tva) || n(x.douane.droits_et_taxes)) ? { droits: n(x.douane.droits_et_taxes), tva: n(x.douane.tva), aib: n(x.douane.aib), caf: n(x.douane.valeur_caf), nature: ["marchandises", "matieres", "fournitures", "immobilisation"].includes(x.douane.nature) ? x.douane.nature : "marchandises", justifie: x.douane.declaration_jointe !== false } : null,
+      douane: x.douane && (n(x.douane.tva) || n(x.douane.droits_et_taxes)) ? { droits: n(x.douane.droits_et_taxes), tva: n(x.douane.tva), aib: n(x.douane.aib), caf: n(x.douane.valeur_caf), nature: ["marchandises", "matieres", "fournitures", "immobilisation"].includes(x.douane.nature) ? x.douane.nature : "marchandises", justifie: x.douane.declaration_jointe !== false, montantFacture: n(x.douane.montant_facture) || null, deviseFacture: x.douane.devise_facture ? String(x.douane.devise_facture).toUpperCase().slice(0, 3) : null, taux: n(x.douane.taux_change) || null, fournisseur: x.douane.fournisseur || null, provenance: x.douane.pays_provenance || null } : null,
       questionsLues: Array.isArray(x.questions) ? x.questions.slice(0, 5).map(String) : null,
       autresTaxes: n(x.autres_taxes), aibRetenu: n(x.aib_retenu), aibDejaPaye: n(x.aib_deja_paye), annotations: String(x.annotations || "").slice(0, 300),
       auNomDe: ["bailleur", "proprietaire", "salarie", "autre"].includes(x.au_nom_de) ? x.au_nom_de : null,
@@ -1122,6 +1141,7 @@
         ${achat ? U.field({ k: "pDebut", l: "Période couverte : du", t: "date", v: (a.periode || {}).debut || "", w: "q" }) + U.field({ k: "pFin", l: "au", t: "date", v: (a.periode || {}).fin || "", w: "q" }) : ""}
         ${aLoyer ? U.field({ k: "retenueLoyer", l: "Retenue de 12 % sur le loyer", t: "sel", o: [{ v: "", t: "Oui (locataire personne morale)" }, { v: "0", t: "Non" }], v: a.retenueLoyer === false ? "0" : "", w: "half" }) : ""}
         ${achat && (a.douane || a.categorie === "frais_achat") ? U.field({ k: "dTva", l: "TVA payée en douane", t: "num", v: dz.tva || "", w: "q" }) + U.field({ k: "dAib", l: "AIB payé en douane", t: "num", v: dz.aib || "", w: "q" }) + U.field({ k: "dNature", l: "Biens importés", t: "sel", o: [["marchandises", "Marchandises"], ["matieres", "Matières premières"], ["fournitures", "Fournitures"], ["immobilisation", "Immobilisation"]].map(x => ({ v: x[0], t: x[1] })), v: dz.nature || "marchandises", w: "q" }) + U.field({ k: "dJust", l: "Déclaration et quittance jointes", t: "sel", o: [{ v: "1", t: "Oui" }, { v: "0", t: "Non" }], v: dz.justifie === false ? "0" : "1", w: "q" }) : ""}</div>
+        ${achat && E.num((a.douane || {}).montantFacture) > 0 ? U.field({ k: "impInclus", l: "Valeur des marchandises (" + E.fmt(a.douane.montantFacture) + " " + (a.douane.deviseFacture || D.devise) + (a.douane.taux && a.douane.deviseFacture !== D.devise ? " × " + a.douane.taux : "") + ")", t: "sel", o: [{ v: "1", t: "Comptabiliser l'achat avec la déclaration" }, { v: "0", t: "Facture du fournisseur saisie à part" }], v: a.achatImportInclus === false ? "0" : "1", w: "half" }) + U.field({ k: "impTaux", l: "Taux de change (case 23)", t: "num", v: a.douane.taux || "", w: "q" }) : ""}
         ${a.confiance != null ? `<p class="mut sm">Confiance de la lecture : ${Math.round(a.confiance * 100)} %</p><div class="scan-conf"><i style="width:${Math.round(a.confiance * 100)}%"></i></div>` : ""}</div>
         <div class="card" style="min-width:0;overflow-x:auto"><div class="ch">4. Écriture proposée (brouillon)</div>
         ${a._consulter && !a.consultation ? `<div class="banner info" style="margin-bottom:8px">Écriture proposée par les règles NexaCompta. Consultation des textes (SYSCOHADA${D.ref === "SYCEBNL" ? ", SYCEBNL" : ""}${D.pays === "BJ" ? ", CGI" : ""}, fiches de comptabilité approfondie) en cours : l'écriture de l'analyse NexaCompta s'ajoutera ici sans que vous ayez à attendre.</div>` : ""}
@@ -1152,6 +1172,7 @@
       if ("acompteDeduit" in v) a.acompteDeduit = n(v.acompteDeduit); if ("acompteLocal" in v) a.acompteLocal = n(v.acompteLocal); if ("tauxChange" in v) a.tauxChange = n(v.tauxChange);
       if ("devise" in v) a.devise = (v.devise || "").toUpperCase().trim() || null; if ("horsRegion" in v) a.horsRegion = v.horsRegion === "1";
       if ("pDebut" in v) a.periode = v.pDebut && v.pFin ? { debut: v.pDebut, fin: v.pFin } : null; if ("retenueLoyer" in v) a.retenueLoyer = v.retenueLoyer !== "0"; if ("regulCloture" in v) a.regulCloture = v.regulCloture !== "0";
+      if ("impInclus" in v) { a.achatImportInclus = v.impInclus !== "0"; if (a.douane && E.num(v.impTaux) > 0) a.douane.taux = E.num(v.impTaux); }
       if ("dTva" in v && (n(v.dTva) || n(v.dAib) || a.douane)) a.douane = { ...(a.douane || {}), tva: n(v.dTva), aib: n(v.dAib), nature: v.dNature || "marchandises", justifie: v.dJust !== "0" };
       if (["ht", "tva", "ttc"].includes(k)) { a.ht = n(v.ht); a.tva = n(v.tva); a.ttc = n(v.ttc); a.ventilation = null; if (k === "ttc") a.ht = a.tva = null; if (k === "ht") a.ttc = a.tva = null; }
       if (k === "sens" && v.sens === "immo" && !(SC.CAT[a.categorie] || {}).i) a.categorie = "immo_informatique";

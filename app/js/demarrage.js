@@ -3,8 +3,8 @@
    voir js/majauto.js), ses fichiers sont utilisés à la place de ceux installés : l'application est à jour sans
    réinstallation, sur le navigateur, Windows et Android. En cas de problème, retour aux fichiers installés. */
 (function () {
-  var VERSION = "3.13.3";
-  var ORDRE = ["i18n_en", "i18n_en_plus", "i18n_en_38", "i18n_en_plan", "i18n", "seed", "textes_syscohada", "textes_complements", "smt", "fiscal_pays", "engine", "analytique", "bailleurs", "store", "natif", "sauvegarde", "essai", "releves", "lecteurs", "ui", "app", "config", "sync",
+  var VERSION = "3.14.0";
+  var ORDRE = ["i18n_en", "i18n_en_plus", "i18n_en_38", "i18n_en_plan", "i18n", "seed", "textes_syscohada", "textes_complements", "textes_integraux", "textes", "regles", "regles_cgi", "regles_syscohada", "regles_sycebnl", "regles_inventaire", "smt", "fiscal_pays", "engine", "analytique", "bailleurs", "store", "natif", "sauvegarde", "essai", "releves", "lecteurs", "ui", "app", "config", "sync",
     "p_compta", "p_gestion", "p_ref", "p_v2", "p_projets", "liasse_spec", "liasse", "xlsx", "liasse_dgi", "liasse_dgi_spec", "liasse_dgi_calc", "p_liasse", "p_liasse_dgi", "import_hypersoft", "p_outils", "fiscal", "autres_impots", "p_decla",
     "p_autres_impots", "p_ran", "p_analytique", "pdf", "envoi", "maj", "p_rapide", "demo", "qr", "emecef", "scan", "majauto"];
   var cmp = function (a, b) { var x = String(a).split("."), y = String(b).split("."); for (var i = 0; i < 3; i++) { var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0); if (d) return d; } return 0; };

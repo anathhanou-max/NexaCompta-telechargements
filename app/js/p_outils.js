@@ -25,7 +25,10 @@
     const resAvant = -solde(D, ["6", "7", "8"], ["89"]);
     const compteIS = E.liaison(D, 25), compteISAPayer = E.liaison(D, 26);
     const isCompta = solde(D, ["89", compteIS]);
-    const produits = -solde(D, ["70", "71", "72", "73", "75", "77", "82", "84", "86", "88"]);
+    // produits encaissables (base de l'impôt minimum) : hors production immobilisée ou stockée, transferts de charges et reprises (CGI Bénin art. 47-2)
+    const RGm = window.REGLES && D.pays === "BJ" ? REGLES.val("CGI-IS-047") : null;
+    const produits = -solde(D, RGm ? RGm.encaissables : ["70", "71", "72", "73", "75", "77", "82", "84", "86", "88"]);
+    const fiscRg = window.REGLES ? REGLES.fiscal(D, E.soldesComptes(D)) : { reintegrations: [], deductions: [] };
     const ca = -solde(D, ["70"]);
     const amendes = solde(D, ["647"]);
     // acomptes d'IS déjà versés (débit du compte de l'État hors écriture d'IS de cet écran) et crédit d'AIB supporté
@@ -33,8 +36,9 @@
     const pc0 = r0.piece && D.pieces[r0.piece] && !D.pieces[r0.piece]._del ? D.pieces[r0.piece] : null;
     const horsEcran = (pref) => solde(D, [pref]) - (pc0 ? pc0.lignes.reduce((x, l) => x + (l.compte.startsWith(pref) ? (+l.d || 0) - (+l.c || 0) : 0), 0) : 0);
     const cAib = E.liaison(D, 20); const acomptes = horsEcran(compteISAPayer) - (String(cAib).startsWith(compteISAPayer) ? horsEcran(cAib) : 0); const aibCredit = D.pays === "BJ" || !D.pays ? Math.max(0, Math.round(horsEcran(E.liaison(D, 20)))) : 0;
-    const st = { taux: r0.taux ?? (pr.is ? pr.is.taux : 30), tauxMin: r0.tauxMin ?? (pr.minimum ? pr.minimum.taux : 0), baseMin: r0.baseMin ?? produits, minimum: r0.minimum ?? 0,
-      reintegrations: r0.reintegrations || (amendes > 0 ? [{ lib: "Amendes et pénalités (compte 647)", montant: Math.round(amendes) }] : []), deductions: r0.deductions || [], deficits: r0.deficits || 0,
+    const st = { taux: r0.taux ?? ((D.fiscal || {}).tauxIS ? +D.fiscal.tauxIS : pr.is ? pr.is.taux : 30), tauxMin: r0.tauxMin ?? (RGm ? ((D.fiscal || {}).activiteMinimum === "btp" ? RGm.btp : (D.fiscal || {}).activiteMinimum === "immobilier" ? RGm.immobilier : RGm.taux) : pr.minimum ? pr.minimum.taux : 0), baseMin: r0.baseMin ?? produits, minimum: r0.minimum ?? (RGm ? RGm.plancher : 0),
+      // réintégrations et déductions calculées par les règles du CGI (amendes, dons et cadeaux au-delà des plafonds, TVM, intérêts au-delà de 30 % de l'EBITDA…)
+      reintegrations: r0.reintegrations || (fiscRg.reintegrations.length ? fiscRg.reintegrations.map(x => ({ lib: x.lib, montant: x.montant })) : amendes > 0 ? [{ lib: "Amendes et pénalités (compte 647)", montant: Math.round(amendes) }] : []), deductions: r0.deductions || fiscRg.deductions.map(x => ({ lib: x.lib, montant: x.montant })), deficits: r0.deficits || 0,
       credits: r0.credits ?? Math.max(0, acomptes) + aibCredit, arrondi: r0.arrondi || 1000 };
     const calc = () => E.calculIS({ resultat: resAvant, reintegrations: st.reintegrations, deductions: st.deductions, deficits: st.deficits, taux: st.taux, ca: st.baseMin, tauxMin: st.tauxMin, minimum: st.minimum, credits: st.credits, arrondi: st.arrondi });
     const pc = r0.piece && D.pieces[r0.piece] && !D.pieces[r0.piece]._del ? D.pieces[r0.piece] : null;

@@ -218,6 +218,8 @@
     // doublon probable : même journal, même référence, même montant
     if (p.ref) { const t = E.pieceTotaux({ lignes: ls }).td; const dbl = Object.values(d.pieces || {}).find(x => x && !x._del && x.id !== p.id && x.jrn === p.jrn && x.ref && String(x.ref).trim().toUpperCase() === String(p.ref).trim().toUpperCase() && Math.abs(E.pieceTotaux(x).td - t) < 0.01);
       if (dbl) av.push("Doublon probable : la pièce " + (dbl.num || dbl.id) + " du " + E.fdate(dbl.date) + " a la même référence et le même montant."); }
+    // règles tirées des textes de référence (CGI, SYSCOHADA, SYCEBNL, inventaire, fiches) : js/regles*.js
+    if (typeof window !== "undefined" && window.REGLES && !opts.sansRegles) for (const m of window.REGLES.controler({ D: d, lignes: ls, date: p.date, lib: p.lib, piece: p.scan || null, source: opts.source || "saisie" })) if (m.niveau !== "info" && !av.includes(m.message)) av.push(m.message);
     return av;
   };
 
@@ -916,6 +918,8 @@
     const extourne = R.extourne ? { jrn: piece.jrn, date: E.addDays(date, 1), lib: "Contre-passation · " + lib, lignes: L.map(l => ({ ...l, d: l.c, c: l.d, lib: "Contre-passation · " + l.lib })) } : null;
     return { piece, extourne };
   };
+  // soldes de tous les comptes du dossier (débit positif), pour les règles de clôture et de résultat fiscal
+  E.soldesComptes = d => { const B = {}; for (const l of E.lignes(d)) { const c = String(l.compte || ""); if (c) B[c] = (B[c] || 0) + E.num(l.d) - E.num(l.c); } return B; };
   E.controlesCloture = d => {
     const pieces = Object.values(d.pieces).filter(p => !p._del);
     const deseq = pieces.filter(p => p.statut === "valide" && Math.abs(E.pieceTotaux(p).ecart) > 0.004).length;
@@ -928,6 +932,9 @@
       [brouillons === 0, brouillons === 0 ? "Aucun brouillon de saisie en attente" : brouillons + " brouillon(s) de saisie en attente"],
       [facBr === 0, facBr === 0 ? "Toutes les factures sont comptabilisées" : facBr + " facture(s) non comptabilisée(s)"],
       ...E.controlesSoldesCloture(d),
+      // contrôles de clôture tirés des textes de référence (js/regles*.js) : un point « à vérifier » demande confirmation, une information n'arrête rien
+      ...(typeof window !== "undefined" && window.REGLES ? window.REGLES.cloture(d, E.soldesComptes(d)).map(m => [m.niveau === "info", m.message]) : []),
+      ...(typeof window !== "undefined" && window.REGLES ? window.REGLES.dossier(d).map(m => [m.niveau === "info", m.message]) : []),
     ];
   };
   // ---------- comptes de résultat, de report à nouveau et d'affectation selon le référentiel ----------

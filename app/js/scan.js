@@ -307,7 +307,8 @@
         else av("Nom de l'entreprise non lu sur la pièce : vérifiez qu'il y figure.");
         if (C.role === "achat" && a.sens === "vente") C.bloquants.push("L'entreprise est le client sur cette pièce : c'est un achat, pas une vente.");
         if (C.role === "vente" && a.sens !== "vente") C.bloquants.push("L'entreprise est le vendeur sur cette pièce : c'est une vente, pas un achat.");
-      } else if (a.luComplet === false && !(c.nom || cI) && !dg.lecture) { C.bloquants.push("Lecture incomplète : seul " + (a.qrIfu ? "le QR code" : "une partie de la pièce") + " a été lu, l'" + lib + " de " + D.nom + " (" + ifuD + ") n'a donc pas pu être vérifié. Complétez le client et les montants, ou confirmez qu'il figure bien sur la pièce."); C.derog = "lecture"; }
+      } else if (a.luComplet === false && a.erreurLecture && !(c.nom || cI) && !dg.lecture) { C.bloquants.push("La lecture en ligne a échoué (" + String(a.erreurLecture).replace(/\.$/, "") + ") : relancez l'analyse. Rien n'est proposé à partir d'une lecture partielle."); C.derog = "lecture"; }
+      else if (a.luComplet === false && !(c.nom || cI) && !dg.lecture) { C.bloquants.push("Lecture incomplète : seul " + (a.qrIfu ? "le QR code" : "une partie de la pièce") + " a été lu, l'" + lib + " de " + D.nom + " (" + ifuD + ") n'a donc pas pu être vérifié. Complétez le client et les montants, ou confirmez qu'il figure bien sur la pièce."); C.derog = "lecture"; }
       else if (a.luComplet === false && !(c.nom || cI)) av("L'utilisateur confirme que l'" + lib + " de l'entreprise figure sur la pièce (non lu automatiquement).");
       // eau, électricité, pièces de l'État : pas de restriction d'IFU ; au nom d'un tiers, la TVA n'est pas récupérable (facture non établie au nom de l'entreprise, CGI art. 244)
       else if (a.sens !== "vente" && SC.organisme(a)) { a._auNomTiers = !!(c.nom || cI); av((SC.estUtilite(a) ? "Facture d'eau ou d'électricité" : "Pièce d'un organisme public") + (c.nom || cI ? " au nom de « " + (c.nom || cI) + " » (compteur ou dossier au nom du propriétaire ou d'un tiers) : acceptée sans restriction d'" + lib + ", TVA non récupérable car la facture n'est pas au nom de l'entreprise. Gardez le bail ou une attestation." : " sans l'" + lib + " de l'entreprise : acceptée (pas de restriction d'" + lib + " pour ces pièces)" + (a.tva ? ", TVA non récupérable sans facture au nom de l'entreprise" : "") + ".")); }
@@ -530,7 +531,8 @@
     if ((tot.entretien || 0) >= 1000000) q.push("Entretien d'un montant élevé : s'agit-il du remplacement d'un composant significatif (moteur, boîte…) à immobiliser ?");
     if (Object.keys(tot).some(c => (SC.CAT[c] || {}).i && tot[c] < 100000)) q.push("Bien de faible valeur classé en immobilisation : petit matériel en charge plutôt ?");
     if (a.confiance != null && a.confiance < 0.8) q.push("Lecture peu sûre (" + Math.round(a.confiance * 100) + " %) : vérifiez chaque montant avant de créer l'écriture.");
-    return q.concat((a.questionsLues || []).filter(Boolean));
+    const regle = SC.organisme(a) ? /au nom d|rattach|propri[ée]taire|bailleur|non de |IFU/i : null;
+    return q.concat((a.questionsLues || []).filter(x => x && !(regle && regle.test(x))));
   };
   // montants d'une pièce en devise convertis au cours du jour de la pièce
   // un acompte versé en devise garde sa contre-valeur historique : l'écart avec le cours de la facture s'ajoute au coût
@@ -770,8 +772,8 @@
     const image = imgs.length ? await assembler(imgs) : null;
     if (!navigator.onLine) { traces.push("hors connexion : pages non analysées en ligne"); a.erreurLecture = "Pas de connexion Internet : les pages n'ont pas été lues en ligne."; }
     else if (window.SYNC && SYNC.analyserPiece && (!SYNC.peutAnalyser || SYNC.peutAnalyser())) {
-      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D), precision: indices.precision || "" };
-        const t0 = Date.now(); const j = await SYNC.analyserPiece({ type: pages[0].type, data: pages[0].data, pages, rapide: true, ...ctx }); a.dureeLecture = Date.now() - t0;
+      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D), precision: indices.precision || "" };
+        const t0 = Date.now(); const j = await SC.lireEnLigne(D, { type: pages[0].type, data: pages[0].data, pages, rapide: true, ...ctx }, { relire: !!indices.relire }); if (j && j.memoire) traces.push("lecture déjà faite pour ces pages : même résultat"); a.dureeLecture = Date.now() - t0;
         if (j && j.analyse) { const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k]; a = { ...a, ...sv }; a.luComplet = true; a._lecture = j.lecture || j.analyse; traces.push("pages lues par l'IA en ligne");
           if (j.consultation && j.consultation.differee && SYNC.consulterPiece) a._consulter = { ...ctx, lecture: j.lecture || j.analyse }; }
         else { traces.push("analyse en ligne sans réponse"); a.erreurLecture = "Le service en ligne n'a pas répondu."; } }
@@ -780,6 +782,17 @@
     if (a.luComplet !== true) a.luComplet = false; a.lu = true; a.nbPages = fichiers.length;
     return SC.finaliser(D, a, indices, { fichier: fichiers[0], estPdf: false, image, traces });
   };
+  SC.lectures = new Map();
+  SC.cleLecture = async (D, payload) => { try { const t = new TextEncoder().encode([D.id, D.ifu, payload.precision || "", JSON.stringify(payload.indices || {}), ...(payload.pages || [{ data: payload.data }]).map(x => x.data)].join("|"));
+    const h = await crypto.subtle.digest("SHA-256", t); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, "0")).join(""); } catch (e) { return null; } };
+  SC.lireEnLigne = async (D, payload, { relire = false } = {}) => {
+    const cle = await SC.cleLecture(D, payload); const LS = "nexa-lecture:";
+    if (cle && !relire) { let j = SC.lectures.get(cle); if (!j) try { j = JSON.parse(localStorage.getItem(LS + cle) || "null"); } catch (e) {} if (j && j.analyse) return { ...j, memoire: true }; }
+    let j = null, err = null; for (let k = 0; k < 2 && !(j && j.analyse); k++) { try { j = await SYNC.analyserPiece(payload); err = null; } catch (e) { err = e; if (/limite|refusée|crédit|non activée|connect/i.test(e.message || "")) break; await new Promise(r => setTimeout(r, 1200)); } }
+    if (err && !(j && j.analyse)) throw err;
+    if (cle && j && j.analyse) { SC.lectures.set(cle, j); try { const idx = JSON.parse(localStorage.getItem(LS + "index") || "[]").filter(x => x !== cle); idx.push(cle); while (idx.length > 80) localStorage.removeItem(LS + idx.shift());
+      localStorage.setItem(LS + cle, JSON.stringify({ analyse: j.analyse, lecture: j.lecture, consultation: j.consultation, modele: j.modele })); localStorage.setItem(LS + "index", JSON.stringify(idx)); } catch (e) {} }
+    return j; };
   SC.analyser = async (D, fichier, indices = {}) => {
     if (Array.isArray(fichier)) return fichier.length > 1 ? SC.analyserPages(D, fichier, indices) : SC.analyser(D, fichier[0] || null, indices);
     let a = {}; const traces = []; let image = null;
@@ -794,10 +807,10 @@
       try { const base64 = estPdf ? await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(fichier); }) : image.dataUrl.split(",")[1];
         // lecture rapide (moins de 5 secondes visées) : l'écriture est proposée tout de suite par les règles NexaCompta ; la consultation des textes
         // (SYSCOHADA, CGI, SYCEBNL, fiches, inventaire) et l'écriture de l'IA arrivent ensuite, sans bloquer (SC.consulterEnFond)
-        const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D), precision: indices.precision || "" };
+        const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D), precision: indices.precision || "" };
         // QR code e-MECeF lu sur l'appareil : la vérification auprès de la DGI part en même temps que la lecture
         if (a.codeMecef && a.nim && D.pays === "BJ") { const q = { codeMecef: a.codeMecef, nim: a.nim, qrIfu: a.qrIfu }; a._verifPrecoce = { code: codeNet(a.codeMecef), p: SC.verifierExistence(D, q).then(() => q.mecefVerif) }; }
-        const t0 = Date.now(); const j = await SYNC.analyserPiece({ type: estPdf ? "application/pdf" : "image/jpeg", data: base64, rapide: true, ...ctx }); a.dureeLecture = Date.now() - t0;
+        const t0 = Date.now(); const j = await SC.lireEnLigne(D, { type: estPdf ? "application/pdf" : "image/jpeg", data: base64, rapide: true, ...ctx }, { relire: !!indices.relire }); if (j && j.memoire) traces.push("lecture déjà faite pour cette photo : même résultat"); a.dureeLecture = Date.now() - t0;
         if (j && j.consultation && j.consultation.differee && SYNC.consulterPiece) a._consulter = { ...ctx, lecture: j.lecture || j.analyse };
         if (j && j.analyse) { const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k];
           // le QR code ne l'emporte que s'il décrit la même pièce (une photo peut en contenir plusieurs)
@@ -942,7 +955,7 @@
         ${U.field({ k: "ttc", l: "Montant TTC (si la photo est peu lisible)", t: "num", v: st.indices && st.indices.ttc || "", w: "half" })}
         ${U.field({ k: "tiers", l: "Fournisseur ou client", v: st.indices && st.indices.tiers || "", w: "half" })}
         ${U.field({ k: "precision", l: "Précision sur la pièce (facultatif) : ex. « rémunération de la promotrice Pierre Fabre en pharmacie »", v: st.indices && st.indices.precision || "", w: "full" })}</div>
-        <div class="actions"><span class="grow"></span>${U.btn("Analyser la pièce", "pri", "analyser")}</div><p class="mut sm" id="scanst"></p></div></div>
+        <div class="actions"><span class="grow"></span>${U.btn("Relire la pièce", "", "relire")}${U.btn("Analyser la pièce", "pri", "analyser")}</div><p class="mut sm">Une même photo donne toujours la même lecture. « Relire » demande une nouvelle lecture si la première est fausse.</p><p class="mut sm" id="scanst"></p></div></div>
       <div id="scanres" style="margin-top:14px"></div>`;
     const vue = host.querySelector("#scanvue"); const etat = host.querySelector("#scanst");
     const prendre = (f) => { if (!f) return; st.lot = null; st.lotIndex = null; st.fichier = f; host.querySelector("#scanpage").style.display = ""; st.nomFichier = f.name; st.analyse = null; if (/^image\//.test(f.type)) { const r = new FileReader(); r.onload = () => { st.apercu = r.result; vue.innerHTML = `<img src="${st.apercu}" alt="Pièce scannée">`; }; r.readAsDataURL(f); } else { st.apercu = null; vue.innerHTML = `<p>${U.esc(f.name)}</p>`; } host.querySelector("#scanres").innerHTML = ""; };
@@ -973,7 +986,7 @@
       if (nx >= 0) { U.toast((cree ? "Brouillon créé. " : "") + "Pièce suivante : " + (nx + 1) + " sur " + st.lot.length + "."); return ouvrirLot(nx); }
       st.lotIndex = null; st.analyse = null; vue.innerHTML = `<p>${st.lot.length} fichiers du lot</p>`; dessinerLot(); U.toast("Toutes les pièces du lot ont été vues."); };
     const indic = () => U.formVals(host.querySelector(".scan-zone .card.form") || host); // seulement les indications, pas les champs du résultat précédent
-    const lancer = async () => { st.indices = indic(); const rang = (st.total || 1) - (st.file || []).length; etat.textContent = (st.total > 1 ? "Pièce " + rang + " sur " + st.total + " : " : "") + "lecture de la pièce puis consultation du SYSCOHADA" + (D.pays === "BJ" ? " et du CGI" : "") + "…";
+    const lancer = async (relire) => { st.indices = indic(); if (relire) st.indices.relire = true; const rang = (st.total || 1) - (st.file || []).length; etat.textContent = (st.total > 1 ? "Pièce " + rang + " sur " + st.total + " : " : "") + "lecture de la pièce puis consultation du SYSCOHADA" + (D.pays === "BJ" ? " et du CGI" : "") + "…";
       const t0 = Date.now(); st.analyse = await SC.analyser(D, st.fichier || null, st.indices); st.edition = false; const a0 = st.analyse; a0.dureeProposition = Date.now() - t0;
       const texteEtat = () => (st.total > 1 ? "Pièce " + rang + " sur " + st.total + ". " : "") + (a0.traces && a0.traces.length ? "Lecture : " + a0.traces.join(", ") + "." : "") + (a0.dureeProposition && a0.lu ? " Écriture proposée en " + (a0.dureeProposition / 1000).toFixed(1).replace(".", ",") + " s." : "");
       etat.textContent = texteEtat(); const res = host.querySelector("#scanres"); SC.resultat(res, D);
@@ -1006,6 +1019,7 @@
       if (a === "ajouterPage") { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*,application/pdf"; i.multiple = true;
         i.onchange = () => { const F = [...i.files]; if (!F.length) return; st.fichier = (Array.isArray(st.fichier) ? st.fichier : [st.fichier]).concat(F); st.nomFichier = st.fichier.length + " pages"; st.analyse = null; host.querySelector("#scanres").innerHTML = "";
           vue.insertAdjacentHTML("beforeend", `<p class="mut sm">${st.fichier.length} pages : ${U.esc(st.fichier.map(f => f.name).join(", "))} — elles seront lues ensemble.</p>`); }; i.click(); return; }
+      if (a === "relire") { if (!st.fichier) throw new Error("Prenez une photo ou choisissez un fichier."); return lancer(true); }
       if (a === "analyser") {
         if (st.lot && !st.fichier) return analyserLot();
         if (!st.fichier && !indic().ttc) throw new Error("Prenez une photo ou choisissez un fichier (ou indiquez au moins le montant TTC).");

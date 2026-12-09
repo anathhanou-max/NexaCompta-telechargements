@@ -15,6 +15,8 @@ window.NEXA_CONFIG = {
   // contact affiché pour les licences et les devis (laisser vide pour masquer)
   contactEmail: "anath.hanou@gmail.com",
   contactTel: "+229 01 63 15 78 94",
+  // éditeur du logiciel (mentions légales, licences, reçus) : entreprise individuelle de HANOU Anath Esaï
+  editeur: { nom: "SoluMat PRO", forme: "Entreprise individuelle (HANOU Anath Esaï)", rccm: "RB/PKO/25 A 26136", ifu: "0202346974811", adresse: "Dokparou, 3e arrondissement, Parakou, Bénin" },
   // pages publiques (GitHub Pages du dépôt des téléchargements)
   confidentialite: "https://anathhanou-max.github.io/NexaCompta-telechargements/confidentialite.html",
   cgu: "https://anathhanou-max.github.io/NexaCompta-telechargements/cgu.html",

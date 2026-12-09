@@ -637,6 +637,15 @@
     const pr = { lignes: L, alertes: al, jrn, lib, controle: ctl, regul, questions: SC.questions(D, a, parts), source: "moteur" };
     // proposition de l'IA (lue avec le plan comptable du dossier) : contrôlée ici, jamais appliquée sans ce contrôle
     const ia = a.ecritureIA ? SC.ecritureIA(D, a, tiersTrouve, lib) : null;
+    // facture payée comptant (mode de paiement lu sur la facture normalisée) : comme le moteur, l'écriture de l'IA passe par le compte
+    // du fournisseur (ou du client), débité et crédité, pour garder l'historique du tiers et le lettrage ; seul un ticket ou une note de frais va droit en trésorerie
+    if (ia && !ia.erreurs.length && (a.sens === "achat" || a.sens === "vente") && a.typeDocument !== "ticket" && a.typeDocument !== "note_frais") {
+      const pT = a.sens === "achat" ? "40" : "41"; const lt = L.find(l => String(l.compte).startsWith(pT) && !String(l.compte).startsWith(pT === "40" ? "409" : "419"));
+      if (lt && !ia.lignes.some(l => String(l.compte).startsWith(pT))) { const nv = [];
+        for (const l of ia.lignes) { const tre = /^5[2-7]/.test(String(l.compte)) && (a.sens === "achat" ? E.num(l.c) > 0 : E.num(l.d) > 0);
+          if (!tre) { nv.push(l); continue; } const m = a.sens === "achat" ? E.num(l.c) : E.num(l.d); const tiers = { ...lt, d: 0, c: 0 };
+          nv.push(a.sens === "achat" ? { ...tiers, c: m } : { ...tiers, d: m }); nv.push(a.sens === "achat" ? { ...tiers, d: m } : { ...tiers, c: m }); nv.push(l); }
+        if (nv.length !== ia.lignes.length) ia.lignes = nv; } }
     if (ia) { pr.ia = ia; const okM = L.length && Math.abs(td - tc) <= 0.005; const okIA = !ia.erreurs.length;
       const textes = (a.references || []).length > 0;
       pr.source = a.sourceEcriture === "ia" && okIA ? "ia" : a.sourceEcriture === "moteur" && okM ? "moteur" : !okM && okIA ? "ia" : (famille(D) === "x" || textes) && okIA ? "ia" : "moteur";

@@ -517,8 +517,21 @@
     return null;
   };
   // questions à trancher plutôt que deviner
+  // ---------- marchandises = biens achetés pour être revendus en l'état (SYSCOHADA, compte 601) ----------
+  // Un achat n'est classé en marchandises que s'il ressemble à ce que l'entreprise vend : articles du module Stock et activité décrite
+  // dans Paramètres › Société. Sinon (bonbons, boissons, fleurs, objets pour un événement chez un distributeur de cosmétiques…) la nature est demandée.
+  const MOTS_VIDES = new Set("pour avec dans sans plus vente achat produit produits article articles divers entreprise societe société client clients fournisseur marque marques nous notre leurs vrac lots unite unité pieces pièces".split(" "));
+  const motsDe = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !MOTS_VIDES.has(w) && !/^\d+$/.test(w));
+  SC.vocabulaireVentes = D => { const v = new Set(); motsDe(D.activite).forEach(w => v.add(w.slice(0, 5)));
+    for (const x of Object.values(D.articles || {})) if (x && !x._del && !x.service) motsDe([x.nom, x.famille, x.categorie, x.marque].join(" ")).forEach(w => v.add(w.slice(0, 5))); return v; };
+  // true : ressemble à ce que l'entreprise vend · false : n'y ressemble pas · null : on ne sait pas (ni activité ni articles)
+  SC.estRevente = (D, texte) => { const v = SC.vocabulaireVentes(D); if (v.size < 3) return null; const m = motsDe(texte); if (!m.length) return null; return m.some(w => v.has(w.slice(0, 5))); };
+  SC.marchandiseDouteuse = (D, a, parts) => { if (a.sens !== "achat" || !(parts || []).some(p => p.cat === "marchandises")) return null;
+    const ls = (a.lignesDetail || []).filter(l => (l.categorie || a.categorie || "marchandises") === "marchandises"); const txt = ls.length ? ls.map(l => l.des || l.designation || "").join(" ") : (a.designation || a.objet || "");
+    return SC.estRevente(D, txt) === false ? (txt.trim().slice(0, 60) || "ces biens") : null; };
   SC.questions = (D, a, parts) => {
-    const q = []; const cats = new Set((parts || []).map(p => p.cat)); const avecTva = new Set((parts || []).filter(p => E.num(p.tva) > 0).map(p => p.cat));
+    const q = []; const cats = new Set((parts || []).map(p => p.cat));
+    const md = SC.marchandiseDouteuse(D, a, parts); if (md) q.push("« " + md + " » ne ressemble à rien de ce que vend l'entreprise (articles du stock, activité décrite dans Paramètres › Société) : est-ce vraiment un achat pour la revente (601) ? Sinon choisissez la nature : cadeaux à la clientèle, réceptions, fournitures, consommables…"); const avecTva = new Set((parts || []).filter(p => E.num(p.tva) > 0).map(p => p.cat));
     if (cats.has("immo_vehicule") || cats.has("immo_vehicule_utilitaire")) q.push("Véhicule de tourisme (TVA non récupérable) ou utilitaire (camion, pick-up, moto de livraison : TVA récupérable) ? Choisissez la nature de la ligne.");
     if (avecTva.has("entretien") && D.pays === "BJ") q.push("Entretien d'un véhicule de tourisme ou à usage mixte (TVA non récupérable, CGI art. 247) ou d'un utilitaire / du matériel (TVA récupérable) ? Choisissez la nature de la ligne.");
     if (avecTva.has("publicite") && D.pays === "BJ") q.push("Cadeaux ou objets publicitaires d'une valeur unitaire de plus de 10 000 F HT : TVA non récupérable (CGI art. 247-6°).");
@@ -784,7 +797,7 @@
     const image = imgs.length ? await assembler(imgs) : null;
     if (!navigator.onLine) { traces.push("hors connexion : pages non analysées en ligne"); a.erreurLecture = "Pas de connexion Internet : les pages n'ont pas été lues en ligne."; }
     else if (window.SYNC && SYNC.analyserPiece && (!SYNC.peutAnalyser || SYNC.peutAnalyser())) {
-      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D), precision: indices.precision || "" };
+      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), habitudes: SC.habitudes(D), precision: indices.precision || "" };
         const t0 = Date.now(); const j = await SC.lireEnLigne(D, { type: pages[0].type, data: pages[0].data, pages, rapide: true, ...ctx }, { relire: !!indices.relire }); if (j && j.memoire) traces.push("lecture déjà faite pour ces pages : même résultat"); a.dureeLecture = Date.now() - t0;
         if (j && j.analyse) { const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k]; a = { ...a, ...sv }; a.luComplet = true; a._lecture = j.lecture || j.analyse; traces.push("pages lues par l'IA en ligne");
           if (j.consultation && j.consultation.differee && SYNC.consulterPiece) a._consulter = { ...ctx, lecture: j.lecture || j.analyse }; }
@@ -819,7 +832,7 @@
       try { const base64 = estPdf ? await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(fichier); }) : image.dataUrl.split(",")[1];
         // lecture rapide (moins de 5 secondes visées) : l'écriture est proposée tout de suite par les règles NexaCompta ; la consultation des textes
         // (SYSCOHADA, CGI, SYCEBNL, fiches, inventaire) et l'écriture de l'IA arrivent ensuite, sans bloquer (SC.consulterEnFond)
-        const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D), precision: indices.precision || "" };
+        const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), habitudes: SC.habitudes(D), precision: indices.precision || "" };
         // QR code e-MECeF lu sur l'appareil : la vérification auprès de la DGI part en même temps que la lecture
         if (a.codeMecef && a.nim && D.pays === "BJ") { const q = { codeMecef: a.codeMecef, nim: a.nim, qrIfu: a.qrIfu }; a._verifPrecoce = { code: codeNet(a.codeMecef), p: SC.verifierExistence(D, q).then(() => q.mecefVerif) }; }
         const t0 = Date.now(); const j = await SC.lireEnLigne(D, { type: estPdf ? "application/pdf" : "image/jpeg", data: base64, rapide: true, ...ctx }, { relire: !!indices.relire }); if (j && j.memoire) traces.push("lecture déjà faite pour cette photo : même résultat"); a.dureeLecture = Date.now() - t0;

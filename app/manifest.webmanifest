@@ -3,7 +3,7 @@
   "short_name": "NexaCompta",
   "description": "Comptabilité et gestion, avec ou sans Internet",
   "id": "./",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
@@ -46,7 +46,7 @@
       "name": "Scanner une pièce",
       "short_name": "Scanner",
       "description": "Photographier une facture ou un reçu et proposer l'écriture",
-      "url": "./index.html#/scan",
+      "url": "./#/scan",
       "icons": [
         {
           "src": "icons/icon-192.png",

@@ -67,6 +67,7 @@
     async reinitialiser(email, code, mdp) {
       const { r, j } = await appel(C.supabaseUrl + "/auth/v1/verify", { method: "POST", headers: this.h(false), body: JSON.stringify({ type: "recovery", email, token: String(code).replace(/\D/g, "") }) });
       if (!r.ok) throw new Error(this.erreur(j, r));
+      const f = this.facteur(j.user); if (f) { const j2 = await Y.demanderCode2FA(f.id, j.access_token); if (!j2) throw new Error("Le code de votre application d'authentification est nécessaire pour changer le mot de passe."); j.access_token = j2.access_token; }
       const maj = await appel(C.supabaseUrl + "/auth/v1/user", { method: "PUT", headers: { apikey: C.supabaseKey, Authorization: "Bearer " + j.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ password: mdp }) });
       if (!maj.r.ok) throw new Error(this.erreur(maj.j, maj.r));
       return true;
@@ -89,8 +90,20 @@
       }
       const { r, j } = await appel(C.supabaseUrl + "/auth/v1/token?grant_type=password", { method: "POST", headers: this.h(false), body: JSON.stringify({ email, password: mdp }) });
       if (!r.ok) { const m = this.erreur(j, r), b = this.brut(j, r); throw /invalid/i.test(b) ? err("E-mail ou mot de passe incorrect.", "invalide") : /not.?confirmed|confirm/i.test(b) ? err("Confirmez d'abord votre adresse e-mail (lien reçu par e-mail), puis reconnectez-vous.", "confirmer") : err(m); }
+      // double authentification activée sur ce compte : le mot de passe seul n'ouvre pas la session (le serveur refuserait aussi l'accès aux dossiers)
+      const f = this.facteur(j.user);
+      if (f) { if (opts.silencieux) throw err("Double authentification : reconnectez-vous avec votre code pour reprendre la synchronisation.", "code2fa"); const j2 = await Y.demanderCode2FA(f.id, j.access_token); if (!j2) throw err("Connexion annulée : le code de votre application d'authentification est nécessaire.", "code2fa"); await this.garder(j2); return { ...j2, user: j2.user || j.user }; }
       await this.garder(j); return j;
     },
+    // ----- double authentification (application d'authentification, codes à 6 chiffres TOTP) -----
+    facteur: u => ((u && u.factors) || []).find(f => f.status === "verified" && (f.factor_type || "totp") === "totp") || null,
+    async mfa(chemin, methode, corps, jeton) {
+      if (!jeton && cfg().exp && Date.now() > cfg().exp - 60000) await this.rafraichir();
+      const { r, j } = await appel(C.supabaseUrl + "/auth/v1/" + chemin, { method: methode, headers: { apikey: C.supabaseKey, Authorization: "Bearer " + (jeton || cfg().token), "Content-Type": "application/json" }, body: corps ? JSON.stringify(corps) : undefined });
+      if (!r.ok) { const b = this.brut(j, r); throw new Error(/mfa.*(disabled|not enabled)|not.?found/i.test(b) && methode === "POST" && chemin === "factors" ? "La double authentification n'est pas encore activée sur le service en ligne (Supabase › Authentication › Multi-Factor)." : /invalid.*(totp|code)|mfa_verification_failed/i.test(b) ? "Code incorrect ou expiré : attendez le code suivant et réessayez." : this.erreur(j, r)); }
+      return j;
+    },
+    async verifier2FA(id, code, jeton) { const c = await this.mfa("factors/" + encodeURIComponent(id) + "/challenge", "POST", {}, jeton); return this.mfa("factors/" + encodeURIComponent(id) + "/verify", "POST", { challenge_id: c.id, code: String(code).replace(/\D/g, "") }, jeton); },
     async rpc(fn, args) {
       if (!cfg().token) throw new Error("Connectez-vous d'abord à votre compte en ligne.");
       if (cfg().exp && Date.now() > cfg().exp - 60000) await this.rafraichir();
@@ -241,6 +254,38 @@
     if (ok) U.toast("Adresse e-mail confirmée.");
     return ok;
   };
+  Y.demanderCode2FA = async (id, jeton) => { let rep = null;
+    await U.modal({ title: "Double authentification", sub: "Ce compte est protégé par un second code", w: 440, confirmClose: false, fields: [{ k: "code", l: "Code à 6 chiffres de votre application d'authentification", ph: "123456", req: 1, w: "full" }], ok: "Valider",
+      onSave: async v => { if (!/^\d{6}$/.test(String(v.code).replace(/\s/g, ""))) return "Saisissez les 6 chiffres affichés par votre application."; try { rep = await SupaB.verifier2FA(id, v.code, jeton); return true; } catch (e) { return e.message; } } });
+    return rep; };
+  Y.etat2FA = async () => { if (!Y.cloud() || !cfg().token || !navigator.onLine) return null; return !!SupaB.facteur(await SupaB.mfa("user", "GET")); };
+  // activation : le compte n'est protégé qu'après un premier code correct (une inscription abandonnée ne bloque personne)
+  Y.activer2FA = async () => {
+    for (const f of ((await SupaB.mfa("user", "GET")).factors || [])) if (f.status !== "verified") await SupaB.mfa("factors/" + encodeURIComponent(f.id), "DELETE").catch(() => {});
+    const f = await SupaB.mfa("factors", "POST", { factor_type: "totp", friendly_name: "NexaCompta " + Date.now().toString(36), issuer: "NexaCompta" }); let ok = false;
+    await U.modal({ title: "Activer la double authentification", w: 560, confirmClose: false, ok: "Activer",
+      html: `<ol><li>Installez une application d'authentification sur votre téléphone (Google Authenticator, Microsoft Authenticator…).</li><li>Scannez ce code :</li></ol><div style="text-align:center;margin:8px 0">${QR.svg(f.totp.uri, 190)}</div><p class="sm">Ou saisissez cette clé : <b class="mono" style="word-break:break-all">${U.esc(f.totp.secret)}</b></p><div class="banner warn">Notez cette clé sur papier et rangez-la en lieu sûr : sans votre téléphone ni cette clé, vous ne pourrez plus vous connecter en ligne.</div>`,
+      fields: [{ k: "code", l: "Code à 6 chiffres affiché par l'application", ph: "123456", req: 1, w: "full" }],
+      onSave: async v => { try { const j = await SupaB.verifier2FA(f.id, v.code); await SupaB.garder(j); ok = true; return true; } catch (e) { return e.message; } } });
+    if (!ok) await SupaB.mfa("factors/" + encodeURIComponent(f.id), "DELETE").catch(() => {});
+    return ok; };
+  Y.desactiver2FA = async () => { const f = SupaB.facteur(await SupaB.mfa("user", "GET")); if (!f) return true; const j = await Y.demanderCode2FA(f.id); if (!j) return false; await SupaB.garder(j); await SupaB.mfa("factors/" + encodeURIComponent(f.id), "DELETE"); await SupaB.rafraichir().catch(() => {}); return true; };
+  // ----- connexions suspectes : le serveur compare chaque nouvelle session aux précédentes ; le titulaire répond « c'était moi » ou non -----
+  Y.connexions = async () => (Y.cloud() && cfg().token && navigator.onLine ? SupaB.rpc("nexa_connexions", {}) : []);
+  Y.repondreConnexion = async (id, moi) => { const r = await SupaB.rpc("nexa_connexion_repondre", { p_id: id, p_moi: !!moi });
+    if (!moi) { await SupaB.mfa("logout?scope=others", "POST", {}).catch(() => {}); // ferme aussi toutes les autres sessions, par le service d'authentification lui-même
+      await U.alert("Connexion signalée", `<p>Les autres appareils connectés à ce compte ont été déconnectés${r && r.fermee ? "" : " (ils perdront l'accès dans l'heure)"}.</p><p>Faites maintenant ces deux choses :</p><ol><li>changez votre mot de passe : déconnectez-vous, puis « Mot de passe oublié » ;</li><li>activez la double authentification dans Paramètres › Synchronisation.</li></ol>`); }
+    return r; };
+  Y.controlerConnexions = async () => {
+    if (Y._cxEnCours || !Y.actif() || !navigator.onLine || (Y._cxLe && Date.now() - Y._cxLe < 25 * 60000)) return; Y._cxEnCours = true;
+    try { const L = await Y.connexions(); Y._cxLe = Date.now(); if (L.some(c => c.actuelle && c.etat !== "normale" && c.etat !== "reconnue")) return; // cet appareil est lui-même en attente : la question se pose ailleurs
+      for (const c of L.filter(x => x.etat === "a_verifier").slice(0, 3)) { if (document.querySelector(".modal")) { Y._cxLe = 0; return; }
+        let choix = ""; await U.modal({ title: "Était-ce vous ?", sub: "Connexion inhabituelle à votre compte " + cfg().email, w: 520, confirmClose: false, btns: [["Décider plus tard", "ghost", "cancel"], ["Ce n'était pas moi", "dan", "non"], ["C'était moi", "pri", "ok"]],
+          html: `<dl><dt>Le</dt><dd>${U.esc(new Date(c.debut).toLocaleString("fr-FR"))}</dd><dt>Appareil</dt><dd>${U.esc(c.appareil)}</dd><dt>Adresse IP</dt><dd class="mono">${U.esc(c.ip || "inconnue")}</dd><dt>Motif</dt><dd>${U.esc((c.raisons || []).join(" · "))}</dd></dl>`, onSave: (x, act) => { choix = act; return true; } });
+        if (choix === "non") { await Y.repondreConnexion(c.id, false); return; } if (choix !== "ok") return; await Y.repondreConnexion(c.id, true); }
+    } catch (e) { console.warn("Contrôle des connexions", e.message); } finally { Y._cxEnCours = false; } };
+  // corrections d'enregistrements définitifs gardées par le serveur (version remplacée, auteur, poste, heure)
+  Y.historique = async (dossier) => { if (!Y.cloud() || !Y.actif() || !navigator.onLine) throw new Error("Connectez ce poste à la sauvegarde en ligne pour lire l'historique."); return SupaB.rpc("nexa_historique", { p_dossier: dossier }); };
   Y.auth = async (url, mode, email, mdp) => { email = email.toLowerCase().trim(); const j = await B().auth(Y.cloud() ? C.supabaseUrl : url, mode, email, mdp); await ancrerEssai(j); await S.saveApp(); return { email: cfg().email, nom: (S.session && S.session.nom) || email }; };
   Y.connecte = () => !!cfg().token && (Y.cloud() ? cfg().mode === "supabase" : cfg().mode !== "supabase");
   Y.actif = () => Y.connecte() && cfg().actif !== false && !!S.session && (!S.session.compte || cfg().email === S.session.email);      // sauvegarde en ligne activée sur ce poste
@@ -420,7 +465,8 @@
   };
 
   setInterval(() => { try { Y.synchroniserJustifs(); } catch (e) {} }, 120000);
-  Y.demarrer = () => { setTimeout(() => Y.synchroniserJustifs(), 4000); Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
+  setInterval(() => { try { Y.controlerConnexions(); } catch (e) {} }, 30 * 60000);
+  Y.demarrer = () => { setTimeout(() => Y.synchroniserJustifs(), 4000); setTimeout(() => Y.controlerConnexions(), 7000); Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
     // rythme adaptatif : toutes les 10 s quand d'autres postes travaillent sur le dossier, 30 s sinon, rien quand la fenêtre est cachée
     clearInterval(Y._iv); Y._tic = 0; Y._iv = setInterval(() => { Y._tic++; const m = S.cur && S.app.dossiers[S.cur.id] || {}; const actif = m.activiteAutres && Date.now() - m.activiteAutres < 5 * 60000;
       if (typeof document !== "undefined" && document.hidden) return; if (actif || Y._tic % 3 === 0) Y.synchroniser(); }, 10000);

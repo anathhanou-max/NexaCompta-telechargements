@@ -67,7 +67,7 @@
     const val = x => x === "" || x == null ? "" : String(x);
     const lignesHtml = () => { const P_ = per();
       return p.lignes.map((l, i) => `<tr data-i="${i}"><td><input class="cell mono" data-f="code" value="${U.esc(l.code)}"></td><td><input class="cell w" data-f="lib" value="${U.esc(l.lib)}"></td><td><div class="ref-input"><input class="cell mono" data-f="comptes" value="${U.esc(l.comptes || "")}" placeholder="ex. 60 61"><button type="button" class="ref-add" data-act="addBudgetAccount:${i}" title="Créer un compte sans fermer le projet">+</button></div></td>` +
-        (P_.length ? P_.map(x => `<td><input class="cell r" data-rep="${x.id}" inputmode="decimal" value="${U.esc(val((l.rep || {})[x.id]))}"></td>`).join("") + `<td class="r lbt">${U.m(E.budgetLigne(p, l))}</td>`
+        (P_.length ? P_.map(x => `<td><input class="cell r" data-rep="${U.esc(x.id)}" inputmode="decimal" value="${U.esc(val((l.rep || {})[x.id]))}"></td>`).join("") + `<td class="r lbt">${U.m(E.budgetLigne(p, l))}</td>`
           : `<td><input class="cell r" data-f="budget" inputmode="decimal" value="${U.esc(val(l.budget))}"></td>`) +
         `<td><button class="xbtn" data-rm="${i}" title="Retirer">✕</button></td></tr>`).join("") || `<tr><td colspan="${5 + P_.length}" class="mut c">Aucune ligne : ajoutez-en ou cliquez sur « Lignes types ».</td></tr>`; };
     const enteteHtml = () => { const P_ = per(); return `<tr><th style="width:70px">Code</th><th style="min-width:180px">Libellé</th><th style="width:110px">Comptes</th>${P_.length ? P_.map(x => `<th class="r" style="min-width:100px">${U.esc(x.lib)}</th>`).join("") + `<th class="r" style="min-width:110px">Total</th>` : `<th class="r" style="width:150px">Budget</th>`}<th></th></tr>`; };

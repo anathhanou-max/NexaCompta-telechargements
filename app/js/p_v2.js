@@ -59,7 +59,7 @@
     const D = d(); const p = P.periode("jrn");
     const v = await U.modal({ title: "Journal " + j.code + " – " + j.lib, w: 520, fields: [{ k: "d1", l: "Du", t: "date", v: p.d1 }, { k: "d2", l: "Au", t: "date", v: p.d2 }], ok: "Imprimer" }); if (!v) return;
     const L = E.lignes(D).filter(l => l.jrn === j.code && l.date >= v.d1 && l.date <= v.d2); let td = 0, tc = 0;
-    U.imprimer("Journal " + j.code + " – " + j.lib, `<p>Du ${U.d(v.d1)} au ${U.d(v.d2)}</p><table><thead><tr><th>Date</th><th>Pièce</th><th>Compte</th><th>Intitulé</th><th>Libellé</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>${L.map(l => { td += l.d; tc += l.c; return `<tr><td>${U.d(l.date)}</td><td>${U.esc(l.num)}</td><td>${l.compte}</td><td>${U.esc(E.libCompte(D, l.compte))}</td><td>${U.esc(l.lib)}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`; }).join("") || `<tr><td colspan="7">Aucune écriture.</td></tr>`}<tr class="tot"><td colspan="5">Totaux</td><td class="r">${U.m(td)}</td><td class="r">${U.m(tc)}</td></tr></tbody></table>`, { paysage: true });
+    U.imprimer("Journal " + j.code + " – " + j.lib, `<p>Du ${U.d(v.d1)} au ${U.d(v.d2)}</p><table><thead><tr><th>Date</th><th>Pièce</th><th>Compte</th><th>Intitulé</th><th>Libellé</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>${L.map(l => { td += l.d; tc += l.c; return `<tr><td>${U.d(l.date)}</td><td>${U.esc(l.num)}</td><td>${U.esc(l.compte)}</td><td>${U.esc(E.libCompte(D, l.compte))}</td><td>${U.esc(l.lib)}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`; }).join("") || `<tr><td colspan="7">Aucune écriture.</td></tr>`}<tr class="tot"><td colspan="5">Totaux</td><td class="r">${U.m(td)}</td><td class="r">${U.m(tc)}</td></tr></tbody></table>`, { paysage: true });
   };
 
   // ================= PLAN COMPTABLE =================
@@ -124,7 +124,7 @@
       if (a === "sub") { if (!id) throw new Error("Sélectionnez le compte sous lequel créer le sous-compte."); return P.compteForm(null, { parent: id }); }
       if (a === "exp") return U.csv("plan_comptable_" + D.ref, [["Compte", "Intitulé", "Sens", "Lettrable", "Actif", "Origine"], ...all.map(c => [c.id, c.lib, c.sens, c.lettrable ? "Oui" : "Non", c.actif === false ? "Non" : "Oui", c.perso ? "Créé" : "Référentiel"])]);
       if (a === "imp") return P.pln.importer();
-      if (a === "print") return U.imprimer("Plan comptable " + D.ref, `<table><thead><tr><th>Compte</th><th>Intitulé</th><th>Sens</th></tr></thead><tbody>${all.map(c => `<tr class="${c.id.length <= 2 ? "bold" : ""}"><td>${c.id}</td><td style="padding-left:${6 + Math.max(0, c.id.length - 2) * 10}px">${U.esc(c.lib)}${c.actif === false ? " (désactivé)" : ""}</td><td>${c.sens}</td></tr>`).join("")}</tbody></table>`);
+      if (a === "print") return U.imprimer("Plan comptable " + D.ref, `<table><thead><tr><th>Compte</th><th>Intitulé</th><th>Sens</th></tr></thead><tbody>${all.map(c => `<tr class="${c.id.length <= 2 ? "bold" : ""}"><td>${U.esc(c.id)}</td><td style="padding-left:${6 + Math.max(0, c.id.length - 2) * 10}px">${U.esc(c.lib)}${c.actif === false ? " (désactivé)" : ""}</td><td>${c.sens}</td></tr>`).join("")}</tbody></table>`);
       if (a === "restore") return P.pln.restaurer();
       if (!id) throw new Error("Sélectionnez un compte (case à cocher ou clic sur la ligne).");
       if (a === "edit") return P.compteForm(id);

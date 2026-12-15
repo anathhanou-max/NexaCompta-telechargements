@@ -370,6 +370,18 @@
   SC.natureTransportee = a => { const n = (a.douane || {}).nature; if (n === "matieres") return "matieres"; if (n === "fournitures") return "fournitures_bureau";
     const t = {}; for (const l of a.lignesDetail || []) if (l.categorie && l.categorie !== "transport") t[l.categorie] = (t[l.categorie] || 0) + Math.abs(E.num(l.montant));
     const k = Object.keys(t).sort((x, y) => t[y] - t[x])[0]; return k || (a.categorie !== "transport" ? a.categorie : "") || "marchandises"; };
+  // fret et assurance lus sur la déclaration en douane, en monnaie du dossier. Incoterm : CFR et CPT comprennent le fret ; CIF, CIP, DAP, DPU et DDP
+  // comprennent le fret et l'assurance. Sans incoterm lu : compris si la valeur en douane (CAF) est égale au seul montant facturé.
+  SC.fraisImport = (D, a) => {
+    const dz = a.douane || {}; const r = x => E.round(E.num(x), E.dec(D)); const vide = { total: 0, parts: [], compris: "" };
+    const fret = r(dz.fret), ass = r(dz.assurance); if (!(fret > 0 || ass > 0) || dz.nature === "immobilisation") return vide;
+    const inc = String(dz.incoterm || "").toUpperCase().slice(0, 3); const tx = !dz.deviseFacture || dz.deviseFacture === D.devise ? 1 : E.num(dz.taux); const val = r(E.num(dz.montantFacture) * tx);
+    let fCompris = /^(CFR|CPT|CIF|CIP|DAP|DPU|DDP)$/.test(inc), aCompris = /^(CIF|CIP|DAP|DPU|DDP)$/.test(inc);
+    if (!inc && val > 0 && E.num(dz.caf) > 0 && Math.abs(E.num(dz.caf) - val) <= Math.max(2, val * 0.005)) fCompris = aCompris = true;
+    const parts = []; if (fret > 0 && !fCompris) parts.push({ l: "Fret", v: fret }); if (ass > 0 && !aCompris) parts.push({ l: "Assurance", v: ass });
+    const hors = [fret > 0 && fCompris ? "fret (" + E.fmt(fret) + ")" : "", ass > 0 && aCompris ? "assurance (" + E.fmt(ass) + ")" : ""].filter(Boolean);
+    return { total: r(parts.reduce((s, x) => s + x.v, 0)), parts, compris: hors.length ? hors.join(" et ") + " déjà compris dans le prix facturé" + (inc ? " (incoterm " + inc + ")" : " (valeur en douane égale au montant facturé)") + " : rien à ajouter." : "" };
+  };
   SC.compteLigne = (D, a, cat) => {
     if (cat === "transport" && famille(D) === "o") { const f = SC.FRAIS_SUR[SC.natureTransportee(a)]; if (f) return SC.cpt(D, f, []) || SC.compteCat(D, cat); }
     if (cat === "marchandises" && a.horsRegion) return SC.cpt(D, ["6012", "601"], ["607"]) || SC.compteCat(D, cat);
@@ -444,6 +456,16 @@
           const idFe = SC.tiersParNom(D, dz.fournisseur); const cFe = idFe ? E.tiersCompte(D, idFe, E.liaison(D, 4)) : E.liaison(D, 4);
           plus(charges, cAch, val); impEtr = { c: cFe, v: val, t: idFe || "" };
           al.push("Marchandises importées : " + E.fmt(dz.montantFacture, 2) + " " + dev + (dev !== D.devise ? " × " + dz.taux + " = " + E.fmt(val) + " " + D.devise : "") + " en achats hors Région (" + cAch + ") envers le fournisseur " + (dz.fournisseur || "étranger") + (dz.provenance ? " (" + dz.provenance + ")" : "") + " (" + cFe + "). L'écart de change sera constaté au règlement (676 / 776). Si la facture du fournisseur est saisie à part, décochez « valeur des marchandises » pour ne pas la compter deux fois."); } } }
+    // fret externe et assurance de la déclaration : frais accessoires d'achat (6015, 6025… Guide d'application SYSCOHADA p. 19), dus au transporteur et
+    // à l'assureur dont la facture n'est pas encore reçue (408, Guide p. 89). Écartés s'ils sont déjà dans le prix facturé (incoterm) ou déjà passés.
+    let fraisImp = null; const fi = SC.fraisImport(D, a);
+    if (fi.total > 0 && a.fraisImportInclus !== false) {
+      const cF = SC.compteLigne(D, a, "frais_achat"), cFnp = SC.cpt(D, ["4081", "408"], ["4081", "408"]) || E.liaison(D, 4);
+      const ex = Object.values(D.pieces || {}).find(p => p && !p._del && fi.parts.some(x => (p.lignes || []).some(l => /^(60[1-8]5|61)/.test(String(l.compte)) && Math.abs(E.num(l.d) - x.v) <= Math.max(1, x.v * 0.001))));
+      if (ex) al.push("Fret ou assurance de la déclaration déjà comptabilisé (pièce " + (ex.num || ex.id) + ") : il n'est pas ajouté une seconde fois.");
+      else { plus(charges, cF, fi.total); fraisImp = { c: cFnp, v: fi.total };
+        al.push(fi.parts.map(x => x.l + " " + E.fmt(x.v)).join(" + ") + " : frais d'achat à l'importation (" + cF + ") au crédit de " + cFnp + " « factures non parvenues ». À la réception de la facture du transporteur ou de l'assureur, soldez " + cFnp + " ; si elle est déjà saisie ou comprise dans celle du transitaire, choisissez « Déjà facturés à part »."); } }
+    else if (fi.compris) al.push(fi.compris);
     const princ = () => Object.keys(dette).sort((x, y) => dette[y] - dette[x])[0] || cTiers;
     if (o.aib > 0) { plus(tvas, E.liaison(D, 20), o.aib); plus(dette, princ(), o.aib); }
     // loyer : retenue de 12 % du loyer brut par le locataire, reversée aux impôts (Bénin)
@@ -469,7 +491,7 @@
     // retenue sur loyers (impôt sur les revenus fonciers du bailleur) : compte 4471, distinct de l'AIB (4478) pour ne pas fausser la déclaration d'AIB
     if (ret) { add(SC.cpt(D, ["4471", "447"], ["4471"]) || E.liaison(D, 19), 0, ret); dette[cTiers in dette ? cTiers : princ()] -= ret; }
     for (const c in dette) add(c, 0, dette[c], o.tiers);
-    if (impEtr) add(impEtr.c, 0, impEtr.v, impEtr.t); a._impVal = impEtr ? impEtr.v : 0;
+    if (impEtr) add(impEtr.c, 0, impEtr.v, impEtr.t); if (fraisImp) add(fraisImp.c, 0, fraisImp.v); a._impVal = (impEtr ? impEtr.v : 0) + (fraisImp ? fraisImp.v : 0);
     // acompte déjà versé, imputé sur la facture
     const reste = { ...dette }; const acp = r(a.acompteDeduit || 0);
     if (acp > 0) { const c = princ(); add(c, acp, 0, o.tiers); add(c === cImmo && c !== cTiers ? avImmo : avance, 0, acp, c === cImmo && c !== cTiers ? "" : o.tiers); reste[c] -= acp; al.push("Acompte de " + E.fmt(acp) + " imputé sur la facture."); }
@@ -814,7 +836,24 @@
   };
 
   // ---------- images : réduction pour l'analyse et la conservation du justificatif ----------
-  const versImage = (blob, max = 1600, q = 0.8) => new Promise((res, rej) => { const img = new Image(); img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res({ canvas: c, dataUrl: c.toDataURL("image/jpeg", q) }); URL.revokeObjectURL(img.src); }; img.onerror = () => rej(new Error("Image illisible.")); img.src = URL.createObjectURL(blob); });
+  // 1568 px : au-delà, le service de lecture réduit lui-même l'image (envoi plus long, sans gain de lecture). Décodage hors du fil principal quand
+  // l'appareil le permet : l'écran reste fluide et une photo de téléphone (12 Mpx) est prête plus vite.
+  const versImage = async (blob, max = 1568, q = 0.8) => {
+    let img = null; try { if (window.createImageBitmap) img = await createImageBitmap(blob, { imageOrientation: "from-image" }); } catch (e) { img = null; }
+    if (!img) img = await new Promise((res, rej) => { const i = new Image(); const u = URL.createObjectURL(blob); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = () => { URL.revokeObjectURL(u); rej(new Error("Image illisible.")); }; i.src = u; });
+    const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height); if (img.close) img.close();
+    const b = await new Promise(r => c.toBlob(r, "image/jpeg", q)); if (!b) return { canvas: c, dataUrl: c.toDataURL("image/jpeg", q) };
+    return { canvas: c, dataUrl: await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }) };
+  };
+  // préparation d'une photo (réduction et QR code), lancée dès la prise de vue et réutilisée au clic sur « Analyser »
+  const PREPA = new WeakMap();
+  SC.preparer = f => { let p = PREPA.get(f); if (!p) { p = versImage(f).then(async im => ({ ...im, qr: await qrImage(im.canvas) })); p.catch(() => PREPA.delete(f)); PREPA.set(f, p); } return p; };
+  // exécute une tâche par élément, n à la fois, en gardant l'ordre des résultats
+  SC.parallele = async (L, n, f) => { const R = new Array(L.length); let k = 0; const w = async () => { while (k < L.length) { const i = k++; R[i] = await f(L[i], i); } }; await Promise.all(Array.from({ length: Math.min(n, L.length) }, w)); return R; };
+  const lireBase64 = f => new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.onerror = () => j(new Error("Fichier illisible.")); fr.readAsDataURL(f); });
+  // texte lu sur l'appareil : il complète la lecture en ligne sans jamais la retarder de plus de ms millisecondes
+  const auPlus = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(""), ms))]);
   const qrImage = async (source) => { try { if (!("BarcodeDetector" in window)) return null; const det = new BarcodeDetector({ formats: ["qr_code"] }); const r = await det.detect(source); for (const x of r) { const q = SC.lireQR(x.rawValue); if (q) return q; } } catch (e) {} return null; };
   // texte d'une photo sur l'appareil : OCR intégré à Windows (application installée), sinon détecteur de texte du navigateur s'il existe
   const texteImage = async (source, dataUrl) => {
@@ -829,11 +868,14 @@
     let y = 0; L.forEach((i, k) => { g.drawImage(i, 0, y, w, hs[k]); y += hs[k] + 12; }); return { canvas: c, dataUrl: c.toDataURL("image/jpeg", 0.8) }; };
   SC.analyserPages = async (D, fichiers, indices = {}) => {
     let a = {}; const traces = [fichiers.length + " pages lues ensemble"]; const pages = []; const imgs = []; let txt = "";
-    for (const f of fichiers) { const pdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || "");
-      if (pdf) { const buf = await f.arrayBuffer(); txt += "\n" + await textePdf(buf).catch(() => ""); pages.push({ type: "application/pdf", data: await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(f); }) }); }
-      else { const im = await versImage(f, 1600, 0.8); imgs.push(im.dataUrl); pages.push({ type: "image/jpeg", data: im.dataUrl.split(",")[1] });
-        if (!a.codeMecef) { const q = await qrImage(im.canvas); if (q) { Object.assign(a, { codeMecef: q.codeMecef, nim: q.nim, ifu: q.ifuVendeur, qrIfu: q.ifuVendeur, date: q.date, comptabilisable: true }); traces.push("QR code e-MECeF lu"); } }
-        txt += "\n" + await texteImage(im.canvas, im.dataUrl); } }
+    const lues = await SC.parallele(fichiers, 4, async f => { const pdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name || "");
+      if (pdf) { const [t, d] = await Promise.all([f.arrayBuffer().then(textePdf).catch(() => ""), lireBase64(f)]); return { pdf, t, d }; }
+      const im = await SC.preparer(f); PREPA.delete(f); return { im, t: fichiers.length > 6 && navigator.onLine ? "" : await texteImage(im.canvas, im.dataUrl) }; });
+    for (const x of lues) {
+      if (x.pdf) { txt += "\n" + x.t; pages.push({ type: "application/pdf", data: x.d }); }
+      else { const im = x.im; imgs.push(im.dataUrl); pages.push({ type: "image/jpeg", data: im.dataUrl.split(",")[1] });
+        if (!a.codeMecef) { const q = im.qr; if (q) { Object.assign(a, { codeMecef: q.codeMecef, nim: q.nim, ifu: q.ifuVendeur, qrIfu: q.ifuVendeur, date: q.date, comptabilisable: true }); traces.push("QR code e-MECeF lu"); } }
+        txt += "\n" + x.t; im.canvas.width = im.canvas.height = 0; } }
     if (txt.trim()) { a = { ...SC.analyserTexte(txt), ...a }; a.texte = txt.slice(0, 6000); a.luComplet = txt.length > 80; traces.push("texte des pages lu sur l'appareil"); }
     const image = imgs.length ? await assembler(imgs) : null;
     if (!navigator.onLine) { traces.push("hors connexion : pages non analysées en ligne"); a.erreurLecture = "Pas de connexion Internet : les pages n'ont pas été lues en ligne."; }
@@ -861,16 +903,17 @@
     return j; };
   SC.analyser = async (D, fichier, indices = {}) => {
     if (Array.isArray(fichier)) return fichier.length > 1 ? SC.analyserPages(D, fichier, indices) : SC.analyser(D, fichier[0] || null, indices);
-    let a = {}; const traces = []; let image = null;
+    let a = {}; const traces = []; let image = null; let ocr = null;
     const estPdf = !!fichier && (/pdf$/i.test(fichier.type) || /\.pdf$/i.test(fichier.name || ""));
     if (!fichier) traces.push("saisie manuelle");
     else if (estPdf) { const buf = await fichier.arrayBuffer(); const txt = await textePdf(buf).catch(() => ""); if (txt.trim()) { a = SC.analyserTexte(txt); a.texte = txt.slice(0, 4000); a.luComplet = txt.length > 80; traces.push("texte du PDF lu"); } else traces.push("PDF sans texte (scanné)"); }
-    else { image = await versImage(fichier, 1600, 0.8); const q = await qrImage(image.canvas); if (q) { Object.assign(a, { codeMecef: q.codeMecef, nim: q.nim, ifu: q.ifuVendeur, qrIfu: q.ifuVendeur, date: q.date, comptabilisable: true }); traces.push("QR code e-MECeF lu"); } const txt = await texteImage(image.canvas, image.dataUrl); if (txt) { a = { ...SC.analyserTexte(txt), ...a }; a.texte = txt.slice(0, 4000); a.luComplet = txt.length > 80; traces.push("texte de la photo lu sur l'appareil"); } }
+    else { image = await SC.preparer(fichier); const q = image.qr; if (q) { Object.assign(a, { codeMecef: q.codeMecef, nim: q.nim, ifu: q.ifuVendeur, qrIfu: q.ifuVendeur, date: q.date, comptabilisable: true }); traces.push("QR code e-MECeF lu"); } ocr = texteImage(image.canvas, image.dataUrl); }
+    const integrerOcr = txt => { if (!txt) return; const lu = SC.analyserTexte(txt); for (const k in lu) if (a[k] == null || a[k] === "") a[k] = lu[k]; a.texte = txt.slice(0, 4000); if (!a.luComplet) a.luComplet = txt.length > 80; traces.push("texte de la photo lu sur l'appareil"); };
     // analyse en ligne (lecture complète de la pièce) si le service est disponible
     if (fichier && !navigator.onLine) { traces.push("hors connexion : photo non analysée en ligne"); a.erreurLecture = "Pas de connexion Internet : la photo n'a pas été lue en ligne."; }
     else if (fichier && window.SYNC && SYNC.peutAnalyser && !SYNC.peutAnalyser()) { traces.push("compte non connecté au service en ligne"); a.erreurLecture = "Votre compte n'est pas connecté au service en ligne : déconnectez-vous puis reconnectez-vous pour faire lire les photos."; }
     else if (fichier && navigator.onLine && window.SYNC && SYNC.analyserPiece) {
-      try { const base64 = estPdf ? await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(fichier); }) : image.dataUrl.split(",")[1];
+      try { const base64 = estPdf ? await lireBase64(fichier) : image.dataUrl.split(",")[1];
         // lecture rapide (moins de 5 secondes visées) : l'écriture est proposée tout de suite par les règles NexaCompta ; la consultation des textes
         // (SYSCOHADA, CGI, SYCEBNL, fiches, inventaire) et l'écriture de l'IA arrivent ensuite, sans bloquer (SC.consulterEnFond)
         const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), habitudes: SC.habitudes(D), precision: indices.precision || "" };
@@ -887,6 +930,8 @@
         else { traces.push("analyse en ligne sans réponse"); a.erreurLecture = "Le service en ligne n'a pas répondu."; } }
       catch (e) { traces.push("analyse en ligne indisponible"); a.erreurLecture = e.message; }
     }
+    // la lecture en ligne a répondu : l'OCR de l'appareil n'est attendu que s'il est presque prêt ; sans elle, il est la seule lecture
+    if (ocr) integrerOcr(a._lecture ? await auPlus(ocr, 300) : await ocr);
     if (fichier && a.luComplet !== true) a.luComplet = false;
     a.lu = !!fichier;
     return SC.finaliser(D, a, indices, { fichier, estPdf, image, traces });
@@ -990,7 +1035,7 @@
       ventilation: Array.isArray(x.ventilation) && x.ventilation.length ? x.ventilation.map(v => ({ groupe: String(v.groupe || "").toUpperCase(), total: n(v.total), imposable: n(v.imposable), impot: n(v.impot) })) : null,
       devise: /^[A-Z]{3}$/.test(x.devise || "") ? x.devise : null, horsRegion: x.fournisseur_hors_zone === true ? true : null, acompteDeduit: n(x.acompte_deduit),
       periode: x.periode && /^\d{4}-\d{2}-\d{2}$/.test(x.periode.debut || "") && /^\d{4}-\d{2}-\d{2}$/.test(x.periode.fin || "") ? { debut: x.periode.debut, fin: x.periode.fin } : null,
-      douane: x.douane && (n(x.douane.tva) || n(x.douane.droits_et_taxes)) ? { droits: n(x.douane.droits_et_taxes), tva: n(x.douane.tva), aib: n(x.douane.aib), caf: n(x.douane.valeur_caf), nature: ["marchandises", "matieres", "fournitures", "immobilisation"].includes(x.douane.nature) ? x.douane.nature : "marchandises", justifie: x.douane.declaration_jointe !== false, montantFacture: n(x.douane.montant_facture) || null, deviseFacture: x.douane.devise_facture ? String(x.douane.devise_facture).toUpperCase().slice(0, 3) : null, taux: n(x.douane.taux_change) || null, fournisseur: x.douane.fournisseur || null, provenance: x.douane.pays_provenance || null } : null,
+      douane: x.douane && (n(x.douane.tva) || n(x.douane.droits_et_taxes)) ? { droits: n(x.douane.droits_et_taxes), tva: n(x.douane.tva), aib: n(x.douane.aib), caf: n(x.douane.valeur_caf), nature: ["marchandises", "matieres", "fournitures", "immobilisation"].includes(x.douane.nature) ? x.douane.nature : "marchandises", justifie: x.douane.declaration_jointe !== false, montantFacture: n(x.douane.montant_facture) || null, deviseFacture: x.douane.devise_facture ? String(x.douane.devise_facture).toUpperCase().slice(0, 3) : null, taux: n(x.douane.taux_change) || null, fournisseur: x.douane.fournisseur || null, provenance: x.douane.pays_provenance || null, fret: n(x.douane.fret_externe) || null, assurance: n(x.douane.assurance) || null, incoterm: x.douane.incoterm ? String(x.douane.incoterm).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3) : null } : null,
       questionsLues: Array.isArray(x.questions) ? x.questions.slice(0, 5).map(String) : null,
       autresTaxes: n(x.autres_taxes), aibRetenu: n(x.aib_retenu), aibDejaPaye: n(x.aib_deja_paye), annotations: String(x.annotations || "").slice(0, 300),
       auNomDe: ["bailleur", "proprietaire", "salarie", "autre"].includes(x.au_nom_de) ? x.au_nom_de : null,
@@ -1026,7 +1071,7 @@
         <div class="actions"><span class="grow"></span>${U.btn("Relire la pièce", "", "relire")}${U.btn("Analyser la pièce", "pri", "analyser")}</div><p class="mut sm">Une même photo donne toujours la même lecture. « Relire » demande une nouvelle lecture si la première est fausse.</p><p class="mut sm" id="scanst"></p></div></div>
       <div id="scanres" style="margin-top:14px"></div>`;
     const vue = host.querySelector("#scanvue"); const etat = host.querySelector("#scanst");
-    const prendre = (f) => { if (!f) return; st.lot = null; st.lotIndex = null; st.fichier = f; host.querySelector("#scanpage").style.display = ""; st.nomFichier = f.name; st.analyse = null; if (/^image\//.test(f.type)) { const r = new FileReader(); r.onload = () => { st.apercu = r.result; vue.innerHTML = `<img src="${st.apercu}" alt="Pièce scannée">`; }; r.readAsDataURL(f); } else { st.apercu = null; vue.innerHTML = `<p>${U.esc(f.name)}</p>`; } host.querySelector("#scanres").innerHTML = ""; };
+    const prendre = (f) => { if (!f) return; st.lot = null; st.lotIndex = null; st.fichier = f; host.querySelector("#scanpage").style.display = ""; st.nomFichier = f.name; st.analyse = null; if (/^image\//.test(f.type)) { st.apercu = null; vue.innerHTML = `<p class="mut sm">Préparation de la photo…</p>`; SC.preparer(f).then(im => { if (st.fichier !== f) return; st.apercu = im.dataUrl; vue.innerHTML = `<img src="${st.apercu}" alt="Pièce scannée">`; }).catch(() => { if (st.fichier === f) vue.innerHTML = `<p class="err">Image illisible : reprenez la photo ou choisissez un fichier JPEG, PNG ou PDF.</p>`; }); } else { st.apercu = null; vue.innerHTML = `<p>${U.esc(f.name)}</p>`; } host.querySelector("#scanres").innerHTML = ""; };
     const choisirFichier = (capture) => { const i = document.createElement("input"); i.type = "file"; i.accept = capture ? "image/*" : "image/*,application/pdf"; if (capture) i.setAttribute("capture", "environment"); else i.multiple = true;
       i.onchange = () => { const F = [...i.files]; if (!F.length) return; if (F.length === 1) return prendre(F[0]);
         // plusieurs fichiers : lot de pièces ou pages d'une même pièce
@@ -1043,7 +1088,7 @@
         <p class="mut sm">« Prête » : écriture complète, contrôles sans point rouge ni question. Les autres pièces s'ouvrent une à une pour être complétées ; tout reste en brouillon, à valider dans Comptabilité › Brouillons.</p></div>`; };
     const analyserLot = async () => { st.indices = indic(); const L = st.lot; let k = 0;
       const travail = async () => { while (k < L.length) { const it = L[k++]; if (st.lot !== L) return; try { it.a = await SC.analyser(D, it.f, st.indices); it.etat = SC.etatLot(D, it.a); } catch (e) { it.a = null; it.etat = { k: "bloque", m: e.message }; } if (st.lot === L && st.lotIndex == null) dessinerLot(); } };
-      dessinerLot(); await Promise.all([travail(), travail()]); etat.textContent = "Lot analysé : " + L.length + " pièces."; };
+      dessinerLot(); await Promise.all(Array.from({ length: Math.min(4, L.length) }, travail)); etat.textContent = "Lot analysé : " + L.length + " pièces."; };
     const ouvrirLot = (i) => { const it = st.lot[i]; if (!it || !it.a) return; st.lotIndex = i; st.analyse = it.a; st.fichier = it.f; st.nomFichier = it.nom; st.apercu = it.a.image || null; st.edition = false;
       vue.innerHTML = st.apercu ? `<img src="${st.apercu}" alt="Pièce scannée">` : `<p>${U.esc(it.nom)}</p>`; etat.textContent = "Lot : pièce " + (i + 1) + " sur " + st.lot.length + " (" + it.nom + ").";
       const res = host.querySelector("#scanres"); SC.resultat(res, D); res.insertAdjacentHTML("afterbegin", `<div class="actions" style="margin-bottom:8px">${U.btn("← Retour au récapitulatif du lot", "ghost", "lotRetour")}<span class="mut sm">Pièce ${i + 1} sur ${st.lot.length}</span></div>`);
@@ -1141,7 +1186,8 @@
         ${achat ? U.field({ k: "pDebut", l: "Période couverte : du", t: "date", v: (a.periode || {}).debut || "", w: "q" }) + U.field({ k: "pFin", l: "au", t: "date", v: (a.periode || {}).fin || "", w: "q" }) : ""}
         ${aLoyer ? U.field({ k: "retenueLoyer", l: "Retenue de 12 % sur le loyer", t: "sel", o: [{ v: "", t: "Oui (locataire personne morale)" }, { v: "0", t: "Non" }], v: a.retenueLoyer === false ? "0" : "", w: "half" }) : ""}
         ${achat && (a.douane || a.categorie === "frais_achat") ? U.field({ k: "dTva", l: "TVA payée en douane", t: "num", v: dz.tva || "", w: "q" }) + U.field({ k: "dAib", l: "AIB payé en douane", t: "num", v: dz.aib || "", w: "q" }) + U.field({ k: "dNature", l: "Biens importés", t: "sel", o: [["marchandises", "Marchandises"], ["matieres", "Matières premières"], ["fournitures", "Fournitures"], ["immobilisation", "Immobilisation"]].map(x => ({ v: x[0], t: x[1] })), v: dz.nature || "marchandises", w: "q" }) + U.field({ k: "dJust", l: "Déclaration et quittance jointes", t: "sel", o: [{ v: "1", t: "Oui" }, { v: "0", t: "Non" }], v: dz.justifie === false ? "0" : "1", w: "q" }) : ""}</div>
-        ${achat && E.num((a.douane || {}).montantFacture) > 0 ? U.field({ k: "impInclus", l: "Valeur des marchandises (" + E.fmt(a.douane.montantFacture) + " " + (a.douane.deviseFacture || D.devise) + (a.douane.taux && a.douane.deviseFacture !== D.devise ? " × " + a.douane.taux : "") + ")", t: "sel", o: [{ v: "1", t: "Comptabiliser l'achat avec la déclaration" }, { v: "0", t: "Facture du fournisseur saisie à part" }], v: a.achatImportInclus === false ? "0" : "1", w: "half" }) + U.field({ k: "impTaux", l: "Taux de change (case 23)", t: "num", v: a.douane.taux || "", w: "q" }) : ""}
+        <div class="fg">${achat && E.num((a.douane || {}).montantFacture) > 0 ? U.field({ k: "impInclus", l: "Valeur des marchandises (" + E.fmt(a.douane.montantFacture) + " " + (a.douane.deviseFacture || D.devise) + (a.douane.taux && a.douane.deviseFacture !== D.devise ? " × " + a.douane.taux : "") + ")", t: "sel", o: [{ v: "1", t: "Comptabiliser l'achat avec la déclaration" }, { v: "0", t: "Facture du fournisseur saisie à part" }], v: a.achatImportInclus === false ? "0" : "1", w: "half" }) + U.field({ k: "impTaux", l: "Taux de change (case 23)", t: "num", v: a.douane.taux || "", w: "q" }) : ""}
+        ${achat && a.douane ? U.field({ k: "impFret", l: "Fret externe (" + D.devise + ")", t: "num", v: a.douane.fret || "", w: "q" }) + U.field({ k: "impAss", l: "Assurance (" + D.devise + ")", t: "num", v: a.douane.assurance || "", w: "q" }) + U.field({ k: "impInco", l: "Incoterm", t: "sel", o: ["", "EXW", "FCA", "FAS", "FOB", "CFR", "CPT", "CIF", "CIP", "DAP", "DPU", "DDP"].map(x => ({ v: x, t: x || "Non lu" })), v: a.douane.incoterm || "", w: "q" }) + U.field({ k: "impFrais", l: "Fret et assurance", t: "sel", o: [{ v: "1", t: "En frais d'achat" }, { v: "0", t: "Déjà facturés à part" }], v: a.fraisImportInclus === false ? "0" : "1", w: "half" }) : ""}</div>
         ${a.confiance != null ? `<p class="mut sm">Confiance de la lecture : ${Math.round(a.confiance * 100)} %</p><div class="scan-conf"><i style="width:${Math.round(a.confiance * 100)}%"></i></div>` : ""}</div>
         <div class="card" style="min-width:0;overflow-x:auto"><div class="ch">4. Écriture proposée (brouillon)</div>
         ${a._consulter && !a.consultation ? `<div class="banner info" style="margin-bottom:8px">Écriture proposée par les règles NexaCompta. Consultation des textes (SYSCOHADA${D.ref === "SYCEBNL" ? ", SYCEBNL" : ""}${D.pays === "BJ" ? ", CGI" : ""}, fiches de comptabilité approfondie) en cours : l'écriture de l'analyse NexaCompta s'ajoutera ici sans que vous ayez à attendre.</div>` : ""}
@@ -1172,6 +1218,7 @@
       if ("acompteDeduit" in v) a.acompteDeduit = n(v.acompteDeduit); if ("acompteLocal" in v) a.acompteLocal = n(v.acompteLocal); if ("tauxChange" in v) a.tauxChange = n(v.tauxChange);
       if ("devise" in v) a.devise = (v.devise || "").toUpperCase().trim() || null; if ("horsRegion" in v) a.horsRegion = v.horsRegion === "1";
       if ("pDebut" in v) a.periode = v.pDebut && v.pFin ? { debut: v.pDebut, fin: v.pFin } : null; if ("retenueLoyer" in v) a.retenueLoyer = v.retenueLoyer !== "0"; if ("regulCloture" in v) a.regulCloture = v.regulCloture !== "0";
+      if ("impFret" in v && a.douane) { a.douane.fret = E.num(v.impFret) || null; a.douane.assurance = E.num(v.impAss) || null; a.douane.incoterm = v.impInco || null; a.fraisImportInclus = v.impFrais !== "0"; }
       if ("impInclus" in v) { a.achatImportInclus = v.impInclus !== "0"; if (a.douane && E.num(v.impTaux) > 0) a.douane.taux = E.num(v.impTaux); }
       if ("dTva" in v && (n(v.dTva) || n(v.dAib) || a.douane)) a.douane = { ...(a.douane || {}), tva: n(v.dTva), aib: n(v.dAib), nature: v.dNature || "marchandises", justifie: v.dJust !== "0" };
       if (["ht", "tva", "ttc"].includes(k)) { a.ht = n(v.ht); a.tva = n(v.tva); a.ttc = n(v.ttc); a.ventilation = null; if (k === "ttc") a.ht = a.tva = null; if (k === "ht") a.ttc = a.tva = null; }

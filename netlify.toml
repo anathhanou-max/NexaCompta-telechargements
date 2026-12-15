@@ -1,4 +1,4 @@
-# Publication Netlify de la page de téléchargement NexaCompta (https://nexacompta.netlify.app)
+# Publication Netlify de la page de téléchargement NexaCompta (https://nexacompta.app, ancienne adresse nexacompta.netlify.app conservée)
 # Dépôt relié : NexaCompta-telechargements (rempli automatiquement à chaque version) · aucune construction
 [build]
   publish = "."

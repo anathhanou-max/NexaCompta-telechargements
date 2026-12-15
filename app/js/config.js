@@ -17,9 +17,13 @@ window.NEXA_CONFIG = {
   contactTel: "+229 01 63 15 78 94",
   // éditeur du logiciel (mentions légales, licences, reçus) : entreprise individuelle de HANOU Anath Esaï
   editeur: { nom: "SoluMat PRO", forme: "Entreprise individuelle (HANOU Anath Esaï)", rccm: "RB/PKO/25 A 26136", ifu: "0202346974811", adresse: "Dokparou, 3e arrondissement, Parakou, Bénin" },
-  // pages publiques (GitHub Pages du dépôt des téléchargements)
-  confidentialite: "https://anathhanou-max.github.io/NexaCompta-telechargements/confidentialite.html",
-  cgu: "https://anathhanou-max.github.io/NexaCompta-telechargements/cgu.html",
+  // pages publiques (nexacompta.app, hébergé par Netlify depuis le dépôt des téléchargements)
+  confidentialite: "https://nexacompta.app/confidentialite.html",
+  cgu: "https://nexacompta.app/cgu.html",
+  // clé(s) PUBLIQUE(S) qui signent les licences : toute licence signée par une autre clé est refusée (vide = pas encore fixée ; remplie par : node outils/cles.mjs)
+  licenceCles: ["jRh9sXCDvtS0TeiNeIUFkz2gukKiUWaCvXh9AaZFjG0="],
+  // clé publique de SECOURS des mises à jour : sa clé privée, gardée hors ligne, permet de publier si la clé principale est perdue ou volée (node outils/cles.mjs)
+  majCleSecours: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtiNkqwQvXfvoOt5BJWidRNduJLA1eXHFMLthurwU0Lc5EmgyQ05SpKfm78gjzbtFscYAEoFLDr4Ips8kLoA4qw==",
   // clé publique des mises à jour automatiques (la clé privée est dans le secret GitHub NEXA_MAJ_SIGNATURE)
   majCle: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAELQpCbbu6e1duTaJ0TF430978LyNtfyzjQx+hXtQK0kW7EZFIeK3QiZAbT/mshAJqsV+dW5UX+G8Fn8TKXe4o/w==",
 };

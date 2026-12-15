@@ -2892,3 +2892,13 @@ window.I18N_EN_PATRONS = Object.assign(window.I18N_EN_PATRONS || {}, {
   "Impossible de créer le compte {}.": "Could not create account {}.",
   "Maximum de 20 catégories pour {}.": "A maximum of 20 categories is allowed for {}.",
 });
+
+// 3.15 : règlement depuis le solde d'un tiers, import, double authentification, historique
+window.I18N_EN = Object.assign(window.I18N_EN || {}, {
+  "Régler": "Settle", "À régler": "To settle", "Montant reçu": "Amount received", "Montant payé": "Amount paid", "Réglé": "Settled", "Reste dû": "Balance due",
+  "Enregistrer l'encaissement": "Save receipt", "Enregistrer le paiement": "Save payment", "Choisir les pièces à régler": "Choose items to settle",
+  "Assurance": "Insurance", "Incoterm": "Incoterm", "Non lu": "Not read", "Fret et assurance": "Freight and insurance", "En frais d'achat": "As purchase costs", "Déjà facturés à part": "Already invoiced separately",
+  "Sécurité du compte": "Account security", "Double authentification": "Two-factor authentication", "Activer la double authentification": "Turn on two-factor authentication",
+  "Code à 6 chiffres de votre application d'authentification": "6-digit code from your authenticator app", "Code à 6 chiffres affiché par l'application": "6-digit code shown by the app", "Ce compte est protégé par un second code": "This account is protected by a second code",
+  "Historique des corrections": "Correction history", "Corrections": "Corrections", "Préparation de la photo…": "Preparing the photo…",
+});

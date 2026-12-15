@@ -90,6 +90,8 @@
       d.liaison = liaisonDefauts.map((c, i) => (d.liaison || [])[i] || c); S.dirty = true;
     }
     if (!d.liaisonsOperation) { d.liaisonsOperation = E.liaisonsOperationDefaut(d.ref); S.dirty = true; }
+    // même calcul sur chaque poste : rien à envoyer au serveur
+    if (E.baremeBJAncien(d)) { d.bareme = E.baremeDefaut("BJ"); if (Object.values(d.employes || {}).some(x => x && !x._del)) d.baremeNote = 1; S.dirty = true; }
     // comptes de tiers lettrables par défaut (une seule fois par dossier ; l'utilisateur peut ensuite décocher)
     if (!d.baremePays) { const pb = E.baremeDefaut(d.pays); if (!((d.bareme || {}).tranches || []).length && (pb.tranches || []).length) d.bareme = pb; d.baremePays = 1; S.dirty = true; }
     if (!d.baremeDefaut) { if (d.pays === "BJ" && !((d.bareme || {}).tranches || []).length) d.bareme = E.BAREME_BJ(); d.baremeDefaut = 1; S.dirty = true; }
@@ -270,6 +272,8 @@
     if (opt.exigerRef && p.statut === "valide" && !p.origine && p.jrn !== "AN" && !String(p.ref || "").trim() && !p.justif && !p.scan) throw new Error("Indiquez la référence de la pièce justificative (n° de facture, de reçu, de relevé…) ou joignez-la : chaque écriture doit la citer (AUDCIF art. 17 et 22).");
     // numérotation : le brouillon a un numéro provisoire ; le numéro définitif, continu par journal, est donné à la validation
     // (AUDCIF art. 20 et 22 : ni blanc ni insertion intercalaire dans la suite des écritures validées)
+    // une écriture ne peut être validée que si elle est équilibrée, quel que soit le module qui la produit (le serveur applique la même règle)
+    if (p.statut === "valide" && !(old && old.statut === "valide")) { const ec = E.pieceTotaux({ lignes: p.lignes || [] }).ecart; if (Math.abs(ec) > 0.01) throw new Error("Pièce déséquilibrée (écart " + E.fmt(ec, 2) + ") : elle ne peut pas être validée."); }
     const definitif = n => n && !/^BR-/.test(n);
     if (p.statut === "valide" && (!definitif(p.num) || (old && old.jrn !== p.jrn))) { p.num = S.prochainNumero("P" + p.jrn, p.jrn + "-"); p.numLe = Date.now(); }
     else if (p.statut !== "valide" && !p.num) { p.num = S.prochainNumero("BR", "BR-"); p.numLe = Date.now(); }
@@ -292,7 +296,8 @@
     if (window.UI) UI.download("NexaCompta_tous_mes_dossiers_" + E.today() + ".json", txt, "application/json"); return L.length;
   };
   // sauvegarde chiffrée (AES-256-GCM, clé dérivée du mot de passe par PBKDF2-SHA-256, 310 000 itérations)
-  const b64e = u => btoa(String.fromCharCode(...new Uint8Array(u))), b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  // par tranches : un dossier entier passé en une fois dépassait la limite du navigateur et la sauvegarde chiffrée échouait
+  const b64e = u => { const t = new Uint8Array(u); let s = ""; for (let i = 0; i < t.length; i += 32768) s += String.fromCharCode.apply(null, t.subarray(i, i + 32768)); return btoa(s); }, b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const cleMdp = async (mdp, sel) => crypto.subtle.deriveKey({ name: "PBKDF2", salt: sel, iterations: 310000, hash: "SHA-256" }, await crypto.subtle.importKey("raw", new TextEncoder().encode(mdp), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   S.chiffrer = async (txt, mdp) => {
     if (!mdp || mdp.length < 8) throw new Error("Mot de passe de la sauvegarde : 8 caractères minimum.");

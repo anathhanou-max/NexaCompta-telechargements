@@ -51,6 +51,15 @@
     const src = m[1] === "MD" ? j.md : j.mc; for (const c in src) if (dans(c, rg)) t += src[c]; return t;
   };
   L.evalRegle = evalRegle;
+  // comptes absents des états ou comptés deux fois : un compte au sens inhabituel (immobilisation créditrice, avance client débitrice…) n'entre dans aucun poste
+  L.comptesHorsEtats = (D, j) => { const PO = (((D.liasses || {}).POSTES || {}).regles) || {}; const R = [];
+    for (const [ref, , rb, ra] of SPEC.bilan_actif) if (!rb.startsWith("=")) { R.push([1, PO["A." + ref + ".b"] || rb]); if (ra) R.push([-1, PO["A." + ref + ".a"] || ra]); }
+    for (const [ref, , rg] of SPEC.bilan_passif) if (!/^[=F]/.test(rg)) R.push([-1, PO["P." + ref] || rg]); R.push([-1, "P:13"]);
+    for (const [ref, , rg, sg] of SPEC.resultat) if (!rg.startsWith("=")) { const x = PO["R." + ref] || rg; R.push([x[0] === "P" ? -1 : 1, x]); }
+    const out = []; for (const k in j.tiers) { const s = j.tiers[k]; if (Math.abs(s) < 0.5) continue; const [c, ti] = k.split("|"); const u = { dispo: true, soldes: { [c]: s }, tiers: { [k]: s }, md: {}, mc: {} };
+      const v = R.reduce((t, [g, x]) => t + g * evalRegle(u, x), 0); if (Math.abs(v - s) > 0.5) out.push({ compte: c, tiers: ti, solde: s }); }
+    return out.sort((a, b) => Math.abs(b.solde) - Math.abs(a.solde)); };
+  const texteHors = (D, j) => { const h = L.comptesHorsEtats(D, j); return h.length ? " · à vérifier : " + h.slice(0, 5).map(x => x.compte + (x.tiers ? " " + (((D.tiers || {})[x.tiers] || {}).nom || x.tiers) : "") + " (" + E.fmt(Math.abs(x.solde), 0) + (x.solde > 0 ? " débiteur" : " créditeur") + ")").join(", ") + (h.length > 5 ? " et " + (h.length - 5) + " autre(s)" : "") : ""; };
   // contrôle d'un paramétrage des postes : chaque compte doit rester compté une seule fois (résultat net = soldes des classes 6 à 8, bilan équilibré)
   L.verifierPostes = (D, regles, rec) => { const D2 = Object.assign({}, D, { liasses: Object.assign({}, D.liasses || {}, { POSTES: { id: "POSTES", regles } }) });
     const V = L.calculer(D2, rec || {}).V; const err = []; const n = x => +x || 0;
@@ -442,7 +451,7 @@
     // ===== contrôles =====
     const C = []; const ok = (t, cond, det) => C.push({ t, ok: !!cond, det: det || "" });
     const ecart = (a, b) => Math.abs(num(a) - num(b));
-    ok("Bilan équilibré (actif net = passif)", ecart(A.BZ.n, pN.DZ) < 1, "Actif " + E.fmt(A.BZ.n, 0) + " · Passif " + E.fmt(pN.DZ, 0));
+    ok("Bilan équilibré (actif net = passif)", ecart(A.BZ.n, pN.DZ) < 1, "Actif " + E.fmt(A.BZ.n, 0) + " · Passif " + E.fmt(pN.DZ, 0) + (ecart(A.BZ.n, pN.DZ) < 1 ? "" : texteHors(D, N)));
     if (N1.dispo) ok("Bilan N-1 équilibré", ecart(A.BZ.n1, pN1.DZ) < 1, "Actif " + E.fmt(A.BZ.n1, 0) + " · Passif " + E.fmt(pN1.DZ, 0));
     ok("Résultat du bilan = résultat du compte de résultat", ecart(pN.CJ, crN.XI) < 1, E.fmt(crN.XI, 0));
     ok("Note 3A : immobilisations brutes = bilan", ecart(V["NOTE 3A.tot.f"], num(A.AD.b) + num(A.AI.b) + num(A.AP.b) + num(A.AQ.b)) < 1, "Note " + E.fmt(V["NOTE 3A.tot.f"], 0) + " · Bilan " + E.fmt(num(A.AD.b) + num(A.AI.b) + num(A.AP.b) + num(A.AQ.b), 0));

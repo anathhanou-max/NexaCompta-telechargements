@@ -24,10 +24,13 @@
   // Microsoft Store : les mises à jour passent par le Store (règle 10.2.2) ; développement local (file://) : rien à faire
   M.active = () => !(window.nexaNatif && nexaNatif.store) && !/^file:/.test(location.protocol) && "caches" in window && !!(window.crypto && crypto.subtle) && CFG.majAuto !== false;
 
-  // signature ECDSA P-256 du manifeste (clé publique dans js/config.js : majCle) — facultative tant qu'aucune clé n'est configurée
+  // signature ECDSA P-256 du manifeste (clés publiques dans js/config.js : majCle, et majCleSecours si la principale est perdue ou volée) — facultative tant qu'aucune clé n'est configurée
   const verifierSignature = async (man) => {
-    if (!CFG.majCle) return true; if (!man.signature) return false;
-    const cle = await crypto.subtle.importKey("spki", Uint8Array.from(atob(CFG.majCle), c => c.charCodeAt(0)), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const cles = [CFG.majCle, CFG.majCleSecours].filter(Boolean); if (!cles.length) return true; if (!man.signature) return false;
+    for (const c of cles) if (await verifierAvec(c, man)) return true; return false;
+  };
+  const verifierAvec = async (pub, man) => {
+    const cle = await crypto.subtle.importKey("spki", Uint8Array.from(atob(pub), c => c.charCodeAt(0)), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
     const corps = JSON.stringify({ version: man.version, date: man.date, ordre: man.ordre, fichiers: man.fichiers, notes: man.notes });
     return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, cle, Uint8Array.from(atob(man.signature), c => c.charCodeAt(0)), new TextEncoder().encode(corps));
   };

@@ -23,8 +23,9 @@
   // libellés des déclarations selon le pays
   F.libelles = d => { const pr = F.profil(d) || {}; const pa = pr.paie || {}; const pat = F.taxesPatronales(d).map(x => x.code);
     return { TVA: (pr.tva && pr.tva.lib) || "TVA", AIB: pr.retenueAchats === null ? "" : ((pr.retenueAchats && pr.retenueAchats.lib) || "AIB").split(/[ (]/)[0], SAL: [pa.impot || "ITS", ...((E.retenuesSalariales(d) || []).filter(r => r.actif !== false).map(r => r.code)), ...pat].join(" · "), CNSS: ((pa.social || {}).org) || "CNSS", impot: pa.impot || "ITS" }; };
-  const estLiquidation = l => l.piece && l.piece.origine && /^(Déclaration|Paiement AIB)/.test(l.piece.origine.type || ""); // la liquidation et le reversement ne sont pas des opérations du mois
+  const estLiquidation = l => l.piece && l.piece.origine && /^(Déclaration|Paiement (AIB|IRF))/.test(l.piece.origine.type || ""); // la liquidation et le reversement ne sont pas des opérations du mois
   const lignesMois = (d, m) => { const fin = finMois(m); return E.lignesPour(d, fin).filter(l => l.date >= m + "-01" && l.date <= fin && l.jrn !== "AN"); };
+  F.lignesMois = (d, m) => lignesMois(d, m).filter(l => !estLiquidation(l)); // opérations du mois, sans les écritures de déclaration
   const solde = (d, prefixes, date) => E.lignesPour(d, date).filter(l => l.date <= date && prefixes.some(p => l.compte.startsWith(p))).reduce((s, l) => s + l.d - l.c, 0);
 
   // ---------- TVA ----------
@@ -93,6 +94,14 @@
     return { mois: m, percu: r2(percu), supporte: r2(supporte), dispo: r2(dispo), imputation, aPayer, creditReporter: r2(dispo - imputation), decembre: m.slice(5, 7) === "12",
       detail: Object.values(parTiers).map(x => ({ ...x, base: r2(x.base), aib: r2(x.aib) })), comptePercu: cP, compteSupporte: cS };
   };
+
+  // ---------- retenue sur les loyers (Bénin, CGI 2026 art. 106) ----------
+  // loyers payés dans le mois (compte 622x) et retenue de 12 % ou 10 % portée au crédit d'un compte 447x autre que celui de l'AIB
+  F.irf = (d, m) => { const cP = E.liaison(d, 19); const par = {}; for (const l of F.lignesMois(d, m)) (par[l.pid] = par[l.pid] || []).push(l); const lignes = [], sans = [], comptes = {};
+    for (const L of Object.values(par)) { const loyer = r2(L.filter(l => /^622(?!3)/.test(l.compte)).reduce((s, l) => s + l.d - l.c, 0)); if (Math.abs(loyer) < 0.5) continue;
+      const R = L.filter(l => /^447/.test(l.compte) && !l.compte.startsWith(cP)); const retenue = r2(R.reduce((s, l) => s + l.c - l.d, 0));
+      if (Math.abs(retenue) < 0.5) { sans.push({ piece: L[0].piece, loyer }); continue; } for (const l of R) comptes[l.compte] = r2((comptes[l.compte] || 0) + l.c - l.d); lignes.push({ piece: L[0].piece, loyer, retenue }); }
+    const t = k => r2(lignes.reduce((s, x) => s + x[k], 0)); return { mois: m, lignes, sans, loyers: t("loyer"), retenue: t("retenue"), aPayer: Math.max(0, t("retenue")), comptes }; };
 
   // ---------- salaires : ITS + ORTB, VPS, CNSS ----------
   F.ortb = (d, periode, base) => { const p = F.params(d); const mm = (periode || "").slice(5, 7); if (d.pays && d.pays !== "BJ") return 0; if (mm === "03") return p.ortbMars; if (mm === "06") return base > p.seuilOrtb ? p.ortbJuin : 0; return 0; };

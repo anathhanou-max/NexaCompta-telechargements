@@ -568,11 +568,15 @@
     return cree;
   };
 
+  APP._attentes = new Set(); // opérations en cours, avec l'entreprise où elles ont commencé
   APP.ouvrirDossier = async (id, silencieux, exo) => {
     if (APP.webFerme()) return APP._recup ? APP.ecranRecuperation() : APP.ecranInstaller();
     if (!S.estAMoi(S.app.dossiers[id])) { if (!silencieux) U.toast("Ce dossier n'appartient pas à votre compte.", "err"); return APP.ecranDossiers(); }
     // rien d'une entreprise ne reste à l'écran d'une autre : périodes, compte consulté, onglets, pièce scannée en cours
     if (APP._dossierVu !== id) { APP._dossierVu = id; for (const k of ["_per", "_gl", "_eta", "_bnq", "_rap", "_ana", "_bud", "_qs", "_pln", "_facTab", "_stkTab"]) delete PAGES[k]; if (window.SCAN && SCAN._etat) SCAN._etat = null; if (window.RECUR) RECUR._err = ""; }
+    U.fermerTout(); await new Promise(r => setTimeout(r, 0));
+    // une opération commencée dans une autre entreprise se termine avant l'ouverture de celle-ci (20 secondes au plus)
+    { const reste = () => [...APP._attentes].some(x => x.dossier !== id && Date.now() - x.le < 20000); if (reste()) { U.toast("Une opération se termine dans l'entreprise précédente. Celle-ci s'ouvre juste après.", "info"); while (reste()) await new Promise(r => setTimeout(r, 150)); } APP._attentes.clear(); }
     if (S.cur) await S.fermer();
     try { await S.ouvrirExercice(id, exo); } catch (e) { if (!silencieux) U.toast(e.message, "err"); return APP.ecranDossiers(); }
     if (LICENCE.bloquant()) return APP.ecranBlocageLicence();
@@ -675,7 +679,7 @@
   };
   APP.refresh = () => { if (!S.cur) { if (APP._surLicence && U.$("#licpc")) APP.ecranLicence(); return; } APP.majEntete(); APP.route(); };
   APP.entete = (titre, sous, droite = "") => `<div class="ph"><div><h1>${U.esc(titre)}</h1>${sous ? `<p>${sous}</p>` : ""}</div><div class="tbtns">${droite}</div></div>`;
-  APP.action = async (fn) => { try { const r = await fn(); return r; } catch (e) { console.error(e); U.toast(e.message, "err"); } };
+  APP.action = async (fn) => { const t = S.cur ? { dossier: S.cur.id, le: Date.now() } : null; if (t) APP._attentes.add(t); try { const r = await fn(); return r; } catch (e) { console.error(e); U.toast(e.message, "err"); } finally { APP._attentes.delete(t); } };
 
   // ---------- recherche globale ----------
   APP.rechercher = q => {

@@ -85,7 +85,8 @@
   };
   S.ouvrir = async (id) => {
     const d = await get("dossiers", id); if (!d) throw new Error("Dossier introuvable");
-    const journal = (await get("oplog", id)) || []; // lu avant de changer de dossier : jamais « nouveau dossier + modifications de l'ancien »
+    if (d.id !== id) throw new Error("Ce dossier est endommagé : son identifiant ne correspond pas à l'entreprise demandée. Restaurez une sauvegarde.");
+    const journal = await S.ecarterEtrangers(id, (await get("oplog", id)) || []); // lu avant de changer de dossier : jamais « nouveau dossier + modifications de l'ancien »
     COLS.forEach(c => d[c] = d[c] || {});
     S.cur = d; S.oplog = journal;
     d.__rev = 0; S.purgerCorbeille(d);
@@ -129,7 +130,7 @@
       d.liaisonIndividuels = true; S.setMetaSilencieux();
     }
     S.nommerComptesTiers();
-    if (S.app.dossiers[id]) { S.app.dossiers[id].ouvertLe = new Date().toISOString(); await S.saveApp(); }
+    if (S.app.dossiers[id]) { S.app.dossiers[id].ouvertLe = new Date().toISOString(); S.app.dossiers[id].ifu = d.ifu || ""; await S.saveApp(); }
     S.app.dernierDossier = id; await S.saveApp();
     return d;
   };
@@ -196,7 +197,7 @@
   // ---------- écriture des données ----------
   const user = () => (S.session && S.session.email) || "local";
   function logOp(col, rec) {
-    S.oplog.push({ col, id: rec.id, rec: JSON.parse(JSON.stringify(rec)), u: rec._u, dev: S.app.device.id });
+    S.oplog.push({ col, id: rec.id, rec: JSON.parse(JSON.stringify(rec)), u: rec._u, dev: S.app.device.id, dos: S.cur.id }); // dos : sceau de l'entreprise, vérifié à l'ouverture, à l'envoi et par le serveur
     if (S.oplog.length > 200000) S.oplog = S.oplog.slice(-200000);
   }
   S.put = (col, rec, opt = {}) => {
@@ -209,6 +210,21 @@
     S.touch(); return rec;
   };
   // enregistrement en lot (reprise de données) : une seule notification et une seule trace d'audit
+  // sceau d'entreprise : une modification qui porte le sceau d'un autre dossier est mise de côté (jamais appliquée, jamais envoyée, jamais perdue)
+  S.ecarterEtrangers = async (id, L) => {
+    const autres = L.filter(o => o && o.dos && o.dos !== id); if (!autres.length) return L;
+    const k = "quarantaine_" + id; await put("app", k, ((await get("app", k)) || []).concat(autres.map(o => ({ ...o, le: new Date().toISOString() }))).slice(-500));
+    console.error("Sceau d'entreprise : " + autres.length + " modification(s) d'un autre dossier mise(s) de côté."); return L.filter(o => !autres.includes(o));
+  };
+  // corrige un enregistrement DANS l'entreprise voulue, même si l'utilisateur en a ouvert une autre pendant une attente (réponse de la DGI, envoi…)
+  S.corrigerDans = async (dossier, col, id, champs, audit) => {
+    if (S.cur && S.cur.id === dossier) { const r = S.put(col, { ...S.cur[col][id], ...champs, id }); if (audit) S.audit(audit.a, col, { id, lib: audit.lib }); return r; }
+    const d = await get("dossiers", dossier), J = (await get("oplog", dossier)) || []; if (!d || d.id !== dossier) throw new Error("Dossier introuvable.");
+    if (S.cur && S.cur.id === dossier) return S.corrigerDans(dossier, col, id, champs, audit); // rouvert entre-temps
+    const t = Date.now(); const r = { ...((d[col] || {})[id] || {}), ...champs, id, _u: t, _by: user(), _dev: S.app.device.id }; if (!r._c) r._c = t;
+    (d[col] = d[col] || {})[id] = r; J.push({ col, id, rec: JSON.parse(JSON.stringify(r)), u: t, dev: S.app.device.id, dos: dossier });
+    await put("dossiers", dossier, d); await put("oplog", dossier, J); return r;
+  };
   S.putMany = (col, recs, libAudit) => {
     const d = S.cur; if (!d) throw new Error("Aucun dossier ouvert"); const t = Date.now();
     if (col === "pieces") for (const rec of recs) S.verifierEcriture(rec, d.pieces[rec.id]);
@@ -227,7 +243,7 @@
     const d = S.cur; Object.assign(d, fields); d._u = Date.now();
     const rec = { id: "meta", _u: d._u }; META_KEYS.forEach(k => rec[k] = d[k]);
     logOp("meta", rec); S.audit("Paramètres", "meta", { id: "meta" }); S.touch();
-    if (S.app.dossiers[d.id]) Object.assign(S.app.dossiers[d.id], { nom: d.nom, pays: d.pays, ref: d.ref, devise: d.devise, exo: d.exoDebut.slice(0, 4) }), S.saveApp();
+    if (S.app.dossiers[d.id]) Object.assign(S.app.dossiers[d.id], { nom: d.nom, pays: d.pays, ref: d.ref, devise: d.devise, exo: d.exoDebut.slice(0, 4), ifu: d.ifu || "" }), S.saveApp();
   };
   // modification simultanée : l'enregistrement a-t-il été changé (par un autre poste ou utilisateur) depuis son ouverture ?
   S.modifieDepuis = (col, id, u0) => { const r = S.cur && S.cur[col] && S.cur[col][id]; if (!r || !u0 || !r._u || r._u <= u0) return null; if (r._dev === S.app.device.id && r._by === user()) return null; return { par: r._by || "un autre poste", le: r._u, supprime: !!r._del }; };
@@ -332,11 +348,11 @@
   S.posterAuto = (ecr, origine) => (S.assurerComptes(ecr.lignes.map(l => l.compte)), S.enregistrerPiece({ jrn: ecr.jrn, date: ecr.date, lib: ecr.lib, lignes: ecr.lignes, origine, ref: origine && origine.num, ...(ecr.dateValeur ? { dateValeur: ecr.dateValeur } : {}) }, "valide"));
 
   // ---------- sauvegarde / restauration ----------
-  S.exporter = () => JSON.stringify({ format: "nexacompta", version: 1, exporteLe: new Date().toISOString(), essai: S.app.premierLancement, dossier: S.cur }, null, 0);
+  S.exporter = (D = S.cur) => JSON.stringify({ format: "nexacompta", version: 1, exporteLe: new Date().toISOString(), essai: S.app.premierLancement, dossier: D }, null, 0);
   // tous les dossiers du compte en un fichier (droit à la portabilité)
   // pièces justificatives (photos, PDF) des écritures d'un dossier, pour les sauvegardes (conservation 10 ans, AUDCIF art. 24)
   S.justificatifs = async (d) => { const J = {}; for (const p of Object.values((d || S.cur).pieces || {})) { if (!p || p._del) continue; const v = await get("app", "cle_justif_" + p.id).catch(() => null); if (v) J[p.id] = v; } return J; };
-  S.exporterComplet = async () => { const o = JSON.parse(S.exporter()); o.justificatifs = await S.justificatifs(S.cur); return JSON.stringify(o); };
+  S.exporterComplet = async () => { const D = S.cur; const o = JSON.parse(S.exporter(D)); o.justificatifs = await S.justificatifs(D); return JSON.stringify(o); };
   S.exporterTout = async () => {
     const L = [], J = {}; for (const m of S.listeDossiers()) { const d = await get("dossiers", m.id); if (d) { L.push(d); Object.assign(J, await S.justificatifs(d)); } }
     const txt = JSON.stringify({ format: "nexacompta-lot", version: 1, exporteLe: new Date().toISOString(), dossiers: L, justificatifs: J });
@@ -372,22 +388,23 @@
     await S.saveApp(); return d;
   };
   S.sauvegardeAuto = async () => {
-    if (!S.cur) return; const k = "bk_" + S.cur.id; const list = (await get("app", k)) || [];
+    const D = S.cur; if (!D) return; const k = "bk_" + D.id; const list = (await get("app", k)) || []; // D : la copie d'une entreprise ne contient qu'elle, même si l'on en change entre-temps
     const today = E.today(); if (list.length && list[list.length - 1].date === today) list.pop();
-    list.push({ date: today, t: new Date().toISOString(), data: S.exporter() }); while (list.length > 30) list.shift();
+    list.push({ date: today, t: new Date().toISOString(), data: S.exporter(D) }); while (list.length > 30) list.shift();
     await put("app", k, list); S.app.derniereSauvegarde = new Date().toISOString(); await S.saveApp();
   };
   S.sauvegardes = async () => (await get("app", "bk_" + S.cur.id)) || [];
   // petites valeurs persistantes (poignée du dossier de sauvegarde, marqueurs d'essai…)
   S.lireCle = k => get("app", "cle_" + k);
   // index des pièces justificatives du dossier ouvert (sur l'appareil et en ligne) : { pièce: { nom, type, le, enLigne } }
-  S._justifs = {}; S.indexJustifs = async () => (S._justifs = (S.cur && (await get("app", "justifidx_" + S.cur.id))) || S._justifs || {});
-  S.ecrireIndexJustifs = async idx => { S._justifs = idx; if (S.cur) await put("app", "justifidx_" + S.cur.id, idx); };
+  // chaque lecture et chaque écriture nomme son entreprise : l'index d'un dossier n'est jamais écrit dans celui d'un autre
+  S._justifs = {}; S.indexJustifs = async (dos = S.cur && S.cur.id) => { const x = (dos && (await get("app", "justifidx_" + dos))) || {}; if (S.cur && S.cur.id === dos) S._justifs = x; return x; };
+  S.ecrireIndexJustifs = async (idx, dos = S.cur && S.cur.id) => { if (!dos) return; if (S.cur && S.cur.id === dos) S._justifs = idx; await put("app", "justifidx_" + dos, idx); };
   S.aJustif = pid => !!(S._justifs && S._justifs[pid]);
   // joindre une pièce : gardée sur l'appareil, puis déposée en ligne (sans remplacement ni suppression possible)
   S.joindreJustif = async (pid, data, info) => {
-    await put("app", "cle_justif_" + pid, data); const idx = await S.indexJustifs(); idx[pid] = { ...(info || {}), enLigne: false }; await S.ecrireIndexJustifs(idx);
-    if (window.SYNC && SYNC.envoyerJustif) { try { if (await SYNC.envoyerJustif(S.cur.id, pid, data)) { idx[pid].enLigne = true; await S.ecrireIndexJustifs(idx); } } catch (e) {} }
+    const dos = S.cur.id; await put("app", "cle_justif_" + pid, data); const idx = await S.indexJustifs(dos); idx[pid] = { ...(info || {}), enLigne: false }; await S.ecrireIndexJustifs(idx, dos);
+    if (window.SYNC && SYNC.envoyerJustif) { try { if (await SYNC.envoyerJustif(dos, pid, data)) { const i2 = await S.indexJustifs(dos); i2[pid] = { ...(i2[pid] || info || {}), enLigne: true }; await S.ecrireIndexJustifs(i2, dos); } } catch (e) {} }
   };
   S.lireJustif = async pid => { let v = await get("app", "cle_justif_" + pid); if (v) return v; if (window.SYNC && SYNC.lireJustif) { v = await SYNC.lireJustif(S.cur.id, pid); if (v) await put("app", "cle_justif_" + pid, v); } return v || null; };
   S.ecrireCle = (k, v) => put("app", "cle_" + k, v);

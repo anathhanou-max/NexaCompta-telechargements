@@ -23,27 +23,27 @@
     derniere: () => (S().app.sauvegardesExternes || {})[S().cur && S().cur.id] || null,
     // vrai quand les données ne sont protégées ni en ligne ni par une copie récente hors de l'application
     aRisque: () => { if (!S().cur) return false; if (window.SYNC && SYNC.actif && SYNC.actif()) return false; const d = SV.derniere(); return !d || E().days(d.date, E().today()) > RAPPEL_JOURS; },
-    noter: async (lieu) => { const a = S().app; a.sauvegardesExternes = a.sauvegardesExternes || {}; a.sauvegardesExternes[S().cur.id] = { date: E().today(), t: new Date().toISOString(), lieu }; await S().saveApp(); },
+    noter: async (lieu, dos = S().cur.id) => { const a = S().app; a.sauvegardesExternes = a.sauvegardesExternes || {}; a.sauvegardesExternes[dos] = { date: E().today(), t: new Date().toISOString(), lieu }; await S().saveApp(); },
 
     // écrit la copie du jour (une par jour et par dossier), garde les 15 plus récentes
     auto: async (force) => {
       const st = S(); if (!st.cur) return false; const D = st.cur; const d = SV.derniere();
       if (!force && d && d.date === E().today()) return true;
-      const txt = st.exporter(); const nom = nomFichier(D, E().today());
+      const txt = st.exporter(D); const nom = nomFichier(D, E().today());
       try {
         if (cap()) {
           const FS = plug("Filesystem"); if (!FS) return false;
           await FS.writeFile({ path: "NexaCompta/Sauvegardes/" + nom, data: txt, directory: "DOCUMENTS", encoding: "utf8", recursive: true });
           try { const r = await FS.readdir({ path: "NexaCompta/Sauvegardes", directory: "DOCUMENTS" }); const L = (r.files || []).map(f => typeof f === "string" ? f : f.name).filter(n => n.startsWith(prefixe(D))).sort(); for (const n of L.slice(0, Math.max(0, L.length - GARDER))) await FS.deleteFile({ path: "NexaCompta/Sauvegardes/" + n, directory: "DOCUMENTS" }); } catch (e) {}
-          await SV.noter("android"); return true;
+          await SV.noter("android", D.id); return true;
         }
-        if (elec()) { await window.nexaNatif.sauvegarder(nom, txt, prefixe(D), GARDER); await SV.noter("windows"); return true; }
+        if (elec()) { await window.nexaNatif.sauvegarder(nom, txt, prefixe(D), GARDER); await SV.noter("windows", D.id); return true; }
         if (fsa() && st.app.dossierSauvegarde) {
           const h = await st.lireCle("dossierSauvegarde"); if (!h) return false;
           const perm = await h.queryPermission({ mode: "readwrite" }); if (perm !== "granted") return false; // une autorisation demande un clic de l'utilisateur
           const f = await h.getFileHandle(nom, { create: true }); const w = await f.createWritable(); await w.write(txt); await w.close();
           try { const L = []; for await (const [n] of h.entries()) if (n.startsWith(prefixe(D))) L.push(n); L.sort(); for (const n of L.slice(0, Math.max(0, L.length - GARDER))) await h.removeEntry(n); } catch (e) {}
-          await SV.noter("dossier"); return true;
+          await SV.noter("dossier", D.id); return true;
         }
       } catch (e) { console.warn("Sauvegarde externe impossible :", e); }
       return false;
@@ -58,7 +58,7 @@
       return SV.auto(true);
     },
     reautoriser: async () => { const h = await S().lireCle("dossierSauvegarde"); return !!h && (await h.queryPermission({ mode: "readwrite" })) !== "granted"; },
-    telecharger: async () => { const D = S().cur; await window.UI.download(nomFichier(D, E().today()), S().exporter(), "application/json"); await SV.noter("téléchargement"); },
+    telecharger: async () => { const D = S().cur; await window.UI.download(nomFichier(D, E().today()), S().exporter(D), "application/json"); await SV.noter("téléchargement", D.id); },
     // bandeau d'alerte (tableau de bord, page sauvegardes)
     bandeau: async () => {
       if (!SV.aRisque()) return "";

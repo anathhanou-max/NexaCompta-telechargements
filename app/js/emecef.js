@@ -53,22 +53,21 @@
     const c = await appel(D, "PUT", "/invoice/" + dem.uid + "/confirm");
     const env = (await M.config(D)).env || "test";
     const mecef = { code: c.codeMECeFDGI, nim: c.nim, compteurs: c.counters, dateHeure: c.dateTime, qr: c.qrCode, uid: dem.uid, env, total: dem.total, type: corps.type, reference: corps.reference || "" };
-    const nf = { ...D.factures[f.id], mecef, mecefEtat: "normalisee", mecefErreur: "" };
-    window.APP._systeme = true; try { S.put("factures", nf); } finally { window.APP._systeme = false; }
-    S.audit("Normalisation e-MECeF", "factures", { id: f.id, lib: f.num + " · " + mecef.code });
-    return nf;
+    // la réponse de la DGI est enregistrée dans l'entreprise qui a émis la facture, même si une autre est ouverte entre-temps
+    window.APP._systeme = true; let w; try { w = S.corrigerDans(D.id, "factures", f.id, { mecef, mecefEtat: "normalisee", mecefErreur: "" }, { a: "Normalisation e-MECeF", lib: f.num + " · " + mecef.code }); } finally { window.APP._systeme = false; }
+    return await w;
   };
   // hors ligne ou service indisponible : en attente, puis reprise automatique
-  M.normaliserOuAttendre = async (f, paiement) => {
-    try { return { f: await M.normaliser(f, paiement), ok: true }; }
+  M.normaliserOuAttendre = async (f, paiement, D = S.cur) => {
+    try { return { f: await M.normaliser(f, paiement, D), ok: true }; }
     catch (e) {
-      if (e.horsLigne || e.reseau || /injoignable|Internet/i.test(e.message)) { S.put("factures", { ...S.cur.factures[f.id], mecefEtat: "en_attente", mecefPaiement: paiement || "", mecefErreur: "" }); return { ok: false, attente: true, message: "Pas de connexion : la facture sera normalisée automatiquement au retour du réseau." }; }
-      S.put("factures", { ...S.cur.factures[f.id], mecefEtat: "erreur", mecefPaiement: paiement || "", mecefErreur: e.message }); throw e;
+      if (e.horsLigne || e.reseau || /injoignable|Internet/i.test(e.message)) { await S.corrigerDans(D.id, "factures", f.id, { mecefEtat: "en_attente", mecefPaiement: paiement || "", mecefErreur: "" }); return { ok: false, attente: true, message: "Pas de connexion : la facture sera normalisée automatiquement au retour du réseau." }; }
+      await S.corrigerDans(D.id, "factures", f.id, { mecefEtat: "erreur", mecefPaiement: paiement || "", mecefErreur: e.message }); throw e;
     }
   };
   M.reprendre = async () => {
     const D = S.cur; if (!M.actif(D) || !navigator.onLine || S.consultation) return 0; let n = 0;
-    for (const f of S.vals("factures").filter(M.enAttente)) { try { await M.normaliser(f, f.mecefPaiement); n++; } catch (e) { S.put("factures", { ...D.factures[f.id], mecefEtat: "erreur", mecefErreur: e.message }); } }
+    for (const f of S.vals("factures").filter(M.enAttente)) { if (S.cur !== D) break; try { await M.normaliser(f, f.mecefPaiement, D); n++; } catch (e) { await S.corrigerDans(D.id, "factures", f.id, { mecefEtat: "erreur", mecefErreur: e.message }); } }
     if (n) U.toast(n + " facture(s) normalisée(s) auprès de la DGI.");
     return n;
   };

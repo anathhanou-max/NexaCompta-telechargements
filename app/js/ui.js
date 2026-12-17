@@ -34,6 +34,7 @@
   // ---------- modales ----------
   let zModal = 100;
   const modals = [];
+  U.fermerTout = () => { for (const md of modals.slice().reverse()) if (md._fermer) md._fermer(null); }; // changement d'entreprise : aucune fenêtre de la précédente ne reste ouverte
   U.modal = (o) => new Promise(resolve => {
     const previousFocus = document.activeElement;
     const fields = o.fields && o.fields.map(f => {
@@ -55,6 +56,7 @@
       if (previousFocus && previousFocus.isConnected && previousFocus.focus) setTimeout(() => previousFocus.focus(), 0);
       resolve(v);
     };
+    md._fermer = close;
     const err = md.querySelector(".merr");
     const isTop = () => modals[modals.length - 1] === md;
     const tryOk = async (act) => {

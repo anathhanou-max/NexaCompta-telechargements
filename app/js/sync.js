@@ -430,8 +430,8 @@
     if (!Object.values(D.users).some(u => !u._del && u.email === me)) { const owner = Object.values(D.users).find(u => u.role === "Propriétaire" && !u._del); if (owner && owner.email === "local") S.del("users", owner.id); S.put("users", { id: me, email: me, nom: S.session.nom, role: "Propriétaire", actif: true }, { silent: true }); }
     const j = await B().creerDossier({ id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, device: S.app.device.id });
     const deja = S.oplog.length;
-    const ops = [{ col: "meta", id: "meta", rec: Object.fromEntries([["id", "meta"], ["_u", Date.now()], ...S.META_KEYS.map(k => [k, D[k]])]), dev: S.app.device.id }];
-    for (const c of S.COLS) for (const id in D[c]) ops.push({ col: c, id, rec: D[c][id], dev: S.app.device.id });
+    const ops = [{ col: "meta", id: "meta", rec: Object.fromEntries([["id", "meta"], ["_u", Date.now()], ...S.META_KEYS.map(k => [k, D[k]])]), dev: S.app.device.id, dos: D.id }];
+    for (const c of S.COLS) for (const id in D[c]) ops.push({ col: c, id, rec: D[c][id], dev: S.app.device.id, dos: D.id });
     for (let i = 0; i < ops.length; i += 800) await B().sync({ dossier: D.id, cursor: 0, ops: ops.slice(i, i + 800), device: S.app.device.id, pushOnly: true });
     if (S.cur === D) S.oplog.splice(0, deja); // les saisies faites pendant l'envoi restent à envoyer
     Object.assign(S.app.dossiers[D.id], { partage: true, codePoste: j.codePoste, cursor: 0 }); await S.saveApp(); if (S.cur !== D) return; S.dirty = true; await S.flush();
@@ -451,6 +451,7 @@
     else if (!["Propriétaire", "Administrateur"].includes(role)) S.oplog = S.oplog.filter(o => o.col !== "users");
     try {
       let recu = 0;
+      if (S.oplog.some(o => o.dos && o.dos !== D.id)) { const J = await S.ecarterEtrangers(D.id, S.oplog.slice()); if (!memeDossier()) return; S.oplog = J; S.dirty = true; }
       do {
         const lot = S.oplog.slice(0, 500);
         const j = await B().sync({ dossier: D.id, cursor: m.cursor || 0, ops: lot, device: S.app.device.id });
@@ -528,7 +529,7 @@
       if (!D.exoDebut) throw new Error("Dossier incomplet sur le serveur.");
       await S.rawPut("dossiers", D.id, D); await S.rawPut("oplog", D.id, []);
       S.app.dossiers[D.id] = { id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, devise: D.devise, exo: D.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: true, codePoste: jj.codePoste, cursor, ...(S.proprio() ? { compte: S.proprio() } : {}) };
-      await S.saveApp(); U.toast("Dossier « " + D.nom + " » récupéré."); APP.ouvrirDossier(D.id);
+      await S.saveApp(); U.toast("Dossier « " + D.nom + " » récupéré."); APP._attentes.clear(); APP.ouvrirDossier(D.id);
     }
   };
 
@@ -578,10 +579,10 @@
   // envoie les pièces jointes sur l'appareil qui ne sont pas encore en ligne, et apprend celles déposées depuis d'autres postes
   Y.synchroniserJustifs = async () => {
     const D = S.cur; if (!D || !enLigne(D.id) || Y._justifsEnCours) return; Y._justifsEnCours = true;
-    try { const idx = await S.indexJustifs(); let n = 0;
+    try { const idx = await S.indexJustifs(D.id); let n = 0;
       for (const [pid, e] of Object.entries(idx)) if (!e.enLigne) { const v = await S.lireCle("justif_" + pid); if (v && await Y.envoyerJustif(D.id, pid, v)) { e.enLigne = true; n++; } }
       const distants = await Y.listeJustifs(D.id); if (distants) for (const pid of distants) if (!idx[pid]) idx[pid] = { enLigne: true, distant: true };
-      await S.ecrireIndexJustifs(idx); return n;
+      await S.ecrireIndexJustifs({ ...(await S.indexJustifs(D.id)), ...idx }, D.id); return n;
     } catch (e) { console.warn("justificatifs", e.message); } finally { Y._justifsEnCours = false; }
   };
   // existence d'une facture normalisée e-MECeF auprès du service public de la DGI (code MECeF/DGI + NIM) ; null si pas de compte en ligne

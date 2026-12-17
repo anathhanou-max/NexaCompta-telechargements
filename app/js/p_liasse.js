@@ -100,7 +100,7 @@
     const appl = V._applicables || {};
     const menu = [...GROUPES, ["Notes annexes", notes], ["Tables", [["CODES", "Codes d'activités"]]]];
     host.innerHTML = A.entete("Liasse fiscale", "SYSCOHADA révisé · système normal · exercice clos le " + E.fdate(D.exoFin),
-      [U.btn("Modèle DGI (.xlsm)", "pri", "dgi"), U.btn("XML e-services", "pri", "dgixml"), U.btn("Liasse Excel simple", "sec", "xlsx"), U.btn("Dossier complet (.zip)", "sec", "zip"), U.btn("Imprimer / PDF", "sec", "pdf")].join("")) +
+      [U.btn("Modèle DGI (.xlsm)", "pri", "dgi") + U.btn("Remplir un fichier de la DGI", "sec", "dgimod"), U.btn("XML e-services", "pri", "dgixml"), U.btn("Liasse Excel simple", "sec", "xlsx"), U.btn("Dossier complet (.zip)", "sec", "zip"), U.btn("Imprimer / PDF", "sec", "pdf")].join("")) +
       `<div class="card form liabar"><div class="lia-src"><span><b>Exercice N :</b> ${U.esc(src)}</span><span><b>Exercice N-1 :</b> ${n1 === "absent" ? `<span class="neg">${n1}</span>` : U.esc(n1)}</span>
         <span class="grow"></span>${U.btn("Importer la balance N-1", "ghost sm", "impN1")}${r.source === "balance" ? U.btn("Revenir à la comptabilité", "ghost sm", "srcCompta") : U.btn("Utiliser une balance importée", "ghost sm", "impN")}${U.btn("Effacer les saisies", "ghost sm", "raz")}</div>
         ${!R.ctx.N1.dispo ? `<div class="banner info">L'exercice précédent n'est pas dans le logiciel : importez la balance N-1 (export de votre ancien logiciel) pour remplir les colonnes N-1, le tableau des flux de trésorerie et les mouvements des notes.</div>` : ""}</div>
@@ -131,6 +131,7 @@
       const v = e.target.closest("[data-vue]"); if (v) { st.vue = v.dataset.vue; host.querySelectorAll(".lni").forEach(x => x.classList.toggle("on", x === v)); montrer(); window.scrollTo(0, 0); return; }
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "dgi" || a === "dgixml") return P.liaDGI(D, a === "dgi" ? "xlsm" : "xml");
+      if (a === "dgimod") return P.liaModeleDGI(D);
       if (a === "xlsx") return P.liaGenerer(D, gab, "xlsx");
       if (a === "zip") return P.liaGenerer(D, gab, "zip");
       if (a === "pdf") return P.liaImprimer(D, gab);
@@ -269,6 +270,13 @@
     if (quoi === "xml") return telecharger(new Blob([x.texte], { type: "application/xml" }), window.DGI.nomXml(window.DGI_MODELE, P0.ifu));
     const blob = await window.DGI.classeur(window.DGI_MODELE, P0.saisies, { ifu: P0.ifu, exercice: P0.exercice }, P0.lignes);
     telecharger(blob, nom + "_DGI.xlsm");
+  };
+  // nouvelle version du classeur de la liasse, fournie par l'utilisateur : une copie est remplie, l'original ne change pas
+  P.liaModeleDGI = async (D) => {
+    const ok = await U.modal({ title: "Remplir un fichier de la DGI", w: 560, ok: "Choisir le fichier", html: `<p>Choisissez le classeur « États financiers » (.xlsm) téléchargé sur e-services, par exemple une nouvelle version.</p><ul><li>NexaCompta en fait une copie remplie. Votre fichier d'origine ne change pas.</li><li>Onglets, formules, couleurs et macros restent en place.</li><li>Les cases déplacées par la DGI sont retrouvées par leur code.</li></ul>` }); if (!ok) return;
+    const f = await U.lireFichierBin(".xlsm,.xlsx"); if (!f) return; if (S.cur !== D) throw new Error("L'entreprise ouverte a changé : recommencez."); U.toast("Remplissage de la liasse…", "info"); await new Promise(r => setTimeout(r, 30));
+    const { P: P0 } = await P.liaPreparerDGI(D); const g = await window.MODELE_DGI.remplirLiasse(D, P0, new Uint8Array(f.buf)); if (S.cur !== D) throw new Error("L'entreprise ouverte a changé : recommencez."); const nom = L.nomFichier(D, rec(D)) + "_DGI_rempli.xlsm"; await telecharger(g.blob, nom);
+    await U.alert("Liasse remplie", `<p><b>${U.esc(nom)}</b> pour ${U.esc(D.nom)}.</p>${g.identique && !g.nouvelles ? `<div class="banner ok">Ce fichier a la structure connue : toutes les cases sont remplies.</div>` : `<div class="banner warn">La DGI a modifié ce modèle.${g.deplacees.length ? " " + g.deplacees.length + " case(s) déplacée(s), retrouvées." : ""}${g.nouvelles ? " " + g.nouvelles + " case(s) nouvelle(s), à remplir vous-même." : ""}${g.perdues.length ? " " + g.perdues.length + " case(s) supprimée(s)." : ""}${g.vides ? " " + g.vides + " valeur(s) n'ont pas trouvé leur place." : ""} Contrôlez chaque onglet, et créez le XML avec le bouton de ce fichier.</div>`}<p class="mut sm">À l'ouverture, Excel recalcule les totaux. Activez les macros pour créer le XML.</p>`);
   };
   const telecharger = (blob, nom) => U.enregistrerBlob(blob, nom);
 

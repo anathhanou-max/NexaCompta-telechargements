@@ -71,6 +71,7 @@
       if (a === "edi") return genererXML(D, type, m);
       if (a === "edix") return annexeExcel(D, type, m);
       if (a === "edir") return reglagesAnnexe(D);
+      if (a === "edim") return remplirModele(D, type, m);
       if (a.startsWith("edil:")) return completerLigne(D, type, m, a.slice(5));
     });
   } };
@@ -126,7 +127,7 @@
       ${an.generales.length && an.lignes.length ? `<div class="banner warn">${an.generales.map(U.esc).join("<br>")}</div>` : ""}
       ${an.lignes.length ? `<p style="line-height:2;margin-top:8px"><b>${an.lignes.length}</b> ligne(s) · ${an.controles.map(c => `${U.esc(c.lib)} : <b>${U.m(c.annexe)}</b> ${c.ok ? `<span class="decst sg">égal à la déclaration</span>` : `<span class="decst sr">déclaration : ${U.m(c.declaration)}</span>`}`).join(" · ")}</p>
       ${an.erreurs ? `<div class="banner warn"><b>${an.erreurs} ligne(s) à compléter</b> avant de créer le fichier. Cliquez sur « Compléter ».</div>` : ""}
-      <div class="actions" style="margin:8px 0">${U.btn("Créer le fichier XML", pret && !ro ? "pri" : "sec", "edi")}${U.btn("Exporter les lignes (CSV)", "sec", "edix")}${sal && !ro ? U.btn("Réglages de l'annexe", "sec", "edir") : ""}</div>
+      <div class="actions" style="margin:8px 0">${U.btn("Créer le fichier XML", pret && !ro ? "pri" : "sec", "edi")}${ro ? "" : U.btn("Remplir un fichier de la DGI", "sec", "edim")}${U.btn("Exporter les lignes (CSV)", "sec", "edix")}${sal && !ro ? U.btn("Réglages de l'annexe", "sec", "edir") : ""}</div>
       ${dern ? `<p class="sm ${perime ? "" : "mut"}">${perime ? "<b>Des données ont changé depuis le dernier fichier : créez-le de nouveau.</b> " : ""}Dernier fichier : ${U.esc(dern.nom)}, ${dern.lignes} ligne(s), le ${U.d(dern.le.slice(0, 10))}.</p>` : ""}
       <div class="tscroll"><table class="t"><thead><tr><th>${sal ? "Salarié" : "Tiers"}</th><th>IFU</th><th>${sal ? "N° CNSS" : "Référence"}</th><th>${sal ? "Contrat" : type === "IRF" ? "Période" : "Date · nature"}</th><th class="r">${sal ? "Rémunération" : "Base HT"}</th><th class="r">${sal ? "Cotisations" : "Montant"}</th><th></th></tr></thead><tbody>
       ${vue.map(o => `<tr><td>${U.esc((o.nom || "—") + (o.prenoms ? " " + o.prenoms : ""))}<br><small class="mut">${U.esc(o.num)}</small>${o.erreurs.map(x => `<br><small style="color:#b91c1c">${U.esc(x)}</small>`).join("")}${o.alertes.map(x => `<br><small style="color:#92400e">${U.esc(x)}</small>`).join("")}</td><td>${U.esc(o.ifu || "—")}</td><td>${U.esc((sal ? o.nss : type === "IRF" ? o.bail : o.ref) || "—")}</td><td><small>${sal ? U.esc(o.contrat) : type === "IRF" ? U.d(o.du) + " – " + U.d(o.au) : U.d(o.date) + "<br>" + U.esc(NOMS_NAT(o.nature))}</small></td><td class="r">${U.m(sal ? o.total : o.ht)}</td><td class="r">${U.m(o.montant)}</td><td>${ro ? "" : `<button class="b ${o.erreurs.length ? "pri" : "ghost"} sm" data-act="edil:${U.esc(o.cle)}">${o.erreurs.length ? "Compléter" : "Modifier"}</button>`}</td></tr>`).join("")}</tbody></table></div>${L.length > vue.length ? `<p class="mut sm">${vue.length} premières lignes affichées sur ${L.length}. Le fichier les contient toutes.</p>` : ""}` : `<p class="mut">Aucune ligne à déclarer pour ce mois.</p>`}</div>`;
@@ -142,6 +143,17 @@
     if (!v) return; memeEntreprise(D); X.verifier(D, type, m, g.fichiers); const t = new Date(); const noms = g.fichiers.map((_, i) => X.nomFichier(an, i, g.fichiers.length, t));
     for (let i = 0; i < noms.length; i++) await U.enregistrerBlob(new Blob([g.fichiers[i]], { type: "application/xml" }), noms[i]);
     memeEntreprise(D); sauverRec(D, an.type, m, { edi: { le: t.toISOString(), nom: noms[0], fichiers: noms.length, lignes: an.lignes.length, total: an.total, empreinte: g.empreinte, par: (S.session || {}).email || "" } }); S.audit("Annexe DGI créée", "declarations", { id: an.type + "-" + m, lib: noms[0] }); U.toast("Fichier créé : " + noms[0]); A.route();
+  };
+  // le fichier Excel de la DGI (nouvelle version comprise) est rempli à la place du comptable ; l'original n'est pas modifié
+  const remplirModele = async (D, type, m) => {
+    memeEntreprise(D); const t = X.type(type); const pre = X.calculer(D, type, m); if (pre.generales.length) throw new Error(pre.generales[0]); if (pre.erreurs) throw new Error(pre.erreurs + " ligne(s) à compléter avant de remplir le fichier.");
+    const ok = await U.modal({ title: "Remplir un fichier de la DGI", w: 560, ok: "Choisir le fichier", html: `<p>Choisissez le fichier Excel « edi-annexe » téléchargé sur le site des impôts pour : <b>${U.esc(X.MODELES[t].lib)}</b>.</p><ul><li>NexaCompta en fait une copie remplie. Votre fichier d'origine ne change pas.</li><li>Formules, couleurs, listes et bouton « Génération du XML » restent en place.</li><li>Les anciennes lignes du fichier sont effacées de la copie.</li></ul>` }); if (!ok) return;
+    const f = await U.lireFichierBin(".xlsm,.xlsx"); if (!f) return; memeEntreprise(D); U.toast("Remplissage du fichier…", "info"); await new Promise(r => setTimeout(r, 30));
+    const g = await MODELE_DGI.remplirAnnexe(D, type, m, new Uint8Array(f.buf)); memeEntreprise(D); const c = g.comparaison; const an = g.annexe; const noms = g.fichiers.map((_, i) => ("DGI_" + an.code + "_" + m + "_" + an.ifu + (g.fichiers.length > 1 ? "_" + (i + 1) : "")) + (/\.xlsx$/i.test(f.nom) ? ".xlsx" : ".xlsm"));
+    for (let i = 0; i < noms.length; i++) await U.enregistrerBlob(new Blob([g.fichiers[i]], { type: "application/vnd.ms-excel.sheet.macroEnabled.12" }), noms[i]);
+    S.audit("Fichier DGI rempli", "declarations", { id: an.type + "-" + m, lib: noms[0] });
+    const obl = c.inconnues.filter(x => x.etat === "obligatoire"), change = c.inconnues.length || c.absentes.length || c.ordre;
+    await U.alert("Fichier rempli", `<p><b>${U.esc(noms.join(", "))}</b> : ${an.lignes.length} ligne(s) pour ${U.esc(D.nom)}, ${F.libMois(m)}.</p>${change ? `<div class="banner warn">Ce modèle de la DGI est différent de celui que NexaCompta connaît.${c.inconnues.length ? " Colonnes nouvelles à remplir vous-même : <b>" + c.inconnues.map(x => U.esc(x.titre || x.id) + (x.etat === "obligatoire" ? " (obligatoire)" : "")).join(", ") + "</b>." : ""}${c.absentes.length ? " Colonnes supprimées par la DGI : " + c.absentes.map(U.esc).join(", ") + "." : ""} Créez le XML avec le bouton de ce fichier Excel, pas avec celui de NexaCompta.</div>` : ""}<ol><li>Ouvrez le fichier dans Excel et activez les macros.</li>${obl.length ? "<li>Remplissez les colonnes nouvelles.</li>" : ""}<li>Vérifiez, puis cliquez sur « Génération du XML ».</li><li>Importez le fichier XML sur e-services.</li></ol>`);
   };
   const annexeExcel = async (D, type, m) => { const an = X.calculer(D, type, m); if (!an.lignes.length) throw new Error("Aucune ligne à exporter."); const T = X.tableau(an);
     const nom = "annexe_" + an.code + "_" + m + "_" + an.ifu;

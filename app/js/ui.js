@@ -208,11 +208,15 @@
   U.paysInfo = paysInfo;
 
   // ---------- graphique ----------
+  // histogramme à deux séries : graduations rondes, montants négatifs (avoirs, corrections) dessinés sous la ligne de zéro
   U.bars = (lab, a, b, h = 220) => {
-    const max = Math.max(1, ...a, ...b); const W = 640, bw = W / lab.length; const sc = v => (h - 10) * Math.max(0, v) / max;
-    let s = `<svg viewBox="0 0 ${W + 50} ${h + 30}" width="100%" height="${h + 30}">`;
-    for (let i = 0; i <= 4; i++) { const y = 10 + (h - 10) * i / 4; s += `<line x1="50" x2="${W + 50}" y1="${y}" y2="${y}" stroke="#eef1f5"/><text x="44" y="${y + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${E.fmt(max * (4 - i) / 4 / 1000, 0)}k</text>`; }
-    lab.forEach((l, i) => { const x = 50 + i * bw + bw * 0.16, w = bw * 0.32; s += `<rect x="${x}" y="${h - sc(a[i])}" width="${w}" height="${sc(a[i])}" rx="3" fill="#2563eb"><title>${l} produits : ${E.fmt(a[i])}</title></rect><rect x="${x + w + 3}" y="${h - sc(b[i])}" width="${w}" height="${sc(b[i])}" rx="3" fill="#f59e0b"><title>${l} charges : ${E.fmt(b[i])}</title></rect><text x="${x + w}" y="${h + 18}" text-anchor="middle" font-size="11" fill="#64748b">${l}</text>`; });
+    const haut = Math.max(0, ...a, ...b), bas = Math.min(0, ...a, ...b); const brut = (haut - bas || 1000) / 4, p10 = Math.pow(10, Math.floor(Math.log10(brut))); const pas = [1, 2, 2.5, 5, 10].map(x => x * p10).find(x => x >= brut - 1e-9);
+    const y1 = Math.max(pas, Math.ceil(haut / pas - 1e-9) * pas), y0 = Math.floor(bas / pas + 1e-9) * pas, W = 640, bw = W / lab.length; const Y = v => 10 + (h - 10) * (y1 - v) / (y1 - y0);
+    const court = v => { const x = Math.abs(v); return x >= 1e9 ? E.fmt(v / 1e9, x % 1e9 ? 1 : 0) + " Md" : x >= 1e6 ? E.fmt(v / 1e6, x % 1e6 ? 1 : 0) + " M" : x >= 1e3 ? E.fmt(v / 1e3, x % 1e3 ? 1 : 0) + " k" : E.fmt(v, 0); };
+    let s = `<svg viewBox="0 0 ${W + 50} ${h + 30}" width="100%" height="${h + 30}" role="img" aria-label="Produits et charges par mois">`;
+    for (let v = y0; v <= y1 + pas / 2; v += pas) { const z = Math.abs(v) < pas / 1e6; s += `<line x1="50" x2="${W + 50}" y1="${Y(v)}" y2="${Y(v)}" stroke="${z ? "#cbd5e1" : "#eef1f5"}"/><text x="44" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${court(z ? 0 : v)}</text>`; }
+    const barre = (x, w, v, c, t) => { const y = Y(Math.max(0, v)), H = Math.abs(Y(v) - Y(0)); return H < 0.05 ? "" : `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1.5, H)}" rx="${Math.min(3, H / 2)}" fill="${c}"><title>${t} : ${E.fmt(v)}</title></rect>`; };
+    lab.forEach((l, i) => { const x = 50 + i * bw + bw * 0.16, w = bw * 0.32; s += barre(x, w, a[i], "#2563eb", l + " produits") + barre(x + w + 3, w, b[i], "#f59e0b", l + " charges") + `<text x="${x + w}" y="${h + 18}" text-anchor="middle" font-size="11" fill="#64748b">${l}</text>`; });
     return s + "</svg>";
   };
 

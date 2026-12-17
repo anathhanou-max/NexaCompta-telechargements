@@ -6,9 +6,9 @@
     // ----- ACTIF -----
     ["Actif", 1, "Immobilisations (valeur nette)", 0, "Ligne", "2;!28;!29", "D", "SA1", "28;29"],
     ["Actif", 2, "Stocks", 0, "Ligne", "3;!39", "D", "SA2", "39"],
-    ["Actif", 3, "Clients", 0, "Ligne", "41;!419;!491", "D+", "SA3", "491"],
-    ["Actif", 4, "Autres créances (personnel, État, débiteurs divers)", 0, "Ligne", "40;42;43;44;45;46;47;48;!4911;!478;!479", "D+", "SA4", "49;!491"],
-    ["Actif", 5, "Trésorerie (caisse, banque, mobile money)", 0, "Ligne", "5;!56;!59", "D+", "SA5", "59"],
+    ["Actif", 3, "Clients", 0, "Ligne", "41;!491", "D+", "SA3", "491"],
+    ["Actif", 4, "Autres créances (personnel, État, débiteurs divers)", 0, "Ligne", "40;42;43;44;45;46;47;48;!4911", "D+", "SA4", "49;!491"],
+    ["Actif", 5, "Trésorerie (caisse, banque, mobile money)", 0, "Ligne", "5;!59", "D+", "SA5", "59"],
     ["Actif", 6, "TOTAL ACTIF", 0, "Total", "=SA1+SA2+SA3+SA4+SA5", "D", "SAZ", ""],
   ].map(r => ["SMT", "BILAN_ACTIF", r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]]);
   const P = [
@@ -18,9 +18,9 @@
     ["Capitaux propres", 4, "Subventions et provisions réglementées", 0, "Ligne", "14;15", "C", "SP4"],
     ["Capitaux propres", 5, "TOTAL CAPITAUX PROPRES", 0, "SousTotal", "=SP1+SP2+SP3+SP4", "C", "SPA"],
     ["Dettes", 6, "Emprunts et dettes financières", 0, "Ligne", "16;17;18;19", "C", "SP5"],
-    ["Dettes", 7, "Fournisseurs", 0, "Ligne", "40;!409", "C+", "SP6"],
-    ["Dettes", 8, "Autres dettes (personnel, organismes sociaux, État, divers)", 0, "Ligne", "41;42;43;44;45;46;47;48;!478;!479", "C+", "SP7"],
-    ["Dettes", 9, "Trésorerie passif (découverts, crédits de trésorerie)", 0, "Ligne", "56;52;53;57;58", "C+", "SP8"],
+    ["Dettes", 7, "Fournisseurs", 0, "Ligne", "40", "C+", "SP6"],
+    ["Dettes", 8, "Autres dettes (personnel, organismes sociaux, État, divers)", 0, "Ligne", "41;42;43;44;45;46;47;48", "C+", "SP7"],
+    ["Dettes", 9, "Trésorerie passif (découverts, crédits de trésorerie)", 0, "Ligne", "5;!590;!591;!592;!593;!594;!595;!596;!599", "C+", "SP8"],
     ["Dettes", 10, "TOTAL DETTES", 0, "SousTotal", "=SP5+SP6+SP7+SP8", "C", "SPB"],
     ["Total", 11, "TOTAL PASSIF", 0, "Total", "=SPA+SPB", "C", "SPZ"],
   ].map(r => ["SMT", "BILAN_PASSIF", r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], ""]);

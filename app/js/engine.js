@@ -326,32 +326,47 @@
   E.ecartBilan = (d, d2, ref) => { const a = E.etat(d, "BILAN_ACTIF", d2, ref).rows, p = E.etat(d, "BILAN_PASSIF", d2, ref).rows; if (!a.length || !p.length) return 0; return E.round(a[a.length - 1].net - p[p.length - 1].net, 2); };
 
   // ---------- indicateurs ----------
+  // familles de comptes selon le plan du dossier (les mêmes que dans les états financiers)
+  const FAM_SY = { ca: ["70"], achats: ["60"], services: ["61", "62", "63"], perso: ["66"], dot: ["681", "691", "687", "697", "659", "85"], rep: ["791", "797", "798", "799", "759", "86"], vnc: ["81", "654"], ces: ["82", "754"], tvaV: ["443"], tvaA: ["445"],
+    stock: ["3"], clients: ["41"], fourn: ["40"], tiers: ["40", "41", "42", "43", "44", "45", "46", "47", "48"], depr: ["39", "49"], cp: ["10", "11", "12", "13", "14", "15"], treso: ["5"] };
+  const FAM_PCG = { ...FAM_SY, services: ["61", "62"], perso: ["64"], dot: ["68"], rep: ["78"], vnc: ["657", "675"], ces: ["757", "775"], tvaV: ["4457"], tvaA: ["4456"], cp: ["10", "11", "12", "13", "14"] };
+  const FAM_CGNC = { ca: ["711", "712"], achats: ["611", "612"], services: ["613", "614"], perso: ["617"], dot: ["619", "639", "659"], rep: ["719", "739", "759"], vnc: ["651"], ces: ["751"], tvaV: ["4455"], tvaA: ["3455"],
+    stock: ["31"], clients: ["342"], fourn: ["441"], tiers: ["34", "35", "44", "45"], depr: ["39"], cp: ["11", "13"], treso: ["51", "55", "59"] };
+  E.familles = d => ["SYSCOHADA", "SYCEBNL", "SMT"].includes(d.ref || "SYSCOHADA") ? FAM_SY : d.ref === "CGNC" ? FAM_CGNC : FAM_PCG;
+  // produit ou charge, activités hors exploitation (classe 8 du SYSCOHADA) comprises : même résultat que les états financiers
+  E.natureGestion = c => { c = String(c); return c[0] === "7" || /^8[2468]/.test(c) ? "P" : c[0] === "6" || /^8[135790]/.test(c) ? "C" : ""; };
   E.indicateurs = (d, d1, d2) => {
-    const T = p => E.totaux(d, p, d1, d2);
-    const prod = -T(["7"]).s, ch = T(["6"]).s, res = prod - ch;
-    const ca = -T(["70"]).s, achats = T(["60"]).s;
-    const treso = E.solde(d, ["5"], d2);
-    const cp = -E.solde(d, ["10", "11", "12", "13", "14", "15"], d2) + (prod - ch);
-    const bal = E.balance(d, d.exoDebut < d1 ? d.exoDebut : d1, d2); const sB = (pref, sens) => bal.filter(r => pref.some(p => r.compte.startsWith(p))).reduce((s, r) => s + (sens === "D" ? r.sd : r.sc), 0);
-    const clients = sB(["41"], "D"), fourn = sB(["40"], "C"), stock = sB(["3"], "D");
-    const actifCirc = stock + sB(["40", "41", "42", "43", "44", "45", "46", "47"], "D");
-    const dettesCT = sB(["40", "41", "42", "43", "44", "45", "46", "47"], "C") + sB(["56"], "C");
-    const masse = T(["66"]).s, dot = T(["68", "69"]).s;
-    const jours = Math.max(1, E.days(d1, d2) + 1);
+    const K = E.familles(d); const dans = (c, L) => L.some(p => c.startsWith(p));
+    const per = E.lignesPour(d, d2).filter(l => l.date >= d1 && l.date <= d2 && l.jrn !== "AN");
+    const mvt = L => per.filter(l => dans(l.compte, L)).reduce((s, l) => s + l.d - l.c, 0);
+    let prod = 0, ch = 0, hao = false; for (const l of per) { const n = E.natureGestion(l.compte); if (!n) continue; if (l.compte[0] === "8") hao = true; if (n === "P") prod += l.c - l.d; else ch += l.d - l.c; }
+    const res = prod - ch, ca = -mvt(K.ca), achats = mvt(K.achats), services = mvt(K.services);
+    const dot = mvt(K.dot), caf = res + dot + mvt(K.rep) + mvt(K.vnc) + mvt(K.ces); // dotations et valeurs comptables cédées ajoutées ; reprises et prix de cession (créditeurs) retranchés
+    const bal = E.balance(d, d.exoDebut < d1 ? d.exoDebut : d1, d2); const sB = (pref, sens) => bal.filter(r => dans(r.compte, pref)).reduce((s, r) => s + (sens === "D" ? r.sd : sens === "C" ? r.sc : r.sd - r.sc), 0);
+    const treso = sB(K.treso), tresoActif = sB(K.treso, "D"), tresoPassif = sB(K.treso, "C");
+    const stock = sB(K.stock), clients = sB(K.clients, "D"), fourn = sB(K.fourn, "C");
+    const resExo = -bal.filter(r => E.estGestion(r.compte)).reduce((s, r) => s + r.sd - r.sc, 0); const cp = -sB(K.cp) + resExo;
+    const depr = K.depr.filter(p => p !== "39" || !K.stock.includes("3")); const actifCirc = stock + sB(K.tiers, "D") + sB(depr), dettesCT = sB(K.tiers, "C") + tresoPassif;
+    // délais : rapportés aux jours d'activité du dossier (un dossier commencé en octobre n'a pas 350 jours de ventes), TTC sur TTC
+    const op = per.length ? per.reduce((m, l) => l.date < m ? l.date : m, per[0].date).slice(0, 7) + "-01" : d1; const aAN = E.lignesPour(d, d2).some(l => l.jrn === "AN" && l.date >= d.exoDebut);
+    const jours = Math.max(1, E.days(aAN || op < d1 ? d1 : op, d2) + 1); const horsDecl = L => per.filter(l => dans(l.compte, L) && !/^Déclaration/.test(((l.piece || {}).origine || {}).type || "")).reduce((s, l) => s + l.d - l.c, 0);
+    const caTTC = ca - horsDecl(K.tvaV), achatsTTC = achats + services + horsDecl(K.tvaA); const stockModule = Object.values(d.articles || {}).filter(a => a && !a._del && !a.service).reduce((s, a) => s + E.stockEtat(d, a.id, d2).valeur, 0);
+    const masse = mvt(K.perso); const pos = (a, b) => b > 0 ? a / b : null;
+    const nonCompta = stockModule > 1 && Math.abs(stock) < 1 ? "Stock de " + E.fmt(stockModule, 0) + " non comptabilisé : la marge et la rotation ne sont pas représentatives." : "";
     return {
-      prod, ch, res, ca, treso,
+      prod, ch, res, ca, treso, hao, caf, cp, jours, stockNonComptabilise: nonCompta ? stockModule : 0,
       ratios: [
-        ["Rentabilité", [["Chiffre d'affaires", ca, "m"], ["Marge brute", ca ? (ca - achats) / ca : null, "%"], ["Marge nette", ca ? res / ca : null, "%"], ["Capacité d'autofinancement", res + dot, "m"], ["Rentabilité financière", cp ? res / cp : null, "%"]]],
-        ["Liquidité", [["Trésorerie nette", treso, "m"], ["Liquidité générale", dettesCT ? (actifCirc + treso) / dettesCT : null, "x"], ["Liquidité immédiate", dettesCT ? treso / dettesCT : null, "x"], ["BFR (stocks + clients − fournisseurs)", stock + clients - fourn, "m"]]],
-        ["Cycle d'exploitation", [["Délai clients (jours)", ca ? clients / (ca * 1.18) * jours : null, "j"], ["Délai fournisseurs (jours)", achats ? fourn / (achats * 1.18) * jours : null, "j"], ["Rotation du stock (jours)", achats ? stock / achats * jours : null, "j"]]],
-        ["Charges et productivité", [["Masse salariale", masse, "m"], ["Masse salariale / CA", ca ? masse / ca : null, "%"], ["Dotations aux amortissements", dot, "m"]]],
+        ["Rentabilité", [["Chiffre d'affaires", ca, "m"], ["Marge brute", pos(ca - achats, ca), "%", nonCompta || "Chiffre d'affaires moins achats consommés, sur le chiffre d'affaires"], ["Marge nette", pos(res, ca), "%", ca > 0 && res > ca ? "Marge nette supérieure à 100 % : le résultat vient surtout de subventions ou d'autres produits, pas des ventes." : "Résultat sur le chiffre d'affaires"], ["Capacité d'autofinancement", caf, "m", "Résultat, plus dotations, moins reprises, hors cessions"], ["Rentabilité financière", pos(res, cp), "%", cp > 0 ? "Résultat sur les capitaux propres" : "Non calculable : les capitaux propres sont nuls ou négatifs (" + E.fmt(cp, 0) + ")"]]],
+        ["Liquidité", [["Trésorerie nette", treso, "m"], ["Liquidité générale", pos(actifCirc + tresoActif, dettesCT), "x", "Actif circulant et trésorerie, sur les dettes à court terme"], ["Liquidité immédiate", pos(tresoActif, dettesCT), "x", "Trésorerie, sur les dettes à court terme"], ["BFR (stocks + clients − fournisseurs)", stock + clients - fourn, "m"]]],
+        ["Cycle d'exploitation", [["Délai clients (jours)", ca > 0 ? clients / caTTC * jours : null, "j", "Sur " + jours + " jours d'activité, toutes taxes comprises"], ["Délai fournisseurs (jours)", achatsTTC > 0 ? fourn / achatsTTC * jours : null, "j", "Sur les achats et services, toutes taxes comprises"], ["Rotation du stock (jours)", achats > 0 && stock > 0 ? stock / achats * jours : null, "j", nonCompta || "Stock comptable, sur les achats consommés"]]],
+        ["Charges et productivité", [["Masse salariale", masse, "m"], ["Masse salariale / CA", pos(masse, ca), "%"], ["Dotations aux amortissements", dot, "m", "Amortissements, provisions et dépréciations"]]],
       ],
     };
   };
   E.mensuel = (d, d2, n = 12) => {
     const y = +d2.slice(0, 4), m = +d2.slice(5, 7); const lab = [], p = [], c = [], keys = [];
     for (let i = n - 1; i >= 0; i--) { let mm = m - i, yy = y; while (mm < 1) { mm += 12; yy--; } keys.push(yy + "-" + String(mm).padStart(2, "0")); lab.push(["Janv.","Févr.","Mars","Avr.","Mai","Juin","Juil.","Août","Sept.","Oct.","Nov.","Déc."][mm - 1]); p.push(0); c.push(0); }
-    for (const l of E.lignes(d)) { const k = keys.indexOf(l.date.slice(0, 7)); if (k < 0) continue; if (l.compte[0] === "7") p[k] += l.c - l.d; if (l.compte[0] === "6") c[k] += l.d - l.c; }
+    for (const l of E.lignes(d)) { const k = keys.indexOf(l.date.slice(0, 7)); if (k < 0) continue; const g = E.natureGestion(l.compte); if (g === "P") p[k] += l.c - l.d; else if (g === "C") c[k] += l.d - l.c; }
     return { lab, p, c };
   };
 

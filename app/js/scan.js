@@ -40,7 +40,10 @@
     formation: { l: "Formation du personnel", o: ["633"], p: ["6333", "633"], s: 1 },
     logiciel: { l: "Abonnement ou maintenance de logiciel", o: ["6343", "634"], p: ["6516", "651"], s: 1 },
     travaux: { l: "Travaux (bâtiment, aménagement, génie civil) en charge", o: ["6241", "624"], p: ["6152", "615"], s: 1 },
-    autres_services: { l: "Autres prestataires (gardiennage, nettoyage…)", o: ["6327", "638"], p: ["6228", "622"], s: 1 },
+    autres_services: { l: "Autres prestataires (gardiennage, secrétariat, conseil, traduction…)", o: ["6327", "638"], p: ["6228", "622"], s: 1 },
+    nettoyage: { l: "Nettoyage, hygiène et espaces verts", o: ["6327", "638"], p: ["6152", "615"], s: 1 },
+    relations_publiques: { l: "Communication et relations publiques (création, photo, vidéo, réseaux sociaux, événement)", o: ["6278", "627"], p: ["6238", "623"], s: 1 },
+    foires: { l: "Foires, salons et expositions", o: ["6274", "627"], p: ["6233", "623"], s: 1 },
     // natures complémentaires du plan SYSCOHADA révisé (comptes vérifiés dans le plan du logiciel par tests/scan_comptes.test.js)
     gaz_energie: { l: "Gaz et autres énergies non stockées", o: ["6053", "605"], p: ["6061", "606"] },
     emballages: { l: "Emballages perdus (sacs, cartons, bouteilles non consignées)", o: ["6081", "608"], p: ["6026", "602"] },
@@ -158,7 +161,9 @@
   // premier compte du plan (ou sous-compte d'un compte du plan) parmi les candidats
   const choisir = (D, cands0) => { const cands = D.ref === "SYCEBNL" && E.equiv ? (cands0 || []).map(c => E.equiv("SYCEBNL", c)) : cands0; for (const c of cands || []) if (E.compte(D, c)) return c; for (const c of cands || []) if (E.parentConnu(D, c)) return c; return null; };
   const choisirBrut = (D, cands) => { for (const c of cands || []) if (E.compte(D, c)) return c; for (const c of cands || []) if (E.parentConnu(D, c)) return c; return null; };
-  SC.compteCat = (D, cat) => { const c = SC.CAT[cat]; const f = famille(D); if (c && c.e && D.ref === "SYCEBNL") { const x = choisirBrut(D, c.e); if (x) return x; } return (c && choisir(D, f === "p" ? c.p : f === "o" ? c.o : [])) || (c && c.i ? E.liaison(D, 12) : E.liaison(D, 5)); };
+  SC.compteCat = (D, cat) => { const c = SC.CAT[cat]; const f = famille(D); const fixe = c && (D.comptesNature || {})[cat]; if (/^[26]/.test(fixe || "") && (E.compte(D, fixe) || E.parentConnu(D, fixe))) return fixe; // compte retenu par ce dossier (Catalogue des prestations)
+    if (c && c.e && D.ref === "SYCEBNL") { const x = choisirBrut(D, c.e); if (x) return x; } return (c && choisir(D, f === "p" ? c.p : f === "o" ? c.o : [])) || (c && c.i ? E.liaison(D, 12) : E.liaison(D, 5)); };
+  SC.compteCatDefaut = (D, cat) => SC.compteCat({ ...D, comptesNature: null }, cat);
   const cpt = (D, o, p, liaison) => choisir(D, famille(D) === "p" ? p : famille(D) === "o" ? o : []) || (liaison ? E.liaison(D, liaison) : null);
 
   // ---------- lecture du QR code des factures normalisées (Bénin) : F;NIM;CODE MECeF;IFU vendeur;AAAAMMJJhhmmss ----------
@@ -204,9 +209,13 @@
     [/formation|s[ée]minaire/i, "formation"], [/licence|abonnement|logiciel|saas|h[ée]bergement web/i, "logiciel"],
     [/papier|rame|stylo|cartouche|toner|fournitures de bureau/i, "fournitures_bureau"],
   ];
+  SC.NATURES_GENERALES = new Set(["entretien", "publicite", "formation", "logiciel", "honoraires", "transport", "deplacement", "internet", "telecom", "assurance", "reception", "seminaires", "documentation", "etudes", "immo_vehicule", "immo_mobilier", "immo_informatique", "annonces", "imprimes", "recrutement", "courrier"]);
   SC.analyserTexte = (txt) => {
     const a = { source: "texte" }; const t = String(txt || "");
     for (const [re, cat0] of SC.MOTS) if (re.test(t)) { const cat = cat0 === "caution" ? (/sbee|soneb|[ée]lectricit|compteur|t[ée]l[ée]phon/i.test(t) ? "caution_energie" : /loyer|bail|location|propri[ée]taire/i.test(t) ? "caution_loyer" : "caution_autre") : cat0; if (cat === "non") { a.comptabilisable = false; a.raison = "Document préparatoire (devis, proforma, bon de commande ou de livraison) : il ne constate pas une opération à comptabiliser."; } else if (cat === "salaire") a.sens = "salaire"; else if (cat === "impot") a.sens = "impot"; else if (!a.categorie) a.categorie = cat; }
+    // prestation du catalogue écrite en toutes lettres : plus précise qu'un mot général (« entretien », « formation »…)
+    const pr = window.PRESTATIONS && !a.sens && a.comptabilisable !== false ? PRESTATIONS.trouver(t) : null;
+    if (pr && (!a.categorie || SC.NATURES_GENERALES.has(a.categorie))) { a.categorie = pr.cat; a.prestation = pr.id; }
     const d = t.match(/\b(\d{2})[\/.-](\d{2})[\/.-](\d{4})\b/) || t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/); if (d) a.date = d[1].length === 4 ? d[1] + "-" + d[2] + "-" + d[3] : d[3] + "-" + d[2] + "-" + d[1];
     const ifu = t.match(/\b(?:IFU|NIF|N°\s*IFU)[^0-9]{0,10}(\d{13})\b/i) || t.match(/\b([0-3]\d{12})\b/); if (ifu) a.ifu = ifu[1];
     const mc = t.match(/code\s*mecef(?:\s*\/\s*dgi)?[^A-Z0-9]{0,15}([A-Z0-9-]{20,29})/i) || t.match(/(?:n[°o]|num[ée]ro|code)\s*(?:de\s*la\s*)?(?:fne|facture\s*normalis[ée]e)[^A-Z0-9]{0,15}([A-Z0-9-]{8,32})/i); if (mc) a.codeMecef = mc[1].replace(/-/g, "");
@@ -514,6 +523,7 @@
     // fiches de comptabilité approfondie : contrats de location (fiche 21) et personnel intérimaire (fiche 33)
     if (parts.some(p => p.cat === "credit_bail")) al.push("Location-acquisition (crédit-bail) : en cours d'exercice, le loyer va en 623. Le bien est inscrit à l'actif (classe 2) face à une dette de location-acquisition (17) ; à la clôture, éclatez les loyers en intérêts (672) et remboursement de la dette (17) : Clôture › Travaux d'inventaire.");
     if (parts.some(p => p.cat === "interim")) al.push("Personnel intérimaire ou détaché : 637 en cours d'exercice, viré en charges de personnel (667) à la clôture (Clôture › Travaux d'inventaire). Un gardiennage par une société, sans personne désignée au contrat, relève du 6327.");
+    const prest = window.PRESTATIONS && PRESTATIONS.parId(a.prestation); if (prest && parts.some(p => p.cat === prest.cat)) { const n = PRESTATIONS.nuances(prest); al.push("Nature reconnue : « " + prest.l + " »." + (n.length ? " À vérifier : " + n.map(x => x.si.charAt(0).toLowerCase() + x.si.slice(1) + " → " + PRESTATIONS.compte(D, x)).join(" ; ") + "." : "")); }
     if (parts.some(p => p.cat === "amendes")) al.push("Amende ou pénalité : charge non déductible du résultat fiscal (à réintégrer dans le tableau de passage du résultat).");
     if (parts.some(p => p.cat === "dons")) al.push("Dons : déductibles seulement dans les limites du CGI (organismes reconnus, plafond du chiffre d'affaires) ; l'excédent est réintégré.");
     return { L, al, regul, parts, aib: calc };
@@ -818,7 +828,6 @@
     return { lignes, erreurs, explication: a.explicationIA || "" };
   };
   SC.cpt = (D, o, p) => choisir(D, famille(D) === "p" ? p : famille(D) === "o" ? o : []);
-  SC.compteVente = (D, services) => SC.compteVenteCat(D, services ? "v_services" : "v_marchandises");
   SC.trouverTiers = (D, a) => {
     const T = S.vals("tiers"); const ifu = chiffres(a.tiersIfu || (a.lu ? "" : a.ifu)); if (ifu) { const t = T.find(x => chiffres(x.nif) === ifu); if (t) return t.id; }
     if (a.tiersNom) { const n = a.tiersNom.toLowerCase().replace(/[^a-z0-9]/g, ""); const t = n.length > 3 && T.find(x => { const m = String(x.nom || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return m.length > 3 && (m.includes(n) || n.includes(m)); }); if (t) return t.id; }
@@ -880,7 +889,7 @@
     const image = imgs.length ? await assembler(imgs) : null;
     if (!navigator.onLine) { traces.push("hors connexion : pages non analysées en ligne"); a.erreurLecture = "Pas de connexion Internet : les pages n'ont pas été lues en ligne."; }
     else if (window.SYNC && SYNC.analyserPiece && (!SYNC.peutAnalyser || SYNC.peutAnalyser())) {
-      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), habitudes: SC.habitudes(D), precision: indices.precision || "" };
+      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), natures: 2, habitudes: SC.habitudes(D), precision: indices.precision || "" };
         const t0 = Date.now(); const j = await SC.lireEnLigne(D, { type: pages[0].type, data: pages[0].data, pages, rapide: true, ...ctx }, { relire: !!indices.relire }); if (j && j.memoire) traces.push("lecture déjà faite pour ces pages : même résultat"); a.dureeLecture = Date.now() - t0;
         if (j && j.analyse) { const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k]; a = { ...a, ...sv }; a.luComplet = true; a._lecture = j.lecture || j.analyse; traces.push("pages lues par NexaCompta en ligne");
           if (j.consultation && j.consultation.differee && SYNC.consulterPiece) a._consulter = { ...ctx, lecture: j.lecture || j.analyse }; }
@@ -916,7 +925,7 @@
       try { const base64 = estPdf ? await lireBase64(fichier) : image.dataUrl.split(",")[1];
         // lecture rapide (moins de 5 secondes visées) : l'écriture est proposée tout de suite par les règles NexaCompta ; la consultation des textes
         // (SYSCOHADA, CGI, SYCEBNL, fiches, inventaire) et l'écriture de l'IA arrivent ensuite, sans bloquer (SC.consulterEnFond)
-        const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), habitudes: SC.habitudes(D), precision: indices.precision || "" };
+        const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), natures: 2, habitudes: SC.habitudes(D), precision: indices.precision || "" };
         // QR code e-MECeF lu sur l'appareil : la vérification auprès de la DGI part en même temps que la lecture
         if (a.codeMecef && a.nim && D.pays === "BJ") { const q = { codeMecef: a.codeMecef, nim: a.nim, qrIfu: a.qrIfu }; a._verifPrecoce = { code: codeNet(a.codeMecef), p: SC.verifierExistence(D, q).then(() => q.mecefVerif) }; }
         const t0 = Date.now(); const j = await SC.lireEnLigne(D, { type: estPdf ? "application/pdf" : "image/jpeg", data: base64, rapide: true, ...ctx }, { relire: !!indices.relire }); if (j && j.memoire) traces.push("lecture déjà faite pour cette photo : même résultat"); a.dureeLecture = Date.now() - t0;
@@ -1049,7 +1058,7 @@
   SC.planPourIA = D => Object.values(D.plan || {}).filter(c => c && !c._del && /^\d{2,8}$/.test(c.id) && (c.id.length <= (/^[46]/.test(c.id) ? 4 : 3) || (c.perso && !/^4[01]/.test(c.id)))).sort((x, y) => x.id < y.id ? -1 : 1).slice(0, 900).map(c => c.id + " " + String(c.lib || "").slice(0, 45));
   // habitudes du dossier : comptes retenus pour chaque tiers lors des écritures précédentes (IFU → comptes), pour que l'IA reprenne les choix du comptable
   SC.habitudes = D => { const o = {}; for (const t of Object.values(D.tiers || {})) { const i = chiffres(t && t.nif); if (t && !t._del && i && Array.isArray(t.scanComptes) && t.scanComptes.length) o[i] = { nom: t.nom, comptes: t.scanComptes.slice(0, 6) }; } return o; };
-  SC.liaisonsPourIA = D => { const o = {}; E.LIAISON_NOMS.forEach((nm, i) => { if (i < 22) o[nm] = E.liaison(D, i + 1); }); return o; };
+  SC.liaisonsPourIA = D => { const o = {}; E.LIAISON_NOMS.forEach((nm, i) => { if (i < 22) o[nm] = E.liaison(D, i + 1); }); for (const [k, c] of Object.entries(D.comptesNature || {}).slice(0, 18)) if (SC.CAT[k]) o["Nature " + k] = c; return o; };
 
   // ---------- page ----------
   const P = window.PAGES;
@@ -1235,7 +1244,7 @@
       if (act === "forcer") { a.comptabilisable = true; return dessiner(); }
       if (act === "preciser") { const v = (h.querySelector("[name=precisionIA]") || {}).value || ""; if (!v.trim()) throw new Error("Écrivez votre précision (ex. « honoraires de la promotrice, payés au mois »).");
         if (!navigator.onLine || !window.SYNC || !SYNC.preciserPiece) throw new Error("Connexion au service en ligne nécessaire.");
-        U.toast("NexaCompta reprend l'écriture avec votre précision…", "info"); const j = await SYNC.preciserPiece({ lecture: a._lecture, precision: v, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", habitudes: SC.habitudes(D) });
+        U.toast("NexaCompta reprend l'écriture avec votre précision…", "info"); const j = await SYNC.preciserPiece({ lecture: a._lecture, precision: v, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", natures: 2, habitudes: SC.habitudes(D) });
         if (!j || !j.analyse) throw new Error("Le service en ligne n'a pas répondu.");
         const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k];
         let b = { ...sv, lu: true, luComplet: true, image: a.image, _lecture: j.lecture || a._lecture, consultation: j.consultation || null, precision: v, paiement: a.paiement, derogations: a.derogations, autresPieces: a.autresPieces };

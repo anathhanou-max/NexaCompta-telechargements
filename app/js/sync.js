@@ -474,7 +474,7 @@
 
   setInterval(() => { try { Y.synchroniserJustifs(); } catch (e) {} }, 120000);
   setInterval(() => { try { Y.controlerConnexions(); } catch (e) {} }, 30 * 60000);
-  Y.demarrer = () => { setTimeout(() => Y.synchroniserJustifs(), 4000); setTimeout(() => Y.controlerConnexions(), 7000); if (!Y._aid) { Y._aid = true; setTimeout(() => window.PAGES && PAGES.aidNouveau && PAGES.aidNouveau(), 9000); setInterval(() => PAGES.aidNouveau && PAGES.aidNouveau(), 30 * 60000); } Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
+  Y.demarrer = () => { setTimeout(() => window.ACCES && ACCES.declarer().catch(e => console.warn("Déclaration du PC", e.message)), 6000); setTimeout(() => Y.synchroniserJustifs(), 4000); setTimeout(() => Y.controlerConnexions(), 7000); if (!Y._aid) { Y._aid = true; setTimeout(() => window.PAGES && PAGES.aidNouveau && PAGES.aidNouveau(), 9000); setInterval(() => PAGES.aidNouveau && PAGES.aidNouveau(), 30 * 60000); } Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
     // rythme adaptatif : toutes les 10 s quand d'autres postes travaillent sur le dossier, 30 s sinon, rien quand la fenêtre est cachée
     clearInterval(Y._iv); Y._tic = 0; Y._iv = setInterval(() => { Y._tic++; const m = S.cur && S.app.dossiers[S.cur.id] || {}; const actif = m.activiteAutres && Date.now() - m.activiteAutres < 5 * 60000;
       if (typeof document !== "undefined" && document.hidden) return; if (actif || Y._tic % 3 === 0) Y.synchroniser(); }, 10000);
@@ -551,6 +551,8 @@
     return false;
   };
   // appareils de ma licence ; avec un identifiant : libère celui-ci (et lui seul)
+  // PC et téléphones autorisés (js/acces.js)
+  Y.installation = async (action, data = {}) => { if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir(); return SupaB.fonction("licence", { action, ...data }, true); };
   Y.appareils = async (poste) => { if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir(); return SupaB.fonction("licence", poste ? { action: "liberer_appareil", poste } : { action: "appareils" }, true); };
   Y.assistance = async (action, b = {}) => { if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir(); return SupaB.fonction("compte", { action, ...b }, true); };
   Y.activerLicence = async (url, email, cle) => { const j = await B().licence("activer", { email: email.toLowerCase().trim(), cle: cle.trim().toUpperCase(), poste: S.app.device.id, nomPoste: S.app.device.nom }, url); if (!Y.cloud()) S.app.licenceUrl = url; await garderLicence(j); };

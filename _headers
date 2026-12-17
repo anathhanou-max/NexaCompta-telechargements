@@ -1,4 +1,4 @@
-# Cloudflare Pages (https://nexacompta.app) : équivalent des en-têtes de netlify.toml
+# Cloudflare Pages (https://nexacompta.app) : en-têtes de sécurité
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

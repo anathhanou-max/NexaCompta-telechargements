@@ -19,13 +19,13 @@
   // menus principaux et leurs sous-menus
   const GROUPES = [
     ["acc", "Tableau de bord", I.acc, null],
-    ["cpt", "Comptabilité", I.cpt, [["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["rep", "Opérations mensuelles"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["ran", "Reports à nouveau"], ["clo", "Clôture"], ["cso", "Consolidation"], ["txt", "Textes de référence"]]],
+    ["cpt", "Comptabilité", I.cpt, [["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["rep", "Opérations mensuelles"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["ran", "Reports à nouveau"], ["clo", "Clôture"], ["cso", "Consolidation"], ["prs", "Catalogue des prestations"], ["txt", "Textes de référence"]]],
     ["com", "Ventes et achats", I.com, [["ven", "Ventes"], ["ach", "Achats"], ["tie", "Clients et fournisseurs"], ["fne", "Facture normalisée (e-MECeF)"]]],
     ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et pointage"], ["rap", "Rapprochement bancaire"]]],
     ["ges", "Gestion", I.ges, [["stk", "Stock"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
-    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["cor", "Corbeille"]]],
+    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["cor", "Corbeille"]]],
     ["aid", "Assistance", "M12 21a9 9 0 1 0-8-4.9L3 21l4.9-1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4M12 16.2v.1", null],
   ];
   const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
@@ -38,17 +38,17 @@
   // ---------- droits ----------
   const ROLES = ["Propriétaire", "Administrateur", "Comptable", "Aide-comptable", "Caissier", "Gestionnaire paie", "Responsable projets", "Auditeur"];
   APP.ROLES = ROLES;
-  const ACCES = {
+  const DROITS = {
     "Propriétaire": "*", "Administrateur": "*",
-    "Comptable": ["acc", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud"],
-    "Aide-comptable": ["acc", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp"],
+    "Comptable": ["acc", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud"],
+    "Aide-comptable": ["acc", "prs", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp"],
     "Responsable projets": ["acc", "txt", "prj", "pbl", "pbu", "pdp", "pfo", "gl", "syn", "bud", "ana"],
     "Caissier": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "bnq", "rap", "tie", "syn"],
     "Gestionnaire paie": ["acc", "txt", "pai", "tie", "syn", "dec"],
-    "Auditeur": ["acc", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
+    "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
   };
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
-  APP.peut = page => { if (page === "aid") return true; const a = ACCES[APP.role()]; return a === "*" || (a || []).includes(page); };
+  APP.peut = page => { if (page === "aid" || page === "tel") return true; const a = DROITS[APP.role()]; return a === "*" || (a || []).includes(page); };
   APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier"].includes(APP.role());
   APP.DUREE_ESSAI = 30; // période d'essai gratuite : 1 mois
   // rôle Auditeur, ou exercice clos ouvert en consultation
@@ -125,19 +125,19 @@
   // ---------- NexaCompta s'utilise installé (Windows, Android) ----------
   // La version publiée en ligne ne sert plus qu'aux mises à jour des logiciels installés : un navigateur vidé ou une fenêtre privée
   // comptait comme un nouvel appareil. Les données déjà saisies dans un navigateur restent récupérables (connexion, puis sauvegarde).
-  const DEPOT = () => "https://github.com/" + ((window.NEXA_CONFIG || {}).depotVersions || "anathhanou-max/NexaCompta-telechargements") + "/releases/latest/download/";
-  APP.webFerme = () => /^https?:$/.test(location.protocol) && !(window.NATIF && NATIF.installee()) && !window.nexaNatif && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  const boutonsInstaller = () => `<div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0"><a class="b pri" href="${DEPOT()}NexaCompta-Windows.exe">Télécharger pour Windows</a><a class="b sec" href="${DEPOT()}NexaCompta-Android.apk">Télécharger pour Android</a></div>`;
+  APP.webFerme = () => /^https?:$/.test(location.protocol) && !(window.NATIF && NATIF.installee()) && !window.nexaNatif && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+    || !!(window.NEXA_CONFIG || {}).publie && !window.nexaNatif && !(window.NATIF && NATIF.installee()); // fichiers publiés : jamais utilisables hors d'une installation, même copiés sur un disque
+  const boutonsInstaller = () => `<div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0"><a class="b pri" href="https://wa.me/2290163157894?text=Bonjour%2C%20je%20veux%20faire%20installer%20NexaCompta." target="_blank" rel="noopener">Demander une installation (WhatsApp)</a></div>`;
   const cadreWeb = corps => { document.body.className = "login-mode"; U.$("#root").innerHTML = `<div class="login"><div class="lgl">${APP.marque(true, APP.slogan)}${corps}</div><div class="lgr"><h3>Installé sur votre appareil</h3><ul><li>Vos données restent sur votre ordinateur ou votre téléphone</li><li>Vous travaillez avec ou sans Internet</li><li>Les mises à jour s'installent toutes seules</li><li>Chaque appareil est compté dans votre licence</li></ul></div></div>`; };
   APP.ecranInstaller = () => {
     APP._recup = false; const n = Object.keys(S.app.dossiers || {}).length;
-    cadreWeb(`<h2>Installez NexaCompta</h2><p>NexaCompta ne s'utilise plus dans le navigateur. Installez-le, puis connectez-vous avec le même compte.</p>${boutonsInstaller()}<p class="mut sm">Windows 10 et plus · Android 7 et plus</p>
+    cadreWeb(`<h2>NexaCompta s'utilise installé</h2><p>NexaCompta ne s'utilise plus dans le navigateur. Il est installé sur votre PC par son éditeur, puis sur votre téléphone depuis ce PC.</p>${boutonsInstaller()}<p class="mut sm">Windows 10 et plus · Android 7 et plus</p>
       ${n ? `<div class="banner warn" style="display:block"><b>Des données se trouvent dans ce navigateur.</b><br>Récupérez-les avant de le vider : connectez-vous, puis téléchargez une sauvegarde de chaque dossier.<div style="margin-top:10px">${U.btn("Récupérer mes données", "sec", "recup")}</div></div>` : ""}`);
     U.$("#root").onclick = e => { if (!e.target.closest("[data-act=recup]")) return; e.preventDefault(); APP._recup = true; if (S.session && S.session.compte) APP.ecranRecuperation(); else APP.ecranConnexion("in"); };
   };
   APP.ecranRecuperation = () => {
     const L = S.listeDossiers();
-    cadreWeb(`<h2>Récupérer mes données</h2><ol class="etapes"><li>Téléchargez la sauvegarde de chaque dossier.</li><li>Installez NexaCompta et connectez-vous avec le même compte.</li><li>Cliquez sur <b>Restaurer une sauvegarde</b>. Un dossier déjà sauvegardé en ligne revient tout seul.</li></ol>
+    cadreWeb(`<h2>Récupérer mes données</h2><ol class="etapes"><li>Téléchargez la sauvegarde de chaque dossier.</li><li>Sur un PC où NexaCompta est installé, connectez-vous avec le même compte.</li><li>Cliquez sur <b>Restaurer une sauvegarde</b>. Un dossier déjà sauvegardé en ligne revient tout seul.</li></ol>
       ${L.map(m => `<div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--bd,#dde5ef)"><b>${U.esc(m.nom)}</b><button class="b sec sm" data-exp="${U.esc(m.id)}">Télécharger la sauvegarde</button></div>`).join("") || `<p class="empty">Aucun dossier de ce compte dans ce navigateur.</p>`}${boutonsInstaller()}<p class="mut sm"><a href="#" data-act="quitter">Utiliser un autre compte</a></p>`);
     U.$("#root").onclick = async e => {
       if (e.target.closest("[data-act=quitter]")) { e.preventDefault(); S.session = null; S.app.session = null; await S.saveApp(); return APP.ecranConnexion("in"); }
@@ -155,6 +155,7 @@
     await S.init();
     if (APP.webFerme()) { document.addEventListener("submit", e => e.preventDefault()); S.session = S.app.session || null; return APP.ecranInstaller(); }
     await L.controler().catch(e => console.warn("Contrôle de la licence", e.message));
+    await ACCES.demarrer();
     if (window.ESSAI) {
       await ESSAI.consolider().catch(e => console.error("Consolidation de l'essai impossible", e));
       try { await ESSAI.serveur(); S.app.essaiErreur = ""; }
@@ -178,6 +179,7 @@
     }
     if (!S.session || !S.session.compte || S.session.email === "local") { S.session = null; S.app.session = null; await S.saveApp(); return APP.ecranConnexion(); }
     if (S.session.compte && LICENCE.etat().type !== "active") { try { await Promise.race([SYNC.licenceDuCompte(), new Promise(r => setTimeout(r, 4000))]); } catch (e) {} }
+    if (!(await ACCES.garde())) return;
     if (S.app.dernierDossier && S.app.dossiers[S.app.dernierDossier]) { try { await APP.ouvrirDossier(S.app.dernierDossier, true); return; } catch (e) { console.error(e); } }
     APP.ecranDossiers();
   };
@@ -187,13 +189,13 @@
     document.body.className = "login-mode";
     const comptes = Object.values(SYNC.comptes()); const dernier = S.app.dernierEmail || (comptes[0] && comptes[0].email) || "";
     const ancien = S.app.dernierNomLocal;
-    onglet = onglet || (comptes.length || SYNC.cloud() ? "in" : "new");
+    onglet = ACCES.surTelephone() ? "in" : onglet || (comptes.length || SYNC.cloud() ? "in" : "new"); // le compte se crée sur le PC
     const srv = SYNC.cloud() ? "" : U.field({ k: "url", l: "Serveur en ligne (facultatif)", v: SYNC.urlDefaut(), w: "full", ph: "https://votre-serveur.com" });
     U.$("#root").innerHTML = `<div class="login"><div class="lgl">
       <div class="langsel" data-noi18n><button data-lang="fr" class="${window.I18N && I18N.langue() === "fr" ? "on" : ""}">Français</button><button data-lang="en" class="${window.I18N && I18N.langue() === "en" ? "on" : ""}">English</button></div>
       ${APP.marque(true, APP.slogan)}
       <h2>Bienvenue</h2><p class="mut">Un seul compte, avec ou sans Internet. Avec la sauvegarde en ligne activée, retrouvez vos dossiers sur tous vos postes.</p>
-      <div class="ltabs"><button data-t="in">Se connecter</button>${APP.webFerme() ? "" : `<button data-t="new">Créer un compte</button>`}</div>
+      <div class="ltabs"><button data-t="in">Se connecter</button>${APP.webFerme() || ACCES.surTelephone() ? "" : `<button data-t="new">Créer un compte</button>`}</div>
       <form data-p="in" autocomplete="on">${comptes.length > 1 ? `<div class="lcpt">${comptes.map(c => `<button type="button" class="${c.email === dernier ? "on" : ""}" data-em="${U.esc(c.email)}"><span class="av">${U.esc((c.nom || c.email).split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</span><span><b>${U.esc(c.nom || c.email)}</b><small>${U.esc(c.email)}</small></span></button>`).join("")}</div>` : ""}
         <div class="fg">${U.field({ k: "email", l: "E-mail", v: dernier, w: "full" })}${U.field({ k: "mdp", l: "Mot de passe", t: "pwd", w: "full" })}${srv}</div><p class="mut sm"><a href="#" data-act="forgot">Mot de passe oublié ?</a></p>
         ${U.btn("Se connecter", "pri wide", "in")}<div class="merr" id="lerr"></div>
@@ -215,10 +217,12 @@
       const orphelins = Object.values(S.app.dossiers).filter(m => !m.compte);
       if (orphelins.length && await U.confirm(orphelins.length + " dossier(s) créé(s) sans compte sur ce poste (" + orphelins.map(m => m.nom).slice(0, 3).join(", ") + (orphelins.length > 3 ? "…" : "") + "). Les rattacher à votre compte " + sess.email + " ?", "Rattacher")) { orphelins.forEach(m => m.compte = sess.email); await S.saveApp(); }
       if (sess.compte) { try { await Promise.race([SYNC.licenceDuCompte(), new Promise(r => setTimeout(r, 5000))]); } catch (e) {} }
+      ACCES.declarer().catch(e => console.warn("Déclaration du PC", e.message));
+      if (!(await ACCES.garde())) return;
       await APP.ecranDossiers(); if (sess.info) U.toast(sess.info, "info");
     };
     const occupe = (b, oui) => { b.disabled = oui; b.dataset.txt = b.dataset.txt || b.textContent; b.textContent = oui ? "Patientez…" : b.dataset.txt; };
-    root.onkeydown = e => { if (e.key === "Enter" && e.target.closest("[data-p]")) { e.preventDefault(); const f = e.target.closest("[data-p]"); f.querySelector("[data-act]").click(); } };
+    root.onkeydown = e => { if (e.key === "Enter" && e.target.closest("[data-p]")) { e.preventDefault(); const f = e.target.closest("[data-p]"); f.querySelector("button.pri[data-act]").click(); } }; // pas le lien « Mot de passe oublié », placé avant
     root.onclick = async e => {
       const t = e.target.closest("[data-t]"); if (t) return voir(t.dataset.t);
       const em = e.target.closest("[data-em]"); if (em) { U.$$("[data-em]").forEach(x => x.classList.toggle("on", x === em)); U.$('[data-p=in] [name=email]').value = em.dataset.em; U.$('[data-p=in] [name=mdp]').focus(); return; }
@@ -346,10 +350,12 @@
       const demandes = data.demandes_suppression || [];
       licences = []; try { licences = (await SYNC.admin("licences")).licences || []; } catch (e) { console.warn("Licences", e.message); }
       let cx = null; try { cx = (await SYNC.admin("connexions")).connexions || []; } catch (e) { console.warn("Connexions", e.message); }
+      let inst = null; try { inst = await SYNC.admin("installations"); } catch (e) { console.warn("Installations", e.message); }
       fils = []; try { fils = (await SYNC.admin("assistance")).liste || []; } catch (e) { console.warn("Assistance", e.message); }
       const attente = fils.filter(x => x.etat === "humain").length, LE = { ia: "Réponse IA", humain: "À traiter", repondu: "Répondu", regle: "Réglé" };
       content.innerHTML = (fils.length ? `<div class="card"><div class="ch">Assistance (${attente} à traiter)</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>Reçu le</th><th>Compte</th><th>Dernier message</th><th>État</th><th></th></tr></thead><tbody>${fils.slice(0, 30).map(x => { const m = x.messages.filter(y => y.de === "client").pop() || {}; return `<tr style="${x.etat === "humain" ? "" : "opacity:.6"}"><td>${new Date(x.maj_le).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td>${U.esc(x.email)}</td><td style="white-space:normal;min-width:240px">${U.esc(String(m.t || "").slice(0, 160))}</td><td>${U.pill(LE[x.etat])}</td><td class="r"><button class="b ${x.etat === "humain" ? "pri" : "sec"} sm" data-fil="${+x.id}">${x.etat === "humain" ? "Répondre" : "Ouvrir"}</button></td></tr>`; }).join("")}</tbody></table></div></div>` : "") + (cx && cx.length ? `<div class="card"><div class="ch">Connexions suspectes des 30 derniers jours (${cx.length})</div><p class="mut sm">Le titulaire du compte est averti dans l'application. « Signalée » : il a répondu que ce n'était pas lui ; proposez-lui un nouveau mot de passe et la double authentification.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Compte</th><th>Le</th><th>Appareil</th><th>Adresse IP</th><th>Motif</th><th>État</th></tr></thead><tbody>${cx.map(c => `<tr><td>${U.esc(c.email)}</td><td>${U.esc(new Date(c.debut).toLocaleString("fr-FR"))}</td><td>${U.esc(c.appareil)}</td><td class="mono">${U.esc(c.ip || "—")}</td><td>${U.esc((c.raisons || []).join(" · "))}</td><td>${U.pill(c.etat === "signalee" ? "Signalée" : "À vérifier")}</td></tr>`).join("")}</tbody></table></div></div>` : "") + `<div class="card"><div class="fg" style="align-items:end">${U.field({ k: "q", l: "Rechercher un compte ou un dossier (e-mail, nom)", v: nav.q, w: "half" })}<div class="actions" style="grid-column:span 2">${U.btn("Rechercher", "pri", "chercher")}${U.btn("← Page précédente", "sec", "precedente")}<span class="mut sm" style="align-self:center">Page ${nav.page + 1} / ${pages} · ${totU} compte(s), ${totD} dossier(s)</span>${U.btn("Page suivante →", "sec", "suivante")}</div></div></div>
-        <div class="card"><div class="ch">Utilisateurs (${totU})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}<br>${lim(u)}</td><td class="r"><div class="acts"><button class="b pri sm" data-limites="${U.esc(u.email)}">Appareils, utilisateurs, entités</button> <button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button> <button class="b pri sm" data-lic="${U.esc(u.email)}">Créer une licence</button></div></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
+        <div class="card"><div class="ch">Utilisateurs (${totU})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}<br>${lim(u)}</td><td class="r"><div class="acts"><button class="b pri sm" data-limites="${U.esc(u.email)}">Appareils, utilisateurs, entités</button> <button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button> <button class="b pri sm" data-lic="${U.esc(u.email)}">Créer une licence</button>${(window.NEXA_CONFIG.adminEmails || []).includes(String(u.email).toLowerCase()) ? "" : ` <button class="b dan sm" data-suppr-user="${U.esc(u.email)}" data-nb="${+u.dossiers || 0}">Supprimer le compte</button>`}</div></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
+        ${ACCES.carteAdmin(inst)}
         <div class="card"><div class="ch">Licences (${licences.length})</div><p class="mut sm">Une licence créée ici s'active toute seule sur chaque appareil où l'utilisateur se connecte avec cet e-mail (ou avec la clé, sur un poste sans compte).</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Clé</th><th>Titulaire</th><th>Offre</th><th class="r">Appareils</th><th>Fin</th><th>État</th><th></th></tr></thead><tbody>${licences.map(l => `<tr><td class="mono">${U.esc(l.cle)}</td><td>${U.esc(l.email)}</td><td>${U.esc(l.offre)}</td><td class="r">${l.appareils}/${l.postes}</td><td>${l.exp ? U.esc(E.fdate(l.exp)) : "Illimitée"}</td><td>${l.revoquee ? U.pill("Révoquée") : l.exp && l.exp < E.today() ? U.pill("Expiré") : U.pill("Actif")}</td><td class="r">${(l.liste || []).length ? `<button class="b sec sm" data-licapp="${U.esc(l.cle)}">Voir les appareils</button> ` : ""}${l.revoquee ? `<button class="b sec sm" data-licop="retablir" data-cle="${U.esc(l.cle)}">Rétablir</button>` : `<button class="b sec sm" data-licop="liberer" data-cle="${U.esc(l.cle)}">Libérer les appareils</button> <button class="b dan sm" data-licop="revoquer" data-cle="${U.esc(l.cle)}">Révoquer</button>`}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune licence.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Demandes de suppression (${demandes.filter(d => d.statut === "en_attente").length} en attente)</div><p class="mut sm">L'approbation sauvegarde le dossier, puis le supprime du serveur. Les appareils synchronisés effaceront leur copie lors de leur prochaine connexion.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Demandeur</th><th>Demandée le</th><th>État</th><th>Décision</th></tr></thead><tbody>${demandes.map(d => { const statut = { en_attente: "En attente", approuvee: "Approuvée", refusee: "Refusée" }[d.statut] || d.statut; return `<tr><td>${U.esc(d.nom_dossier || d.dossier_id)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.demandeur_email)}</td><td>${U.esc(String(d.demande_le || "").replace("T", " ").slice(0, 16))}</td><td>${U.esc(statut)}</td><td class="r">${d.statut === "en_attente" ? `<button class="b dan sm" data-suppression-decision="refuser" data-id="${U.esc(d.id)}">Refuser</button> <button class="b dan solid sm" data-suppression-decision="approuver" data-id="${U.esc(d.id)}">Approuver et supprimer</button>` : "—"}</td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">Aucune demande.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Dossiers supprimés conservés (${backups.filter(b => b.motif === "suppression").length})</div><p class="mut sm">Chaque dossier supprimé à la demande d'un utilisateur est conservé ici sans limite de durée, avec toutes ses écritures. « Restaurer » le remet en ligne pour son propriétaire, et il revient sur ses appareils.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Supprimé le</th><th class="r">Opérations</th><th>État</th><th></th></tr></thead><tbody>${backups.filter(b => b.motif === "suppression").map(b => `<tr><td>${U.esc(b.nom || b.dossier_id)}</td><td>${U.esc(b.owner_email)}</td><td>${U.esc(String(b.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="r">${b.operations ?? ""}</td><td>${b.existe ? U.pill("Restauré") : U.pill("Supprimé")}</td><td class="r"><button class="b sec sm" data-restore="${U.esc(b.id)}">Restaurer</button></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Aucun dossier supprimé.</td></tr>`}</tbody></table></div></div>
@@ -361,6 +367,7 @@
       const b = e.target.closest("[data-act]");
       if (b && b.dataset.act === "retour") return APP.ecranDossiers();
       if (b && ["chercher", "precedente", "suivante"].includes(b.dataset.act)) { const q = (content.querySelector("[name=q]") || {}).value || ""; if (b.dataset.act === "chercher") { nav.q = q.trim(); nav.page = 0; } else nav.page = Math.max(0, nav.page + (b.dataset.act === "suivante" ? 1 : -1)); return afficher(); }
+      if (await ACCES.clicAdmin(e, afficher)) return;
       const limB = e.target.closest("[data-limites]");
       if (limB) { const em = limB.dataset.limites; const cur = (await SYNC.admin("liste", { q: em, page: 0, taille: 10 })).limites || {}; const l = cur[em] || {}; let ok = false;
         await U.modal({ title: "Limites du compte " + em, sub: "Laissez vide pour garder la limite de l'offre. Les appareils s'appliquent tout de suite aux licences du compte ; utilisateurs et entités sont contrôlés par le serveur.", w: 560,

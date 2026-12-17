@@ -2,7 +2,7 @@
 (function () {
   const E = window.ENGINE;
   const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
-  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso", "recurrences"];
+  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso", "recurrences", "comptesNature"];
   const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
@@ -55,10 +55,10 @@
     if (["ifu", "rccm", "adresse", "tel", "email", "notesFacture", "activite"].some(k => String(d[k] || "").trim())) return true;
     if (d.cloture || d.verrou || d.arrete || Object.keys(d.soldesReleve || {}).length || (d.exercicesClos || []).length || Object.values(d.seq || {}).some(Boolean)) return true;
     if (d.liaison && JSON.stringify(d.liaison) !== JSON.stringify(E.liaisonDefaut(d.ref))) return true;
-    if (d.liaisonsOperation && E.liaisonsOperationDefaut && JSON.stringify(d.liaisonsOperation) !== JSON.stringify(E.liaisonsOperationDefaut(d.ref))) return true;
+    if (d.liaisonsOperation && E.liaisonsOperationDefaut && JSON.stringify({ ...d.liaisonsOperation, achats: E.liaisonsOperation(d, "achats") }) !== JSON.stringify(E.liaisonsOperationDefaut(d.ref))) return true;
     if (d.liaisonIndividuels === false || (d.mode && d.mode !== "entreprise")) return true;
     if (d.bareme && E.baremeDefaut && JSON.stringify(d.bareme) !== JSON.stringify(E.baremeDefaut(d.pays))) return true;
-    if (["fiscal", "extournes", "repartitions", "jrnDefaut"].some(k => d[k] && (Array.isArray(d[k]) ? d[k].length : Object.keys(d[k]).length))) return true;
+    if (["fiscal", "extournes", "repartitions", "jrnDefaut", "comptesNature"].some(k => d[k] && (Array.isArray(d[k]) ? d[k].length : Object.keys(d[k]).length))) return true;
     if (Object.values(d.plan || {}).some(x => x && (x._del || x.perso || x._u))) return true;
     if (Object.values(d.taxes || {}).some(x => x && (x._del || x._u))) return true;
     const userRows = Object.values(d.users || {}).filter(x => x && !x._del);

@@ -156,10 +156,10 @@
   },
   lia(pc) {
     const D = d(); const def = E.liaisonDefaut(D.ref); const types = ["achats", "immobilisations"];
-    const maps = Object.fromEntries(types.map(type => [type, (D.liaisonsOperation && D.liaisonsOperation[type] || E.liaisonsOperationDefaut(D.ref)[type]).map(x => ({ ...x }))]));
+    const maps = Object.fromEntries(types.map(type => [type, E.liaisonsOperation(D, type).map(x => ({ ...x }))]));
     const table = type => `<div class="tscroll"><table class="t ed"><thead><tr><th>Catégorie d'opération</th><th>Compte automatique</th><th></th></tr></thead><tbody data-maps="${type}"></tbody></table></div><div class="actions">${U.btn("Ajouter une catégorie", "ghost sm", "addmap")}</div>`;
     const renderRows = type => { const body = pc.querySelector(`[data-maps="${type}"]`); if (!body) return; body.innerHTML = maps[type].map((x, i) => `<tr data-map-id="${U.esc(x.id || "")}"><td><input class="cell w" data-map-name value="${U.esc(x.nom || "")}"></td><td><input class="cell mono" data-map-account list="dl-comptes" value="${U.esc(x.compte || "")}"></td><td><button class="xbtn" data-rmmap="${type}:${i}" title="Supprimer">✕</button></td></tr>`).join("") || `<tr><td colspan="3" class="mut c">Aucune catégorie définie.</td></tr>`; };
-    const readRows = type => [...pc.querySelectorAll(`[data-maps="${type}"] tr[data-map-id]`)].map(tr => ({ id: tr.dataset.mapId || E.uid(), nom: tr.querySelector("[data-map-name]").value.trim(), compte: tr.querySelector("[data-map-account]").value.trim() }));
+    const readRows = type => [...pc.querySelectorAll(`[data-maps="${type}"] tr[data-map-id]`)].map(tr => ({ id: tr.dataset.mapId || E.uid(), nom: tr.querySelector("[data-map-name]").value.trim(), compte: tr.querySelector("[data-map-account]").value.trim(), v: 2 }));
     pc.innerHTML = `<div class="card form"><p class="mut">Comptes utilisés pour générer automatiquement les écritures (factures, règlements, paie, amortissements, stock, taxes et devises). Les valeurs par défaut sont adaptées au référentiel ${U.esc(D.ref)}.</p><div class="fg">${E.LIAISON_NOMS.map((n, i) => U.field({ k: "l" + i, l: n, t: "compte", v: (D.liaison || [])[i] || def[i] })).join("")}</div>
       <details><summary>Catégories d'achats et de dépenses (maximum 20)</summary>${table("achats")}</details>
       <details><summary>Catégories d'immobilisations (maximum 20)</summary>${table("immobilisations")}</details>

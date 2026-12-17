@@ -21,7 +21,7 @@
     host.innerHTML = A.entete("Saisie rapide", "Une dépense ou une recette : l'écriture est passée pour vous", "") +
       `<div class="qs card"><div class="qsens"><button class="${st.sens === "dep" ? "on dep" : ""}" data-sens="dep">− Dépense</button><button class="${st.sens === "rec" ? "on rec" : ""}" data-sens="rec">+ Recette</button></div>
       <label class="qlab">Montant (${U.esc(D.devise)})</label><input class="qmt" name="mt" inputmode="decimal" autocomplete="off" placeholder="0">
-      <label class="qlab">${st.sens === "dep" ? "Pour quoi ?" : "Quelle recette ?"}</label><div class="qnat">${nat.map(([l, c, id], i) => `<button data-nat="${U.esc(id)}" data-compte="${U.esc(c)}" data-nom="${U.esc(l)}" class="${i === 0 ? "on" : ""}">${U.esc(l)}</button>`).join("")}<button data-nat="" data-compte="" data-nom="" class="${nat.length ? "" : "on"}">Autre…</button></div>
+      <label class="qlab">${st.sens === "dep" ? "Pour quoi ?" : "Quelle recette ?"}</label><div class="qnat">${nat.map(([l, c, id], i) => `<button data-nat="${U.esc(id)}" data-compte="${U.esc(c)}" data-nom="${U.esc(l)}" class="${i === 0 ? "on" : ""}">${U.esc(l)}</button>`).join("")}<button data-nat="" data-compte="" data-nom="" class="${nat.length ? "" : "on"}">Autre…</button></div>${st.sens === "dep" && window.PRESTATIONS && PRESTATIONS.disponible(D) ? `<button type="button" class="ref-add" data-qs-create="prestation">Chercher dans le catalogue des prestations</button>` : ""}
       <div class="qautre" style="${nat.length ? "display:none" : ""}"><label class="qlab">Compte</label><div class="ref-input"><input name="cpt" list="dl-comptes" class="mono" autocomplete="off" placeholder="N° de compte"><button type="button" class="ref-add" data-qs-create="compte" title="Créer un compte sans quitter la saisie">+ Créer</button></div></div>
       <label class="qlab">${st.sens === "dep" ? "Payé par" : "Encaissé sur"}</label><div class="qnat qtre">${tre.map((t, i) => `<button data-tre="${U.esc(t.v)}" class="${i === 0 ? "on" : ""}">${U.esc(t.t)}</button>`).join("")}</div><button type="button" class="ref-add" data-qs-create="treso">+ Créer un compte de trésorerie</button>
       <div class="fg"><div class="f half"><label>Date</label><input type="date" name="date" value="${P.qsDate(D)}"></div><div class="f half"><label>Libellé (facultatif)</label><input name="lib" autocomplete="off" placeholder="ex. Carburant moto"></div><div class="f half"><label>N° de la pièce justificative (reçu, facture, ticket)</label><input name="ref" autocomplete="off" placeholder="ex. Reçu 0457"></div>
@@ -41,6 +41,9 @@
         const current = q("[name=cpt]").value.trim(), parent = E.compte(D, current) ? current : null;
         value = await P.compteForm(null, { ...(parent ? { parent } : {}), keepParent: true });
         if (value) { nature = ""; q(".qautre").style.display = ""; q("[name=cpt]").value = value; }
+      } else if (b.dataset.qsCreate === "prestation") {
+        const x = await P.prestationChoisir(q("[name=lib]").value.trim());
+        if (x) { host.querySelectorAll("[data-nat]").forEach(y => y.classList.toggle("on", !y.dataset.nat)); nature = ""; nomNat = x.lib; q(".qautre").style.display = ""; q("[name=cpt]").value = x.compte; if (!q("[name=lib]").value.trim()) q("[name=lib]").value = x.lib; }
       } else if (b.dataset.qsCreate === "treso") {
         value = await P.compteForm(null, { prefixe: "5", keepParent: true });
         if (value) { treso = value; drawTreso(); }

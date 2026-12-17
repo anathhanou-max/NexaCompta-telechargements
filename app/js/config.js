@@ -27,3 +27,4 @@ window.NEXA_CONFIG = {
   // clé publique des mises à jour automatiques (la clé privée est dans le secret GitHub NEXA_MAJ_SIGNATURE)
   majCle: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAELQpCbbu6e1duTaJ0TF430978LyNtfyzjQx+hXtQK0kW7EZFIeK3QiZAbT/mshAJqsV+dW5UX+G8Fn8TKXe4o/w==",
 };
+window.NEXA_CONFIG.publie = true;

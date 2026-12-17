@@ -32,7 +32,7 @@
     achats: {
       noms: ["Achats de marchandises","Matières premières","Fournitures de bureau","Carburant","Péages et stationnement","Transport et déplacements","Loyers et locations","Électricité et énergie","Eau","Téléphone et Internet","Entretien et réparations","Salaires","Impôts et taxes","Impôt sur les sociétés","Frais bancaires","Publicité et communication","Honoraires professionnels","Assurances","Frais postaux","Formation"],
       comptes: {
-        SYSCOHADA: ["6011","6021","6055","6042","6181","6181","6226","6052","6051","6281","6241","6611","6411","891","6311","6271","6324","6251","616","6057"],
+        SYSCOHADA: ["6011","6021","6055","6042","6181","6181","6222","6052","6051","6281","6241","6611","6411","891","6311","6271","6324","6251","616","633"],
         PCG: ["607","601","6064","6061","6251","6251","6132","6061","6061","626","615","641","635","695","627","623","6226","616","626","6333"],
         CGNC: ["6111","612","612","612","618","618","613","612","612","613","613","6171","616","670","614","614","613","613","614","613"],
         IFRS: ["607","601","606","606","625","625","613","606","606","626","615","641","635","695","627","623","622","616","626","658"],
@@ -52,7 +52,11 @@
     const r = ref === "PCGMG" ? "PCG" : ["USGAAP","CAGAAP"].includes(ref) ? "IFRS" : ref === "SYCEBNL" ? "SYSCOHADA" : ref;
     return Object.fromEntries(Object.entries(LIAISONS_OPERATION).map(([type, group]) => [type, group.noms.map((nom, i) => ({ id: type + "-" + (i + 1), nom, compte: E.equiv(ref, group.comptes[r]?.[i] || E.liaisonDefaut(ref)[4]) }))]));
   };
-  E.liaisonsOperation = (d, type) => (d.liaisonsOperation && d.liaisonsOperation[type]) || E.liaisonsOperationDefaut(d.ref)[type] || [];
+  // anciens dossiers SYSCOHADA et SYCEBNL : « Formation » pointait sur 6057 (études et prestations) au lieu de 633, « Loyers et locations » sur 6226
+  // (fermages, loyers du foncier) au lieu de 6222 (bâtiments). Corrigé à la lecture ; un choix enregistré ensuite dans les Paramètres (v) est respecté.
+  const LIAISON_CORR = { "Formation|6057": "633", "Loyers et locations|6226": "6222" };
+  E.liaisonsOperation = (d, type) => { const L = (d.liaisonsOperation && d.liaisonsOperation[type]) || E.liaisonsOperationDefaut(d.ref)[type] || [];
+    return type === "achats" && ["SYSCOHADA", "SYCEBNL", undefined, ""].includes(d.ref) ? L.map(x => !x.v && LIAISON_CORR[x.nom + "|" + x.compte] ? { ...x, compte: LIAISON_CORR[x.nom + "|" + x.compte] } : x) : L; };
   // comptes lettrables par défaut : comptes de tiers (fournisseurs, clients, personnel, organismes sociaux, État,
   // associés, débiteurs et créditeurs divers) et virements internes ; jamais les dépréciations ni les régularisations
   const LETTR = {

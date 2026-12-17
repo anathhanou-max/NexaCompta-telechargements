@@ -13,7 +13,6 @@
   U.prix = (xof, dev) => { dev = dev || U.deviseCourante(); const fx = E.fmt(xof, 0) + " F CFA"; if (dev === "XOF" || dev === "XAF") return fx; const v = U.convertirXOF(xof, dev); if (v == null) return fx;
     const fixe = ["KMF", "EUR", "DJF"].includes(dev); return (fixe ? "" : "≈ ") + E.fmt(v, 0) + " " + (SYMB[dev] || dev); };
   // prix local + rappel du montant payé en F CFA
-  U.prixDetail = (xof, dev) => { dev = dev || U.deviseCourante(); const p = U.prix(xof, dev); return dev === "XOF" || dev === "XAF" ? p : p + " (" + E.fmt(xof, 0) + " F CFA)"; };
   U.mz = n => (Math.abs(E.num(n)) < 0.005 ? "" : U.m(n));
   U.d = E.fdate;
   U.$ = (sel, root = document) => root.querySelector(sel);
@@ -151,7 +150,7 @@
       const A = c => c.al === "r" ? "r" : c.al === "c" ? "c" : "";
       let h = "";
       if (cfg.search !== false || cfg.chips) h += `<div class="tbar">${cfg.chips ? `<div class="chips">${cfg.chips.map((c, i) => `<button class="${i === st.chip ? "on" : ""}" data-chip="${i}">${U.esc(c.t)}</button>`).join("")}</div>` : ""}<span class="grow"></span>${cfg.search !== false ? `<input class="fsearch" placeholder="Rechercher…" value="${U.esc(st.q)}" data-q>` : ""}${U.btn("⭳ Excel (CSV)", "ghost", "", "data-csv")}</div>`;
-      h += `<div class="card tcard"><div class="tscroll"><table class="t"><thead><tr>${cfg.multi ? `<th class="ck"><input type="checkbox" data-all></th>` : ""}${cfg.cols.map((c, i) => `<th class="${A(c)}" data-sort="${i}" ${c.w ? `style="width:${c.w}"` : ""}>${U.esc(c.t)}${st.sort === i ? (st.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>`;
+      h += `<div class="card tcard"><div class="tscroll"><table class="t"><thead>${cfg.groupes ? `<tr class="grph">${cfg.multi ? "<th></th>" : ""}${cfg.groupes.map(g => `<th colspan="${g.n}" class="c ${g.t ? "gr" : ""}">${U.esc(g.t || "")}</th>`).join("")}</tr>` : ""}<tr>${cfg.multi ? `<th class="ck"><input type="checkbox" data-all></th>` : ""}${cfg.cols.map((c, i) => `<th class="${A(c)}" data-sort="${i}" ${c.w ? `style="width:${c.w}"` : ""}>${U.esc(c.t)}${st.sort === i ? (st.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>`;
       if (!slice.length) h += `<tr><td class="empty" colspan="${cfg.cols.length + (cfg.multi ? 1 : 0)}">${U.esc(cfg.empty || "Aucune donnée.")}</td></tr>`;
       for (const r of slice) { const id = r[cfg.key || "id"]; h += `<tr data-id="${U.esc(id)}" class="${st.sel.has(String(id)) ? "sel" : ""} ${r._cls || ""}">${cfg.multi ? `<td class="ck"><input type="checkbox" ${st.sel.has(String(id)) ? "checked" : ""} data-ck></td>` : ""}${cfg.cols.map(c => `<td class="${A(c)} ${c.mono ? "mono" : ""}">${c.f ? c.f(r) : U.esc(get(r, c) ?? "")}</td>`).join("")}</tr>`; }
       if (cfg.foot && rows.length) h += `<tr class="tot">${cfg.multi ? "<td></td>" : ""}${cfg.foot(rows).map((x, i) => `<td class="${A(cfg.cols[i] || {})}">${x}</td>`).join("")}</tr>`;
@@ -165,7 +164,7 @@
       if (t.closest("[data-chip]")) { st.chip = +t.closest("[data-chip]").dataset.chip; st.page = 1; render(); return; }
       if (t.closest("th[data-sort]")) { const i = +t.closest("th").dataset.sort; if (st.sort === i) st.dir = -st.dir; else { st.sort = i; st.dir = 1; } render(); return; }
       if (t.closest("[data-pg]")) { st.page = +t.closest("[data-pg]").dataset.pg; render(); return; }
-      if (t.closest("[data-csv]")) { U.csv(cfg.titre || "export", [cfg.cols.map(c => c.t), ...filtered().map(r => cfg.cols.map(c => c.csv ? c.csv(r) : c.f ? String(c.f(r)).replace(/<[^>]+>/g, "") : get(r, c)))]); return; }
+      if (t.closest("[data-csv]")) { U.csv(cfg.titre || "export", [cfg.csvEntete || cfg.cols.map(c => c.t), ...filtered().map(r => cfg.cols.map(c => c.csv ? c.csv(r) : c.f ? String(c.f(r)).replace(/<[^>]+>/g, "") : get(r, c)))]); return; }
       if (t.matches("[data-all]")) { const rows = filtered(); st.sel = t.checked ? new Set(rows.map(r => String(r[cfg.key || "id"]))) : new Set(); render(); cfg.onSel && cfg.onSel([...st.sel]); return; }
       const tr = t.closest("tr[data-id]"); if (!tr) return;
       const id = tr.dataset.id;
@@ -215,6 +214,8 @@
     return s + "</svg>";
   };
 
+  // solde comptable : jamais de signe, toujours « débiteur » ou « créditeur »
+  U.dc = x => Math.abs(x) < 0.005 ? "0" : U.m(Math.abs(x)) + (x > 0 ? " D" : " C");
   // ---------- liste des comptes (autocomplétion) ----------
   U.majDatalists = () => {
     const d = STORE.cur; if (!d) return;

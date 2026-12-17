@@ -19,13 +19,14 @@
   // menus principaux et leurs sous-menus
   const GROUPES = [
     ["acc", "Tableau de bord", I.acc, null],
-    ["cpt", "Comptabilité", I.cpt, [["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["ran", "Reports à nouveau"], ["clo", "Clôture"], ["cso", "Consolidation"], ["txt", "Textes de référence"]]],
+    ["cpt", "Comptabilité", I.cpt, [["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["rep", "Opérations mensuelles"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["ran", "Reports à nouveau"], ["clo", "Clôture"], ["cso", "Consolidation"], ["txt", "Textes de référence"]]],
     ["com", "Ventes et achats", I.com, [["ven", "Ventes"], ["ach", "Achats"], ["tie", "Clients et fournisseurs"], ["fne", "Facture normalisée (e-MECeF)"]]],
     ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et pointage"], ["rap", "Rapprochement bancaire"]]],
     ["ges", "Gestion", I.ges, [["stk", "Stock"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
-    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"]]],
+    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["cor", "Corbeille"]]],
+    ["aid", "Assistance", "M12 21a9 9 0 1 0-8-4.9L3 21l4.9-1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4M12 16.2v.1", null],
   ];
   const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
   APP.GROUPES = GROUPES;
@@ -39,15 +40,15 @@
   APP.ROLES = ROLES;
   const ACCES = {
     "Propriétaire": "*", "Administrateur": "*",
-    "Comptable": ["acc", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud"],
+    "Comptable": ["acc", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud"],
     "Aide-comptable": ["acc", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp"],
     "Responsable projets": ["acc", "txt", "prj", "pbl", "pbu", "pdp", "pfo", "gl", "syn", "bud", "ana"],
     "Caissier": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "bnq", "rap", "tie", "syn"],
     "Gestionnaire paie": ["acc", "txt", "pai", "tie", "syn", "dec"],
-    "Auditeur": ["acc", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
+    "Auditeur": ["acc", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
   };
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
-  APP.peut = page => { const a = ACCES[APP.role()]; return a === "*" || (a || []).includes(page); };
+  APP.peut = page => { if (page === "aid") return true; const a = ACCES[APP.role()]; return a === "*" || (a || []).includes(page); };
   APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier"].includes(APP.role());
   APP.DUREE_ESSAI = 30; // période d'essai gratuite : 1 mois
   // rôle Auditeur, ou exercice clos ouvert en consultation
@@ -121,10 +122,39 @@
   APP.finSplash = () => { const sp = document.getElementById("splash"); if (!sp || sp.classList.contains("out")) return; const reste = Math.max(0, 1300 - (performance.now() - (window.__t0 || 0))); setTimeout(() => { sp.classList.add("out"); setTimeout(() => sp.remove(), 500); }, reste); };
   // raccourci « Scanner une pièce » (Windows, Android, application web installée)
   APP.allerScanner = () => { if (S.cur && !S.consultation) location.hash = "#/scan"; else { APP._ouvrirSur = "scan"; if (S.cur) APP.ouvrirDossier(S.cur.id); } };
+  // ---------- NexaCompta s'utilise installé (Windows, Android) ----------
+  // La version publiée en ligne ne sert plus qu'aux mises à jour des logiciels installés : un navigateur vidé ou une fenêtre privée
+  // comptait comme un nouvel appareil. Les données déjà saisies dans un navigateur restent récupérables (connexion, puis sauvegarde).
+  const DEPOT = () => "https://github.com/" + ((window.NEXA_CONFIG || {}).depotVersions || "anathhanou-max/NexaCompta-telechargements") + "/releases/latest/download/";
+  APP.webFerme = () => /^https?:$/.test(location.protocol) && !(window.NATIF && NATIF.installee()) && !window.nexaNatif && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const boutonsInstaller = () => `<div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0"><a class="b pri" href="${DEPOT()}NexaCompta-Windows.exe">Télécharger pour Windows</a><a class="b sec" href="${DEPOT()}NexaCompta-Android.apk">Télécharger pour Android</a></div>`;
+  const cadreWeb = corps => { document.body.className = "login-mode"; U.$("#root").innerHTML = `<div class="login"><div class="lgl">${APP.marque(true, APP.slogan)}${corps}</div><div class="lgr"><h3>Installé sur votre appareil</h3><ul><li>Vos données restent sur votre ordinateur ou votre téléphone</li><li>Vous travaillez avec ou sans Internet</li><li>Les mises à jour s'installent toutes seules</li><li>Chaque appareil est compté dans votre licence</li></ul></div></div>`; };
+  APP.ecranInstaller = () => {
+    APP._recup = false; const n = Object.keys(S.app.dossiers || {}).length;
+    cadreWeb(`<h2>Installez NexaCompta</h2><p>NexaCompta ne s'utilise plus dans le navigateur. Installez-le, puis connectez-vous avec le même compte.</p>${boutonsInstaller()}<p class="mut sm">Windows 10 et plus · Android 7 et plus</p>
+      ${n ? `<div class="banner warn" style="display:block"><b>Des données se trouvent dans ce navigateur.</b><br>Récupérez-les avant de le vider : connectez-vous, puis téléchargez une sauvegarde de chaque dossier.<div style="margin-top:10px">${U.btn("Récupérer mes données", "sec", "recup")}</div></div>` : ""}`);
+    U.$("#root").onclick = e => { if (!e.target.closest("[data-act=recup]")) return; e.preventDefault(); APP._recup = true; if (S.session && S.session.compte) APP.ecranRecuperation(); else APP.ecranConnexion("in"); };
+  };
+  APP.ecranRecuperation = () => {
+    const L = S.listeDossiers();
+    cadreWeb(`<h2>Récupérer mes données</h2><ol class="etapes"><li>Téléchargez la sauvegarde de chaque dossier.</li><li>Installez NexaCompta et connectez-vous avec le même compte.</li><li>Cliquez sur <b>Restaurer une sauvegarde</b>. Un dossier déjà sauvegardé en ligne revient tout seul.</li></ol>
+      ${L.map(m => `<div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--bd,#dde5ef)"><b>${U.esc(m.nom)}</b><button class="b sec sm" data-exp="${U.esc(m.id)}">Télécharger la sauvegarde</button></div>`).join("") || `<p class="empty">Aucun dossier de ce compte dans ce navigateur.</p>`}${boutonsInstaller()}<p class="mut sm"><a href="#" data-act="quitter">Utiliser un autre compte</a></p>`);
+    U.$("#root").onclick = async e => {
+      if (e.target.closest("[data-act=quitter]")) { e.preventDefault(); S.session = null; S.app.session = null; await S.saveApp(); return APP.ecranConnexion("in"); }
+      const b = e.target.closest("[data-exp]"); if (!b) return; b.disabled = true;
+      try {
+        await S.ouvrir(b.dataset.exp); const nom = "NexaCompta_" + S.cur.nom + "_" + E.today() + ".json"; const txt = S.exporter(); await S.fermer();
+        await NATIF.enregistrer(new Blob([txt], { type: "application/json" }), nom); b.textContent = "Sauvegarde téléchargée";
+      } catch (ex) { U.toast("Sauvegarde impossible : " + ex.message, "err"); }
+      b.disabled = false;
+    };
+  };
   APP.boot = async () => {
     if (location.hash.startsWith("#/scan")) APP._ouvrirSur = "scan";
     window.__t0 = performance.now();
-    await S.init(); await L.controler().catch(e => console.warn("Contrôle de la licence", e.message));
+    await S.init();
+    if (APP.webFerme()) { document.addEventListener("submit", e => e.preventDefault()); S.session = S.app.session || null; return APP.ecranInstaller(); }
+    await L.controler().catch(e => console.warn("Contrôle de la licence", e.message));
     if (window.ESSAI) {
       await ESSAI.consolider().catch(e => console.error("Consolidation de l'essai impossible", e));
       try { await ESSAI.serveur(); S.app.essaiErreur = ""; }
@@ -163,7 +193,7 @@
       <div class="langsel" data-noi18n><button data-lang="fr" class="${window.I18N && I18N.langue() === "fr" ? "on" : ""}">Français</button><button data-lang="en" class="${window.I18N && I18N.langue() === "en" ? "on" : ""}">English</button></div>
       ${APP.marque(true, APP.slogan)}
       <h2>Bienvenue</h2><p class="mut">Un seul compte, avec ou sans Internet. Avec la sauvegarde en ligne activée, retrouvez vos dossiers sur tous vos postes.</p>
-      <div class="ltabs"><button data-t="in">Se connecter</button><button data-t="new">Créer un compte</button></div>
+      <div class="ltabs"><button data-t="in">Se connecter</button>${APP.webFerme() ? "" : `<button data-t="new">Créer un compte</button>`}</div>
       <form data-p="in" autocomplete="on">${comptes.length > 1 ? `<div class="lcpt">${comptes.map(c => `<button type="button" class="${c.email === dernier ? "on" : ""}" data-em="${U.esc(c.email)}"><span class="av">${U.esc((c.nom || c.email).split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</span><span><b>${U.esc(c.nom || c.email)}</b><small>${U.esc(c.email)}</small></span></button>`).join("")}</div>` : ""}
         <div class="fg">${U.field({ k: "email", l: "E-mail", v: dernier, w: "full" })}${U.field({ k: "mdp", l: "Mot de passe", t: "pwd", w: "full" })}${srv}</div><p class="mut sm"><a href="#" data-act="forgot">Mot de passe oublié ?</a></p>
         ${U.btn("Se connecter", "pri wide", "in")}<div class="merr" id="lerr"></div>
@@ -238,6 +268,7 @@
     return `<div class="banner info">La sauvegarde en ligne de votre compte n'est pas encore active sur ce poste${navigator.onLine ? "" : " (pas de connexion Internet)"}. ${navigator.onLine ? `<a href="#" data-act="activer">Activer maintenant</a>` : ""}</div>`;
   };
   APP.ecranDossiers = async () => {
+    if (APP.webFerme()) return APP._recup ? APP.ecranRecuperation() : APP.ecranInstaller();
     document.body.className = "login-mode"; APP._surLicence = false;
     try { await SYNC.appliquerSuppressionsApprouvees(); S.app.suppressionErreur = ""; }
     catch (e) { S.app.suppressionErreur = e.message; console.error("Vérification des suppressions approuvées impossible", e); }
@@ -304,7 +335,7 @@
     const root = U.$("#root");
     root.innerHTML = `<div class="dossiers"><div class="ph"><div>${APP.marque(true, "Administration")}<h1 style="margin-top:18px">Gestion des comptes et sauvegardes</h1><p>Comptes en ligne, dossiers et restauration</p></div><div class="tbtns">${U.btn("← Mes dossiers", "sec", "retour")}${U.btn("Sauvegarder tous les dossiers", "pri", "backup")}</div></div><div id="admin-status" class="mut">Chargement…</div><div id="admin-content"></div></div>`;
     const status = root.querySelector("#admin-status"), content = root.querySelector("#admin-content");
-    let users = []; const nav = { q: "", page: 0, taille: 50 };
+    let users = [], licences = [], fils = []; const nav = { q: "", page: 0, taille: 50 };
     const afficher = async () => {
       status.textContent = "Chargement…";
       const data = await SYNC.admin("liste", { q: nav.q, page: nav.page, taille: nav.taille });
@@ -313,11 +344,13 @@
       const lim = u => { const l = LIM[u.email] || {}; const f = (v, d) => v == null ? d : v; return `<small>${l.appareils ?? 0}/${f(l.postes, l.licence_postes ?? "—")} appareils · ${l.nb_utilisateurs ?? 0}/${f(l.utilisateurs, "∞")} utilisateurs · ${l.nb_entites ?? 0}/${f(l.entites, "offre")} entités</small>`; };
       const dossiers = data.dossiers || [], backups = data.sauvegardes || [];
       const demandes = data.demandes_suppression || [];
-      let licences = []; try { licences = (await SYNC.admin("licences")).licences || []; } catch (e) { console.warn("Licences", e.message); }
+      licences = []; try { licences = (await SYNC.admin("licences")).licences || []; } catch (e) { console.warn("Licences", e.message); }
       let cx = null; try { cx = (await SYNC.admin("connexions")).connexions || []; } catch (e) { console.warn("Connexions", e.message); }
-      content.innerHTML = (cx && cx.length ? `<div class="card"><div class="ch">Connexions suspectes des 30 derniers jours (${cx.length})</div><p class="mut sm">Le titulaire du compte est averti dans l'application. « Signalée » : il a répondu que ce n'était pas lui ; proposez-lui un nouveau mot de passe et la double authentification.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Compte</th><th>Le</th><th>Appareil</th><th>Adresse IP</th><th>Motif</th><th>État</th></tr></thead><tbody>${cx.map(c => `<tr><td>${U.esc(c.email)}</td><td>${U.esc(new Date(c.debut).toLocaleString("fr-FR"))}</td><td>${U.esc(c.appareil)}</td><td class="mono">${U.esc(c.ip || "—")}</td><td>${U.esc((c.raisons || []).join(" · "))}</td><td>${U.pill(c.etat === "signalee" ? "Signalée" : "À vérifier")}</td></tr>`).join("")}</tbody></table></div></div>` : "") + `<div class="card"><div class="fg" style="align-items:end">${U.field({ k: "q", l: "Rechercher un compte ou un dossier (e-mail, nom)", v: nav.q, w: "half" })}<div class="actions" style="grid-column:span 2">${U.btn("Rechercher", "pri", "chercher")}${U.btn("← Page précédente", "sec", "precedente")}<span class="mut sm" style="align-self:center">Page ${nav.page + 1} / ${pages} · ${totU} compte(s), ${totD} dossier(s)</span>${U.btn("Page suivante →", "sec", "suivante")}</div></div></div>
+      fils = []; try { fils = (await SYNC.admin("assistance")).liste || []; } catch (e) { console.warn("Assistance", e.message); }
+      const attente = fils.filter(x => x.etat === "humain").length, LE = { ia: "Réponse IA", humain: "À traiter", repondu: "Répondu", regle: "Réglé" };
+      content.innerHTML = (fils.length ? `<div class="card"><div class="ch">Assistance (${attente} à traiter)</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>Reçu le</th><th>Compte</th><th>Dernier message</th><th>État</th><th></th></tr></thead><tbody>${fils.slice(0, 30).map(x => { const m = x.messages.filter(y => y.de === "client").pop() || {}; return `<tr style="${x.etat === "humain" ? "" : "opacity:.6"}"><td>${new Date(x.maj_le).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td>${U.esc(x.email)}</td><td style="white-space:normal;min-width:240px">${U.esc(String(m.t || "").slice(0, 160))}</td><td>${U.pill(LE[x.etat])}</td><td class="r"><button class="b ${x.etat === "humain" ? "pri" : "sec"} sm" data-fil="${+x.id}">${x.etat === "humain" ? "Répondre" : "Ouvrir"}</button></td></tr>`; }).join("")}</tbody></table></div></div>` : "") + (cx && cx.length ? `<div class="card"><div class="ch">Connexions suspectes des 30 derniers jours (${cx.length})</div><p class="mut sm">Le titulaire du compte est averti dans l'application. « Signalée » : il a répondu que ce n'était pas lui ; proposez-lui un nouveau mot de passe et la double authentification.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Compte</th><th>Le</th><th>Appareil</th><th>Adresse IP</th><th>Motif</th><th>État</th></tr></thead><tbody>${cx.map(c => `<tr><td>${U.esc(c.email)}</td><td>${U.esc(new Date(c.debut).toLocaleString("fr-FR"))}</td><td>${U.esc(c.appareil)}</td><td class="mono">${U.esc(c.ip || "—")}</td><td>${U.esc((c.raisons || []).join(" · "))}</td><td>${U.pill(c.etat === "signalee" ? "Signalée" : "À vérifier")}</td></tr>`).join("")}</tbody></table></div></div>` : "") + `<div class="card"><div class="fg" style="align-items:end">${U.field({ k: "q", l: "Rechercher un compte ou un dossier (e-mail, nom)", v: nav.q, w: "half" })}<div class="actions" style="grid-column:span 2">${U.btn("Rechercher", "pri", "chercher")}${U.btn("← Page précédente", "sec", "precedente")}<span class="mut sm" style="align-self:center">Page ${nav.page + 1} / ${pages} · ${totU} compte(s), ${totD} dossier(s)</span>${U.btn("Page suivante →", "sec", "suivante")}</div></div></div>
         <div class="card"><div class="ch">Utilisateurs (${totU})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}<br>${lim(u)}</td><td class="r"><div class="acts"><button class="b pri sm" data-limites="${U.esc(u.email)}">Appareils, utilisateurs, entités</button> <button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button> <button class="b pri sm" data-lic="${U.esc(u.email)}">Créer une licence</button></div></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
-        <div class="card"><div class="ch">Licences (${licences.length})</div><p class="mut sm">Une licence créée ici s'active toute seule sur chaque appareil où l'utilisateur se connecte avec cet e-mail (ou avec la clé, sur un poste sans compte).</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Clé</th><th>Titulaire</th><th>Offre</th><th class="r">Appareils</th><th>Fin</th><th>État</th><th></th></tr></thead><tbody>${licences.map(l => `<tr><td class="mono">${U.esc(l.cle)}</td><td>${U.esc(l.email)}</td><td>${U.esc(l.offre)}</td><td class="r">${l.appareils}/${l.postes}</td><td>${l.exp ? U.esc(E.fdate(l.exp)) : "Illimitée"}</td><td>${l.revoquee ? U.pill("Révoquée") : l.exp && l.exp < E.today() ? U.pill("Expiré") : U.pill("Actif")}</td><td class="r">${l.revoquee ? `<button class="b sec sm" data-licop="retablir" data-cle="${U.esc(l.cle)}">Rétablir</button>` : `<button class="b sec sm" data-licop="liberer" data-cle="${U.esc(l.cle)}">Libérer les appareils</button> <button class="b dan sm" data-licop="revoquer" data-cle="${U.esc(l.cle)}">Révoquer</button>`}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune licence.</td></tr>`}</tbody></table></div></div>
+        <div class="card"><div class="ch">Licences (${licences.length})</div><p class="mut sm">Une licence créée ici s'active toute seule sur chaque appareil où l'utilisateur se connecte avec cet e-mail (ou avec la clé, sur un poste sans compte).</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Clé</th><th>Titulaire</th><th>Offre</th><th class="r">Appareils</th><th>Fin</th><th>État</th><th></th></tr></thead><tbody>${licences.map(l => `<tr><td class="mono">${U.esc(l.cle)}</td><td>${U.esc(l.email)}</td><td>${U.esc(l.offre)}</td><td class="r">${l.appareils}/${l.postes}</td><td>${l.exp ? U.esc(E.fdate(l.exp)) : "Illimitée"}</td><td>${l.revoquee ? U.pill("Révoquée") : l.exp && l.exp < E.today() ? U.pill("Expiré") : U.pill("Actif")}</td><td class="r">${(l.liste || []).length ? `<button class="b sec sm" data-licapp="${U.esc(l.cle)}">Voir les appareils</button> ` : ""}${l.revoquee ? `<button class="b sec sm" data-licop="retablir" data-cle="${U.esc(l.cle)}">Rétablir</button>` : `<button class="b sec sm" data-licop="liberer" data-cle="${U.esc(l.cle)}">Libérer les appareils</button> <button class="b dan sm" data-licop="revoquer" data-cle="${U.esc(l.cle)}">Révoquer</button>`}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune licence.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Demandes de suppression (${demandes.filter(d => d.statut === "en_attente").length} en attente)</div><p class="mut sm">L'approbation sauvegarde le dossier, puis le supprime du serveur. Les appareils synchronisés effaceront leur copie lors de leur prochaine connexion.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Demandeur</th><th>Demandée le</th><th>État</th><th>Décision</th></tr></thead><tbody>${demandes.map(d => { const statut = { en_attente: "En attente", approuvee: "Approuvée", refusee: "Refusée" }[d.statut] || d.statut; return `<tr><td>${U.esc(d.nom_dossier || d.dossier_id)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.demandeur_email)}</td><td>${U.esc(String(d.demande_le || "").replace("T", " ").slice(0, 16))}</td><td>${U.esc(statut)}</td><td class="r">${d.statut === "en_attente" ? `<button class="b dan sm" data-suppression-decision="refuser" data-id="${U.esc(d.id)}">Refuser</button> <button class="b dan solid sm" data-suppression-decision="approuver" data-id="${U.esc(d.id)}">Approuver et supprimer</button>` : "—"}</td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">Aucune demande.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Dossiers supprimés conservés (${backups.filter(b => b.motif === "suppression").length})</div><p class="mut sm">Chaque dossier supprimé à la demande d'un utilisateur est conservé ici sans limite de durée, avec toutes ses écritures. « Restaurer » le remet en ligne pour son propriétaire, et il revient sur ses appareils.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Supprimé le</th><th class="r">Opérations</th><th>État</th><th></th></tr></thead><tbody>${backups.filter(b => b.motif === "suppression").map(b => `<tr><td>${U.esc(b.nom || b.dossier_id)}</td><td>${U.esc(b.owner_email)}</td><td>${U.esc(String(b.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="r">${b.operations ?? ""}</td><td>${b.existe ? U.pill("Restauré") : U.pill("Supprimé")}</td><td class="r"><button class="b sec sm" data-restore="${U.esc(b.id)}">Restaurer</button></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Aucun dossier supprimé.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Dossiers en ligne (${totD})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Pays</th><th>Créé le</th><th class="r">Opérations</th></tr></thead><tbody>${dossiers.map(d => `<tr><td>${U.esc(d.nom)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.pays || "—")}</td><td>${U.esc(String(d.cree_le || "").slice(0, 10))}</td><td class="r">${d.operations}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">Aucun dossier en ligne.</td></tr>`}</tbody></table></div></div>
@@ -345,15 +378,31 @@
       }
       const lic = e.target.closest("[data-lic]");
       if (lic) {
-        let cree = null;
+        let cree = null; const actives = licences.filter(l => l.email === lic.dataset.lic && !l.revoquee && !(l.exp && l.exp < E.today()));
         await U.modal({ title: "Créer une licence pour " + lic.dataset.lic, sub: "Elle s'active automatiquement sur les appareils de ce compte dès leur prochaine connexion", w: 560,
           fields: [{ k: "offre", l: "Offre", t: "sel", o: ["Illimitée", "Essentiel", "Entreprise", "Expert", "Solo", "Pro", "Cabinet", "Projets"].map(v => ({ v, t: v })), v: "Illimitée", w: "half" },
             { k: "postes", l: "Nombre d'appareils (vide = celui de l'offre)", t: "num", v: "", w: "half" },
-            { k: "duree", l: "Durée", t: "sel", o: [{ v: "", t: "Illimitée (sans fin)" }, { v: "30", t: "1 mois" }, { v: "90", t: "3 mois" }, { v: "182", t: "6 mois" }, { v: "365", t: "1 an" }, { v: "730", t: "2 ans" }], v: "", w: "half" }],
+            { k: "duree", l: "Durée", t: "sel", o: [{ v: "", t: "Illimitée (sans fin)" }, { v: "30", t: "1 mois" }, { v: "90", t: "3 mois" }, { v: "182", t: "6 mois" }, { v: "365", t: "1 an" }, { v: "730", t: "2 ans" }], v: "", w: "half" },
+            ...(actives.length ? [{ k: "remplacer", l: "Ce compte a déjà " + actives.length + " licence(s) active(s) : " + actives.map(l => l.offre + " (" + l.cle + ")").join(", "), t: "sel", o: [{ v: "oui", t: "Remplacer : révoquer l'ancienne" }, { v: "non", t: "Garder les deux" }], v: "oui", w: "full" }] : [])],
           ok: "Créer et activer",
-          onSave: async v => { try { cree = await SYNC.admin("creer_licence", { email: lic.dataset.lic, offre: v.offre, postes: v.postes || null, jours: v.duree || null }); return true; } catch (ex) { return ex.message; } } });
+          onSave: async v => { try { cree = await SYNC.admin("creer_licence", { email: lic.dataset.lic, offre: v.offre, postes: v.postes || null, jours: v.duree || null }); if (v.remplacer === "oui") for (const l of actives) await SYNC.admin("licence_action", { cle: l.cle, op: "revoquer" }); return true; } catch (ex) { return ex.message; } } });
         if (cree) { await U.alert("Licence créée", `<p>Licence <b>${U.esc(cree.offre)}</b> pour <b>${U.esc(cree.email)}</b> :</p><p class="mono" style="font-size:18px">${U.esc(cree.cle)}</p><p class="mut sm">Elle s'active toute seule quand l'utilisateur se connecte avec cet e-mail. Sur un poste sans compte, il saisit l'e-mail et cette clé dans Licence.</p>`); await afficher(); }
         return;
+      }
+      const licapp = e.target.closest("[data-licapp]");
+      if (licapp) {
+        const lister = () => licences.find(l => l.cle === licapp.dataset.licapp) || { liste: [] }; const l0 = lister();
+        await U.modal({ title: "Appareils de " + l0.email, sub: l0.offre + " · " + l0.cle, w: 640, html: `<div id="licapp">${PAGES.tableAppareils(l0.liste)}</div>`, btns: [["Fermer", "sec", "cancel"]],
+          onOpen: md => md.querySelector("#licapp").onclick = ev => APP.action(async () => { const b = ev.target.closest("[data-liberer]"); if (!b) return; if (!(await U.confirm("Libérer « " + b.dataset.nom + " » ? Les autres appareils restent actifs.", "Libérer"))) return; await SYNC.admin("liberer_appareil", { cle: l0.cle, poste: b.dataset.liberer }); await afficher(); md.querySelector("#licapp").innerHTML = PAGES.tableAppareils(lister().liste); U.toast("Appareil libéré."); }) });
+        return;
+      }
+      const fl = e.target.closest("[data-fil]");
+      if (fl) {
+        const x = fils.find(y => y.id === +fl.dataset.fil); const repondre = async (md, regle) => { await SYNC.admin("assistance_repondre", { id: x.id, reponse: md.querySelector("[name=reponse]").value.trim(), regle }); };
+        const v = await U.modal({ title: "Question de " + x.email, sub: [x.version, x.plateforme, x.page].filter(Boolean).join(" · "), w: 680, html: `<div class="aidm" style="max-height:44vh">${PAGES.bulles(x.messages, true)}</div>${(x.erreurs || []).length ? `<details class="sm"><summary>Erreurs techniques jointes</summary><p class="mut sm">${x.erreurs.map(y => U.esc((y.page || "") + " : " + (y.m || ""))).join("<br>")}</p></details>` : ""}`,
+          fields: [{ k: "reponse", l: "Votre réponse", t: "area", w: "full", ph: "Le client la verra dans NexaCompta, menu Assistance." }], btns: [["Fermer", "sec", "cancel"], ["Marquer comme réglé", "sec", "ok_regle"], ["Répondre", "pri", "ok"]], confirmClose: false,
+          onSave: async (y, act, md) => { try { await repondre(md, act === "ok_regle"); return true; } catch (ex) { return ex.message; } } });
+        if (v) await afficher(); return;
       }
       const licop = e.target.closest("[data-licop]");
       if (licop) {
@@ -441,6 +490,7 @@
   };
 
   APP.ecranBlocageLicence = () => {
+    if (APP.webFerme()) return APP._recup ? APP.ecranRecuperation() : APP.ecranInstaller();
     if (LICENCE.etat().type === "compte_requis") { S.session = null; S.app.session = null; APP._surLicence = false; return APP.ecranConnexion(); }
     document.body.className = "login-mode";
     APP._surLicence = true;
@@ -519,7 +569,10 @@
   };
 
   APP.ouvrirDossier = async (id, silencieux, exo) => {
+    if (APP.webFerme()) return APP._recup ? APP.ecranRecuperation() : APP.ecranInstaller();
     if (!S.estAMoi(S.app.dossiers[id])) { if (!silencieux) U.toast("Ce dossier n'appartient pas à votre compte.", "err"); return APP.ecranDossiers(); }
+    // rien d'une entreprise ne reste à l'écran d'une autre : périodes, compte consulté, onglets, pièce scannée en cours
+    if (APP._dossierVu !== id) { APP._dossierVu = id; for (const k of ["_per", "_gl", "_eta", "_bnq", "_rap", "_ana", "_bud", "_qs", "_pln", "_facTab", "_stkTab"]) delete PAGES[k]; if (window.SCAN && SCAN._etat) SCAN._etat = null; if (window.RECUR) RECUR._err = ""; }
     if (S.cur) await S.fermer();
     try { await S.ouvrirExercice(id, exo); } catch (e) { if (!silencieux) U.toast(e.message, "err"); return APP.ecranDossiers(); }
     if (LICENCE.bloquant()) return APP.ecranBlocageLicence();
@@ -534,6 +587,8 @@
     S.sauvegardeAuto().catch(() => {});
     if (window.SAUV) SAUV.demarrer();
     SYNC.demarrer();
+    // opérations mensuelles : à l'ouverture (après la première synchronisation), puis toutes les heures si le logiciel reste ouvert
+    if (window.RECUR) { setTimeout(() => { if (S.cur && S.cur.id === id) RECUR.preparer(); }, 5000); clearInterval(APP._repTimer); APP._repTimer = setInterval(() => { if (S.cur) RECUR.preparer(); }, 36e5); }
     if (window.EMECEF) setTimeout(() => EMECEF.reprendre().catch(() => {}), 4000);
     try { APP.canal && APP.canal.postMessage({ type: "ouvert", id, tab: APP.tabId }); } catch (e) {}
   };
@@ -550,6 +605,7 @@
       <button data-act="dossiers">${U.ico("M3 7h7l2 2h9v11H3z", 16)}<span>Changer de dossier</span></button>
       <button data-act="sync">${U.ico("M4 4v6h6M20 20v-6h-6M5 15a7 7 0 0 0 12 3M19 9A7 7 0 0 0 7 6", 16)}<span id="udSync">Sauvegarde en ligne</span></button>
       <button data-majm="1">${U.ico("M12 3v12M7 10l5 5 5-5M5 21h14", 16)}<span>Mettre à jour l'application</span></button>
+      <button data-act="signaler">${U.ico("M12 8v5M12 16.5v.5M10.3 3.9L2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 16)}<span>Assistance</span></button>
       <button data-act="logout" class="dan">${U.ico("M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l-5-5 5-5M5 12h12", 16)}<span>Se déconnecter</span></button></div></div></header>
       <div id="banner"></div><section class="page" id="page"></section></main></div>`;
     APP.majEntete();
@@ -564,6 +620,7 @@
       if (b.dataset.act === "umenu") { dd.hidden = !dd.hidden; return; }
       if (b.dataset.act === "dossiers") { e.preventDefault(); const id = S.cur && S.cur.id; id ? APP.ecranExercices(id) : APP.ecranDossiers(); }
       if (b.dataset.act === "sync") { if (b.closest(".udrop") && !S.session.compte) return APP.creerCompteDepuisLocal(); location.hash = "#/syn"; }
+      if (b.dataset.act === "signaler") { PAGES._aidDe = location.hash.split("/").slice(0, 2).join("/"); if (PAGES._aid) PAGES._aid.charge = false; location.hash = "#/aid"; return; }
       if (b.dataset.act === "logout") APP.deconnecter();
     };
     U.$("#gsearch").addEventListener("keydown", e => { if (e.key === "Enter") APP.rechercher(e.target.value); });

@@ -5,13 +5,14 @@
 
   // ================= JOURNAUX =================
   P.jrn = { render(host) {
-    const D = d(); const par = {}; const der = {};
+    const D = d(); const par = {}; const der = {}; const mt = {};
+    for (const l of E.lignes(D)) if (E.dansExo(D, l.date, S.consultation)) { const x = mt[l.jrn] = mt[l.jrn] || { d: 0, c: 0 }; x.d += l.d; x.c += l.c; }
     for (const p of S.vals("pieces").filter(p => E.dansExo(D, p.date, S.consultation))) { par[p.jrn] = (par[p.jrn] || 0) + 1; if (!der[p.jrn] || p.date > der[p.jrn]) der[p.jrn] = p.date; }
-    const rows = E.journaux(D, true).map(j => ({ ...j, nb: par[j.code] || 0, der: der[j.code] || "", st: j.actif === false ? "Inactif" : "Actif" }));
+    const rows = E.journaux(D, true).map(j => ({ ...j, nb: par[j.code] || 0, d: (mt[j.code] || {}).d || 0, c: (mt[j.code] || {}).c || 0, der: der[j.code] || "", st: j.actif === false ? "Inactif" : "Actif" }));
     const per = P.periode("jrn");
     host.innerHTML = A.entete("Journaux", "Codes journaux utilisés pour la saisie et les écritures automatiques", [U.btn("+ Nouveau journal", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Activer / désactiver", "sec", "tog"), U.btn("Consulter / imprimer", "sec", "voir"), U.btn("Journal centralisateur", "sec", "centr"), U.btn("Supprimer", "dan", "del")].join("")) +
       `<div id="tb"></div><div class="card form"><div class="ch">Journaux utilisés automatiquement</div><p class="mut sm">Les factures, la paie et les opérations générées (amortissements, variation de stock, cessions) sont passées dans ces journaux. Les règlements vont dans le journal de trésorerie rattaché au compte de banque ou de caisse choisi.</p><div class="fg">${[["ventes", "Factures de vente", "Ventes"], ["achats", "Factures d'achat", "Achats"], ["paie", "Bulletins de paie", null], ["od", "Opérations diverses générées", null]].map(([k, l, t]) => U.field({ k, l, t: "sel", o: E.journaux(D).filter(j => !t || j.type === t || j.type === "Opérations diverses").filter(j => j.type !== "À-nouveaux" && j.type !== "Trésorerie").map(j => ({ v: j.code, t: j.code + " – " + j.lib })), v: E.jrnDefaut(D, k), w: "q" })).join("")}</div><div class="actions"><span class="grow"></span>${U.btn("Enregistrer", "pri", "savedef")}</div></div>`;
-    const T = U.table(host.querySelector("#tb"), { titre: "journaux", rows, search: false, cols: [{ k: "code", t: "Code", mono: 1 }, { k: "lib", t: "Libellé" }, { k: "type", t: "Type" }, { k: "compte", t: "Compte de trésorerie", mono: 1, f: r => r.compte ? U.esc(r.compte + " – " + E.libCompte(D, r.compte)) : "" }, { k: "nb", t: "Pièces", al: "r" }, { k: "der", t: "Dernière pièce", f: r => U.d(r.der) }, { k: "systeme", t: "Origine", f: r => r.systeme ? "Standard" : "Créé" }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }], onOpen: id => P.jrnForm(id) });
+    const T = U.table(host.querySelector("#tb"), { titre: "journaux", rows, search: false, cols: [{ k: "code", t: "Code", mono: 1 }, { k: "lib", t: "Libellé" }, { k: "type", t: "Type" }, { k: "compte", t: "Compte de trésorerie", mono: 1, f: r => r.compte ? U.esc(r.compte + " – " + E.libCompte(D, r.compte)) : "" }, { k: "nb", t: "Pièces", al: "r" }, { k: "d", t: "Total débit", al: "r", f: r => U.mz(r.d) }, { k: "c", t: "Total crédit", al: "r", f: r => U.mz(r.c) }, { k: "der", t: "Dernière pièce", f: r => U.d(r.der) }, { k: "systeme", t: "Origine", f: r => r.systeme ? "Standard" : "Créé" }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }], foot: rs => ["", "Total de l'exercice", "", "", rs.reduce((s, r) => s + r.nb, 0), U.m(rs.reduce((s, r) => s + r.d, 0)), U.m(rs.reduce((s, r) => s + r.c, 0)), "", "", ""], note: "totaux des pièces validées de l'exercice", onOpen: id => P.jrnForm(id) });
     host.onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "new") return P.jrnForm();
@@ -95,7 +96,8 @@
     const cumul = {}; for (const k in sold) { for (let i = k.length; i >= 1; i--) { const pre = k.slice(0, i); if (ids.has(pre)) cumul[pre] = (cumul[pre] || 0) + sold[k]; } }
     const par = {}; for (const c of all) par[c.id[0]] = (par[c.id[0]] || 0) + 1;
     let rows = all.filter(c => (!st.classe || c.id[0] === st.classe) && (st.filtre === "tous" || (st.filtre === "used" && used.has(c.id)) || (st.filtre === "perso" && c.perso) || (st.filtre === "lettr" && c.lettrable) || (st.filtre === "inactif" && c.actif === false)));
-    const arbre = st.vue === "arbre" && st.filtre === "tous";
+    const arbre = st.vue === "arbre" && st.filtre === "tous" && !st.q;
+    if (st.q) { const n = x => String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), q = n(st.q); rows = rows.filter(c => n(c.id).startsWith(q) || n(c.lib).includes(q)); }
     if (arbre) rows = rows.filter(c => { for (let p = P.parentDe(D, c.id); p; p = P.parentDe(D, p.id)) if (!st.ouverts[p.id]) return false; return true; });
     const niv = c => { let n = 0; for (let p = P.parentDe(D, c.id); p; p = P.parentDe(D, p.id)) n++; return n; };
     rows = rows.map(c => ({ ...c, niv: niv(c), solde: arbre ? (cumul[c.id] || 0) : (sold[c.id] || 0), u: used.has(c.id), enf: nbEnf[c.id] || 0 }));
@@ -103,14 +105,15 @@
     host.innerHTML = A.entete("Plan comptable · " + D.ref, `${all.length} comptes · ${all.filter(c => c.perso).length} créés · ${used.size} utilisés${nbInactifs ? " · " + nbInactifs + " désactivé(s)" : ""}`, [U.btn("+ Compte", "pri", "new"), U.btn("+ Sous-compte", "pri", "sub"), U.btn("Modifier", "sec", "edit"), U.btn("Activer / désactiver", "sec", "tog"), U.btn("Grand livre", "sec", "gl"), U.btn("Supprimer", "dan", "del")].join("")) +
       `<div class="plgrid"><div class="card plcl"><div class="ch">Classes</div><button class="pc ${!st.classe ? "on" : ""}" data-cl=""><b>Toutes</b><span>${all.length}</span></button>${"123456789".split("").map(k => `<button class="pc ${st.classe === k ? "on" : ""}" data-cl="${k}"><b>Classe ${k}</b><small>${CLASSES[k]}</small><span>${par[k] || 0}</span></button>`).join("")}
         <div class="ch" style="margin-top:14px">Outils</div><div class="btl" style="flex-direction:column;align-items:stretch">${U.btn("Importer un plan (CSV)", "sec sm", "imp")}${U.btn("Exporter le plan", "sec sm", "exp")}${U.btn("Imprimer le plan", "sec sm", "print")}${U.btn("Restaurer les comptes du référentiel", "sec sm", "restore")}</div></div>
-      <div><div class="tbar"><div class="chips">${[["tous", "Tous"], ["used", "Utilisés"], ["perso", "Créés"], ["lettr", "Lettrables"], ["inactif", "Désactivés"]].map(f => `<button class="${st.filtre === f[0] ? "on" : ""}" data-f="${f[0]}">${f[1]}</button>`).join("")}</div><span class="grow"></span>${st.filtre === "tous" ? `<div class="seg mini"><label><input type="radio" name="vue" value="arbre" ${st.vue === "arbre" ? "checked" : ""}><span>Arborescence</span></label><label><input type="radio" name="vue" value="liste" ${st.vue !== "arbre" ? "checked" : ""}><span>Liste</span></label></div>${arbre ? U.btn("Tout déplier", "ghost sm", "", "data-all=1") + U.btn("Tout replier", "ghost sm", "", "data-all=0") : ""}` : ""}</div><div id="tb"></div></div></div>`;
-    const T = U.table(host.querySelector("#tb"), { titre: "plan_comptable", rows, multi: true, pageSize: arbre ? 500 : 100, sort: arbre ? null : 0, search: !arbre,
+      <div><div class="tbar"><div class="chips">${[["tous", "Tous"], ["used", "Utilisés"], ["perso", "Créés"], ["lettr", "Lettrables"], ["inactif", "Désactivés"]].map(f => `<button class="${st.filtre === f[0] ? "on" : ""}" data-f="${f[0]}">${f[1]}</button>`).join("")}</div><input class="fsearch" id="plq" placeholder="N° ou intitulé…" value="${U.esc(st.q || "")}"><span class="grow"></span>${st.filtre === "tous" ? `<div class="seg mini"><label><input type="radio" name="vue" value="arbre" ${st.vue === "arbre" ? "checked" : ""}><span>Arborescence</span></label><label><input type="radio" name="vue" value="liste" ${st.vue !== "arbre" ? "checked" : ""}><span>Liste</span></label></div>${arbre ? U.btn("Tout déplier", "ghost sm", "", "data-all=1") + U.btn("Tout replier", "ghost sm", "", "data-all=0") : ""}` : ""}</div><div id="tb"></div></div></div>`;
+    const T = U.table(host.querySelector("#tb"), { titre: "plan_comptable", rows, multi: true, pageSize: arbre ? 500 : 100, sort: arbre ? null : 0, search: false,
       cols: [{ k: "id", t: "Compte", mono: 1, f: r => `<span style="padding-left:${r.niv * 16}px">${r.enf ? `<button class="tog" data-tog="${U.esc(r.id)}">${st.ouverts[r.id] || !arbre ? "▾" : "▸"}</button>` : `<i class="tog0"></i>`}${r.niv === 0 ? "<b>" + U.esc(r.id) + "</b>" : U.esc(r.id)}</span>` },
         { k: "lib", t: "Intitulé", f: r => (r.niv === 0 ? "<b>" + U.esc(r.lib) + "</b>" : U.esc(r.lib)) + (r.enf && arbre ? ` <small class="mut">(${r.enf})</small>` : "") },
         { k: "sens", t: "Sens", al: "c" }, { k: "lettrable", t: "Lettrable", al: "c", f: r => r.lettrable ? "Oui" : "" },
         { k: "perso", t: "Origine", f: r => r.perso ? U.pill("Créé") : "Référentiel" }, ...(nbInactifs ? [{ k: "actif", t: "État", al: "c", f: r => r.actif === false ? U.pill("Inactif") : "" }] : []),
-        { k: "solde", t: arbre ? "Solde cumulé" : "Solde", al: "r", f: r => Math.abs(r.solde) > 0.004 ? U.m(r.solde) : "" }],
+        { k: "solde", t: "Solde débiteur", al: "r", f: r => r.solde > 0.004 ? U.m(r.solde) : "" }, { k: "solde", t: "Solde créditeur", al: "r", f: r => r.solde < -0.004 ? U.m(-r.solde) : "" }],
       onOpen: id => P.compteForm(id), empty: "Aucun compte." });
+    const pq = host.querySelector("#plq"); pq.oninput = () => { clearTimeout(st._t); st._t = setTimeout(() => { st.q = pq.value.trim(); A.route(); setTimeout(() => { const x = document.querySelector("#plq"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 0); }, 250); };
     const tb = host.querySelector("#tb");
     tb.addEventListener("click", e => { const t = e.target.closest("[data-tog]"); if (!t) return; e.stopPropagation(); st.ouverts[t.dataset.tog] = !st.ouverts[t.dataset.tog]; A.route(); }, true);
     host.querySelectorAll("[data-cl]").forEach(b => b.onclick = () => { st.classe = b.dataset.cl; A.route(); });
@@ -156,8 +159,8 @@
     const sep = lines[0].includes(";") ? ";" : lines[0].includes("\t") ? "\t" : ",";
     let n = 0, m = 0, ko = [];
     for (const l of lines.slice(/compte|num/i.test(lines[0]) ? 1 : 0)) {
-      const c = l.split(sep).map(x => x.replace(/^"|"$/g, "").trim()); const id = (c[0] || "").replace(/\s/g, "");
-      if (!/^[1-9][0-9]{1,11}$/.test(id) || !c[1]) { if (id) ko.push(id); continue; }
+      const c = l.split(sep).map(x => x.replace(/^"|"$/g, "").trim()); const id = (c[0] || "").replace(/\s/g, "").toUpperCase();
+      if (!E.numeroCompte(id) || !c[1]) { if (id) ko.push(id); continue; }
       const old = E.compte(D, id); const par = P.parentDe(D, id);
       const sens = /^c/i.test(c[2] || "") ? "C" : /^d/i.test(c[2] || "") ? "D" : old ? old.sens : par ? par.sens : "D";
       S.put("plan", { ...(old || {}), id, lib: c[1], classe: +id[0], sens, lettrable: c[3] ? /^o|^y|^1/i.test(c[3]) : (old ? !!old.lettrable : (par ? !!par.lettrable : false) || E.lettrableDefaut(D.ref, id)), actif: c[4] ? !/^n|^0/i.test(c[4]) : (old ? old.actif !== false : true), perso: old ? old.perso : !(window.SEED.plans[D.ref] || []).some(r => r[0] === id) }, { silent: true }); old ? m++ : n++;
@@ -178,8 +181,8 @@
     const titre = old ? "Compte " + old.id : parent0 ? "Nouveau sous-compte de " + parent0.id + " – " + parent0.lib : "Nouveau compte";
     let cree = null;
     await U.modal({ title: titre, sub: "Plan " + D.ref + (old ? (old.perso ? " · compte créé" : " · compte du référentiel") : ""), w: 680,
-      fields: [{ k: "id", l: "Numéro de compte", v: num0, req: 1, ro: old && !renum, h: old ? (renum ? "Numéro modifiable : le compte n'a jamais été utilisé" + (enfants.length ? " (ses " + enfants.length + " sous-compte(s) seront renumérotés aussi)" : "") : "Numéro verrouillé : " + (usages[0] || "un sous-compte est utilisé")) : "2 à 12 chiffres, commençant par la classe" },
-        { k: "parent", l: "Compte parent", v: "", ro: true }, { k: "lib", l: "Intitulé du compte", v: old ? old.lib : (parent0 ? parent0.lib + " – " : ""), req: 1, w: "full" },
+      fields: [{ k: "id", l: "Numéro de compte", v: num0, req: 1, ro: old && !renum, h: old ? (renum ? "Numéro modifiable : le compte n'a jamais été utilisé" + (enfants.length ? " (ses " + enfants.length + " sous-compte(s) seront renumérotés aussi)" : "") : "Numéro verrouillé : " + (usages[0] || "un sous-compte est utilisé")) : "La classe, puis des chiffres ; lettres admises à la fin (ex. 41112000AD)" },
+        { k: "parent", l: "Compte parent", v: "", ro: !!old, list: "dl-comptes", ph: "Choisissez le compte de rattachement" }, { k: "lib", l: "Intitulé du compte", v: old ? old.lib : "", req: 1, w: "full", ph: parent0 ? "ex. nom du client, du fournisseur, de la banque…" : "" },
         { k: "sens", l: "Sens normal du solde", t: "sel", o: [{ v: "D", t: "Débiteur" }, { v: "C", t: "Créditeur" }], v: old ? old.sens : parent0 ? parent0.sens : "D" },
         { k: "nature", l: "Nature", v: "", ro: true },
         { k: "lettrable", l: "Lettrable (suivi des règlements, comptes de tiers)", t: "chk", v: old ? !!old.lettrable : (parent0 ? !!parent0.lettrable : false) || E.lettrableDefaut(D.ref, num0) },
@@ -188,11 +191,13 @@
       onOpen: md => {
         const maj = () => { const c = md.querySelector("[name=id]").value.trim(); const par = c ? P.parentDe(D, c === (old && old.id) ? c : c) : null; const p2 = par && par.id === c ? P.parentDe(D, c) : par; md.querySelector("[name=parent]").value = p2 ? p2.id + " – " + p2.lib : (c.length > 1 ? "aucun (compte racine de la classe " + c[0] + ")" : ""); md.querySelector("[name=nature]").value = !c ? "" : "1234".includes(c[0]) || c[0] === "5" ? "Compte de bilan" : "678".includes(c[0]) ? "Compte de gestion (résultat)" : "Hors bilan / analytique"; };
         md.querySelector("[name=id]").addEventListener("input", maj); maj();
+        // choisir un compte parent propose le premier numéro libre sous ce compte, avec son sens et son lettrage
+        if (!old) md.querySelector("[name=parent]").addEventListener("change", e => { const p = E.compte(D, e.target.value.trim().split(/[ –]/)[0]); if (!p) return maj(); const n = md.querySelector("[name=id]"); if (!n.value.trim().startsWith(p.id) || n.value.trim() === p.id) n.value = P.prochainSousCompte(D, p.id); md.querySelector("[name=sens]").value = p.sens; md.querySelector("[name=lettrable]").checked = !!p.lettrable; maj(); e.target.value = p.id + " – " + p.lib; });
         if (!old && parent0) { const lib = md.querySelector("[name=lib]"); lib.focus(); lib.setSelectionRange(lib.value.length, lib.value.length); }
       },
       onSave: v => {
-        const num = v.id.replace(/\s/g, "");
-        if (!/^[1-9][0-9]{1,11}$/.test(num)) return "Le numéro doit contenir de 2 à 12 chiffres et commencer par la classe (1 à 9).";
+        const num = v.id.replace(/\s/g, "").toUpperCase();
+        if (!E.numeroCompte(num)) return "Numéro de 2 à 12 caractères : la classe (1 à 9), puis des chiffres. Les lettres sont admises à la fin, après 3 chiffres au moins.";
         if (parent0 && !num.startsWith(parent0.id)) return "Un sous-compte de " + parent0.id + " doit commencer par " + parent0.id + ".";
         if ((!old || num !== old.id) && E.compte(D, num)) return "Le compte " + num + " existe déjà.";
         if (!v.lib || v.lib.length < 2) return "Intitulé obligatoire.";
@@ -204,7 +209,8 @@
           delete rec._c; S.put("plan", rec); S.del("plan", old.id);
           U.toast("Compte renuméroté : " + old.id + " → " + num + (enfants.length ? " (+" + enfants.length + " sous-compte(s))" : "") + ".");
         } else { S.put("plan", rec); U.toast(old ? "Compte " + num + " modifié." : "Compte " + num + " créé."); }
-        if (parent0) { P._pln = P._pln || {}; P._pln.ouverts = P._pln.ouverts || {}; for (let p = parent0; p; p = P.parentDe(D, p.id)) P._pln.ouverts[p.id] = true; }
+        { // le compte créé est visible tout de suite dans le plan : ses comptes parents sont dépliés
+          const st = P._pln = P._pln || { vue: "arbre", filtre: "tous" }; st.ouverts = st.ouverts || {}; if (!old) { st.classe = ""; st.q = ""; } for (let p = P.parentDe(D, num); p; p = P.parentDe(D, p.id)) P._pln.ouverts[p.id] = true; }
         cree = num; U.majDatalists(); if (!opt.keepParent) setTimeout(A.route, 10); return true;
       } });
     return cree;

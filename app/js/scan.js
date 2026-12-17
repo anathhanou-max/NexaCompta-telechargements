@@ -830,7 +830,7 @@
   SC.tiersParNom = (D, nom) => { const n = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim(); const k = n(nom); if (!k) return null;
     const t = Object.values(D.tiers || {}).find(x => x && !x._del && x.type !== "Client" && (n(x.nom) === k || (k.length > 6 && (n(x.nom).startsWith(k) || k.startsWith(n(x.nom)))))); return t ? t.id : null; };
   SC.creerTiers = (D, nom, ifu, vente) => {
-    const type = vente ? "Client" : "Fournisseur"; const parent = E.liaison(D, vente ? 1 : 4); let compte = parent; try { compte = S.nouveauSousCompte(parent); } catch (e) {}
+    const type = vente ? "Client" : "Fournisseur"; const parent = E.liaison(D, vente ? 1 : 4); let compte = parent; try { compte = S.nouveauSousCompte(parent, String(nom).trim().slice(0, 80)); } catch (e) {}
     const id = window.PAGES && PAGES.nouveauCodeTiers ? PAGES.nouveauCodeTiers(nom) : E.uid();
     S.put("tiers", { id, nom: String(nom).trim().slice(0, 80), type, compte, nif: chiffres(ifu), tel: "", email: "", adresse: "", delai: 30 }); return id;
   };

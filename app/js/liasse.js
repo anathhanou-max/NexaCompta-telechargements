@@ -6,8 +6,6 @@
   const E = root.ENGINE, SPEC = root.LIASSE_SPEC;
   const L = {};
   const num = v => (v === "" || v == null || isNaN(+v)) ? 0 : +v;
-  const r0 = v => Math.round(num(v));
-  const iso = (y, m, d) => y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
   const anMoins = (d, n) => { const y = +d.slice(0, 4) - n; const md = d.slice(5); return md === "02-29" ? y + "-02-28" : y + "-" + md; };
   const fdate = d => d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : "";
 

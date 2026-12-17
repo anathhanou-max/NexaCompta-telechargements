@@ -69,20 +69,4 @@
     });
   } };
   P.qsDate = D => { const t = E.today(); return t > D.exoFin ? D.exoFin : t < D.exoDebut ? D.exoDebut : t; };
-
-  // ---------- installation de l'application ----------
-  const I = window.INSTALL = {
-    ios: () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
-    installee: () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true || (window.NATIF && NATIF.installee()),
-    peut: () => !I.installee() && (!!I._evt || I.ios()),
-    proposer: async () => {
-      if (I._evt) { I._evt.prompt(); const r = await I._evt.userChoice.catch(() => null); I._evt = null; if (r && r.outcome === "accepted") U.toast("NexaCompta est installée : retrouvez-la sur l'écran d'accueil."); return; }
-      if (I.ios()) return U.alert("Installer NexaCompta sur l'iPhone", `<ol class="etapes"><li>Ouvrez cette page dans <b>Safari</b>.</li><li>Touchez le bouton <b>Partager</b> (carré avec une flèche vers le haut).</li><li>Choisissez <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</li><li>Ouvrez NexaCompta depuis son icône.</li></ol>
-        <div class="banner warn">Important sur iPhone : Safari peut effacer les données d'un site non installé après 7 jours sans visite. Installez l'application et activez la sauvegarde en ligne (Paramètres → Synchronisation) pour ne rien perdre.</div>`);
-    },
-    bandeau: () => { if (!I.peut() || (S.app && S.app.installRefus)) return ""; return `<div class="banner info binst">${I.ios() ? "Sur iPhone, installez NexaCompta sur l'écran d'accueil : vos données sont mieux protégées et l'application s'ouvre comme une appli." : "Installez NexaCompta sur cet appareil : ouverture en un clic, fonctionnement sans Internet."} <button class="b pri sm" data-inst="1">Installer</button> <button class="b ghost sm" data-inst="0">Plus tard</button></div>`; },
-  };
-  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); I._evt = e; const z = document.querySelector("#binst"); if (z) z.innerHTML = I.bandeau(); });
-  window.addEventListener("appinstalled", () => { I._evt = null; const z = document.querySelector("#binst"); if (z) z.innerHTML = ""; });
-  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-inst]"); if (!b) return; e.preventDefault(); if (b.dataset.inst === "1") I.proposer(); else { S.app.installRefus = Date.now(); S.saveApp(); const z = document.querySelector("#binst"); if (z) z.innerHTML = ""; } }, true);
 })();

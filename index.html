@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Télécharger NexaCompta — comptabilité, facturation et gestion</title>
-<meta name="description" content="Téléchargez NexaCompta pour Windows et Android ou utilisez-le dans votre navigateur. Factures reliées aux écritures comptables, comptabilité, états financiers, fiscalité, paie, stock et projets. Essai gratuit de 30 jours.">
+<meta name="description" content="Téléchargez NexaCompta pour Windows et Android. Factures reliées aux écritures comptables, comptabilité, états financiers, fiscalité, paie, stock et projets. Essai gratuit de 30 jours.">
 <meta name="theme-color" content="#0B2547">
 <meta property="og:title" content="NexaCompta — comptabilité et gestion, avec ou sans Internet">
-<meta property="og:description" content="Windows, Android et navigateur. Essai gratuit de 30 jours.">
+<meta property="og:description" content="Windows et Android. Essai gratuit de 30 jours.">
 <meta property="og:image" content="https://nexacompta.app/logo.png">
 <meta property="og:url" content="https://nexacompta.app/">
 <link rel="canonical" href="https://nexacompta.app/">
@@ -38,23 +38,20 @@ h1 em{font-style:normal;background:linear-gradient(90deg,var(--teal2),var(--teal
 .btn.sec{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.25)}
 .btn svg{width:20px;height:20px;flex:none}
 .version{margin-top:16px;font-size:14px;color:#9fb2cf}
-.ecran{background:#fff;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden;transform:perspective(1200px) rotateY(-8deg) rotateX(3deg)}
-.ecran .barre{background:#eef2f8;padding:9px 12px;display:flex;gap:6px}.ecran .barre i{width:10px;height:10px;border-radius:50%;background:#cfd8e6}
-.ecran .corps{display:grid;grid-template-columns:120px 1fr;min-height:250px}
-.ecran .menu{background:var(--navy);padding:14px 10px}.ecran .menu b{display:block;height:9px;border-radius:4px;background:#2a4670;margin:10px 4px}.ecran .menu b.on{background:var(--blue)}
-.ecran .zone{padding:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start}
-.ecran .kpi{border:1px solid var(--line);border-radius:10px;padding:10px}.ecran .kpi small{display:block;color:var(--mut);font-size:10px}.ecran .kpi b{font-size:13px;white-space:nowrap;color:var(--txt)}
-.ecran .kpi b.g{color:#059669}.ecran .graph{grid-column:span 3;height:120px;border:1px solid var(--line);border-radius:10px;display:flex;align-items:flex-end;gap:7px;padding:12px}
-.ecran .graph span{flex:1;border-radius:4px 4px 0 0;background:linear-gradient(#2563eb,#60a5fa)}.ecran .graph span:nth-child(2n){background:linear-gradient(#f59e0b,#fbbf24)}
+.vues{position:relative;padding:0 0 34px}.vues .v-pc{width:112%;max-width:none;height:auto;display:block;border-radius:12px;box-shadow:0 30px 70px rgba(0,0,0,.45)}.vues .v-tel{position:absolute;left:-34px;bottom:0;width:25%;height:auto;border:5px solid #0a1a33;border-radius:20px;box-shadow:0 18px 40px rgba(0,0,0,.5)}
 /* sections */
 section{padding:64px 0}section h2{font-size:30px;margin:0 0 8px;letter-spacing:-.3px}section .sous{color:var(--mut);margin:0 0 30px;font-size:17px}
-.plates{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.plates{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
 .plate{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column}
 .plate.reco{border-color:var(--teal);box-shadow:0 0 0 3px rgba(20,168,154,.15)}
 .plate .ico{width:46px;height:46px;border-radius:12px;background:#eef4ff;display:flex;align-items:center;justify-content:center;margin-bottom:12px}.plate .ico svg{width:26px;height:26px;color:var(--navy)}
 .plate h3{margin:0 0 4px;font-size:20px}.plate .meta{color:var(--mut);font-size:14px;margin-bottom:14px}
 .plate ol{margin:0 0 18px;padding-left:20px;color:#334155;font-size:15px}.plate ol li{margin:4px 0}
-.plate .btn{margin-top:auto;justify-content:center}
+.plate .btn{justify-content:center;text-align:center}
+.pas{list-style:none;counter-reset:p;padding:0!important;margin:22px 0 14px!important}.pas li{counter-increment:p;position:relative;padding:0 0 14px 42px;margin:0!important}.pas li::before{content:counter(p);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:#eef4ff;color:var(--navy);font-weight:800;font-size:14px;display:grid;place-items:center}.pas li b{display:block;color:var(--txt)}
+.plus summary{cursor:pointer;color:var(--mut);font-size:14px}.qr{display:flex;gap:16px;align-items:center;border-top:1px solid var(--line);padding-top:16px;margin-top:auto}.qr svg{width:96px;height:96px;display:block}.qr p{margin:0;font-size:14px;color:#334155}.qr span{font-weight:700;color:var(--navy)}
+.bandes{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}.bande{background:#eef4ff;border-radius:14px;padding:18px 22px}.bande p{margin:4px 0 0;color:#334155;font-size:15px}.bande a{color:var(--navy);font-weight:700}
+.prix{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.px{border:1px solid var(--line);border-radius:16px;padding:22px;background:#fff}.px.mis{border:2px solid var(--teal)}.px h3{margin:0;font-size:18px}.px .mt{font-size:30px;font-weight:800;margin:8px 0;color:var(--navy);white-space:nowrap}.px .mt small{font-size:14px;font-weight:600;color:var(--mut)}.px ul{margin:0;padding-left:18px;color:#334155}
 .plate .btn.pri{color:#062b27}.plate .btn.out{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
 .win-arch{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px;font-size:13px}.win-arch a{color:var(--navy);text-decoration:underline}
 .win-note{margin:8px 0 0;text-align:center;color:var(--mut);font-size:12px}
@@ -97,79 +94,91 @@ section{padding:64px 0}section h2{font-size:30px;margin:0 0 8px;letter-spacing:-
 .faq summary{font-weight:700;cursor:pointer}.faq p{margin:10px 0 0;color:#334155}
 .alt{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 footer{background:var(--navy);color:#9fb2cf;padding:34px 0;font-size:14px}
-footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:center}footer a{color:#dbe6f5;text-decoration:none;margin-right:18px}
-@media (max-width:900px){.hero .wrap{grid-template-columns:1fr}.ecran{display:none}h1{font-size:34px}.plates,.fonctions,.screens{grid-template-columns:1fr}.flow-steps{grid-template-columns:repeat(2,1fr)}.nav{display:none}}
+footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:center}footer a{display:inline-block;color:#dbe6f5;text-decoration:none;margin-right:18px}
+@media (max-width:900px){.hero .wrap{grid-template-columns:1fr}.vues .v-pc{width:100%}.vues .v-tel{left:auto;right:0}.prix,.bandes{grid-template-columns:1fr}h1{font-size:34px}.plates,.fonctions,.screens{grid-template-columns:1fr}.flow-steps{grid-template-columns:repeat(2,1fr)}.nav{display:none}}
 @media (max-width:480px){.flow-steps,.module-steps{grid-template-columns:1fr}.screen-card{padding:12px}.mock{font-size:10px}.mock-lines th,.mock-lines td{padding:5px 3px}}
+.bandeau{background:#071830;border-top:1px solid rgba(255,255,255,.1);overflow:hidden}.piste{display:flex;width:max-content;animation:defile 46s linear infinite}.piste span{color:#dbe6f5;font-weight:600;font-size:16px;padding:15px 26px;white-space:nowrap}.piste span:nth-child(2n){color:var(--teal2)}.bandeau:hover .piste{animation-play-state:paused}@keyframes defile{to{transform:translateX(-50%)}}
+.images{padding-bottom:56px}.defile{display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px max(22px,calc((100vw - 1076px)/2)) 22px}.defile figure{flex:0 0 min(680px,84vw);margin:0;scroll-snap-align:center;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(15,23,42,.1)}.defile img{width:100%;height:auto;display:block;border-bottom:1px solid var(--line)}.defile figcaption{padding:16px 20px 20px;color:#334155}.defile figcaption b{display:block;font-size:18px;color:var(--txt)}
+.conf{display:grid;grid-template-columns:repeat(4,1fr);gap:26px;margin-top:22px}.conf b{font-size:17px;color:var(--navy)}.conf p{margin:6px 0 0;color:#334155;font-size:15px}
+@media (max-width:900px){.conf{grid-template-columns:1fr 1fr;gap:20px}}@media (max-width:520px){.conf{grid-template-columns:1fr}}@media (prefers-reduced-motion:reduce){.piste{animation:none;flex-wrap:wrap;width:auto}.piste span:nth-child(n+13){display:none}}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
   <a class="marque" href="./"><img src="logo.png" alt=""><b>Nexa<span>Compta</span></b></a>
-  <nav class="nav"><a href="#telecharger">Télécharger</a><a href="#fonctions">Fonctions</a><a href="#modules">Modules</a><a href="#referentiels">Référentiels</a><a href="#questions">Questions</a><a href="mailto:anath.hanou@gmail.com">Contact</a></nav>
+  <nav class="nav"><a href="#telecharger">Télécharger</a><a href="#tarifs">Tarifs</a><a href="#fonctions">Fonctions</a><a href="#images">En images</a><a href="#referentiels">Référentiels</a><a href="#questions">Questions</a><a href="mailto:anath.hanou@gmail.com">Contact</a></nav>
 </div></header>
 
 <div class="hero"><div class="wrap">
   <div>
     <span class="badge">Essai gratuit de 30 jours · sans carte bancaire</span>
-    <h1>La comptabilité de votre entreprise, <em>avec ou sans Internet</em></h1>
-    <p class="lead">Facturez, suivez vos règlements et retrouvez automatiquement les écritures correspondantes dans vos journaux. Comptabilité sur plusieurs référentiels ; génération des états financiers et de la liasse pour les dossiers SYSCOHADA. TVA, paie et stock. Vos données restent sur votre appareil ; la sauvegarde en ligne est facultative.</p>
+    <h1>Vos factures deviennent <em>votre comptabilité</em></h1>
+    <p class="lead">Vous facturez, vous encaissez : NexaCompta passe les écritures, tient vos journaux et prépare vos états SYSCOHADA. Il fonctionne sur votre ordinateur et votre téléphone, même sans Internet.</p>
     <div class="cta">
       <a class="btn pri" id="btnPrincipal" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg><span>Télécharger NexaCompta</span></a>
-      <a class="btn sec" id="btnSecond" href="#telecharger">Autres plateformes</a>
+      <a class="btn sec" id="btnSecond" href="#tarifs">Voir les tarifs</a>
     </div>
-    <div class="version" id="version">Windows 10 et versions ultérieures · PC x86, x64 et ARM64 · Android 7 et plus · navigateur</div>
+    <div class="version" id="version">Windows 10 et 11, Android 7 et plus</div>
   </div>
-  <div class="ecran" aria-hidden="true"><div class="barre"><i></i><i></i><i></i></div><div class="corps">
-    <div class="menu"><b class="on"></b><b></b><b></b><b></b><b></b><b></b></div>
-    <div class="zone"><div class="kpi"><small>Produits</small><b class="g">45 176 500</b></div><div class="kpi"><small>Charges</small><b>22 130 800</b></div><div class="kpi"><small>Résultat</small><b class="g">23 045 700</b></div>
-      <div class="graph"><span style="height:90%"></span><span style="height:20%"></span><span style="height:35%"></span><span style="height:45%"></span><span style="height:25%"></span><span style="height:30%"></span><span style="height:70%"></span><span style="height:22%"></span><span style="height:28%"></span><span style="height:40%"></span></div></div>
-  </div></div>
+  <div class="vues"><img class="v-pc" src="ecran-pc.webp" width="1200" height="750" alt="Tableau de bord de NexaCompta sur ordinateur : produits, charges, résultat, trésorerie et évolution mensuelle"><img class="v-tel" src="ecran-telephone.webp" width="480" height="960" alt="Le même tableau de bord sur téléphone"></div>
 </div></div>
 
+<div class="bandeau" aria-label="SYSCOHADA révisé, Factures et devis, TVA et AIB, Mobile Money, Lecture des factures par photo, Balance et grand livre, Paie et CNSS, Stock et codes-barres, Rapprochement bancaire, Liasse fiscale, Projets et bailleurs, Travail sans Internet"><div class="piste" aria-hidden="true"><span>SYSCOHADA révisé</span><span>Factures et devis</span><span>TVA et AIB</span><span>Mobile Money</span><span>Lecture des factures par photo</span><span>Balance et grand livre</span><span>Paie et CNSS</span><span>Stock et codes-barres</span><span>Rapprochement bancaire</span><span>Liasse fiscale</span><span>Projets et bailleurs</span><span>Travail sans Internet</span><span>SYSCOHADA révisé</span><span>Factures et devis</span><span>TVA et AIB</span><span>Mobile Money</span><span>Lecture des factures par photo</span><span>Balance et grand livre</span><span>Paie et CNSS</span><span>Stock et codes-barres</span><span>Rapprochement bancaire</span><span>Liasse fiscale</span><span>Projets et bailleurs</span><span>Travail sans Internet</span></div></div>
+
+<section class="images" id="images"><div class="wrap">
+  <h2>À quoi ressemble une journée avec NexaCompta</h2>
+  <p class="sous">Les vrais écrans du logiciel, avec un dossier de démonstration. Faites glisser pour tout voir.</p>
+</div>
+<div class="defile" tabindex="0" role="region" aria-label="Écrans du logiciel"><figure><img src="vue-fac.webp" width="1100" height="688" loading="lazy" alt="Écran NexaCompta : la facture"><figcaption><b>La facture</b>Quantités, TVA, AIB et net à payer se calculent. Un clic, et l'écriture est passée.</figcaption></figure><figure><img src="vue-bal.webp" width="1100" height="688" loading="lazy" alt="Écran NexaCompta : la balance"><figcaption><b>La balance</b>Solde de début, mouvement et solde de fin, en débit et en crédit.</figcaption></figure><figure><img src="vue-eta.webp" width="1100" height="688" loading="lazy" alt="Écran NexaCompta : les états financiers"><figcaption><b>Les états financiers</b>Bilan et compte de résultat SYSCOHADA, à la date de votre choix.</figcaption></figure><figure><img src="vue-dec.webp" width="1100" height="688" loading="lazy" alt="Écran NexaCompta : les déclarations"><figcaption><b>Les déclarations</b>Montants préparés mois par mois, avec les échéances et les retards visibles.</figcaption></figure><figure><img src="vue-stk.webp" width="1100" height="688" loading="lazy" alt="Écran NexaCompta : le stock"><figcaption><b>Le stock</b>Scannez un code-barres : quantités, valeur et alertes suivent.</figcaption></figure><figure><img src="vue-pai.webp" width="1100" height="688" loading="lazy" alt="Écran NexaCompta : la paie"><figcaption><b>La paie</b>Employés, bulletins et écritures de salaire au même endroit.</figcaption></figure></div></section>
+
 <section id="telecharger"><div class="wrap">
-  <h2>Télécharger</h2>
-  <p class="sous">Choisissez votre appareil. Le téléchargement démarre directement ; les mises à jour s'installent ensuite toutes seules.</p>
+  <h2>Télécharger NexaCompta</h2>
+  <p class="sous">Le même compte et les mêmes dossiers sur votre ordinateur et votre téléphone. Les mises à jour s'installent toutes seules.</p>
   <div class="plates">
     <div class="plate" id="p-windows">
       <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l7.5-1v7H3zM11.5 4.3L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg></div>
-      <h3>Windows <span class="tag" data-reco="windows" hidden>Recommandé</span></h3>
-      <div class="meta" id="m-windows">Windows 10 et versions ultérieures · x86 (32 bits), x64 (64 bits) ou ARM64</div>
-      <ol><li>Ouvrez le fichier téléchargé.</li><li>Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur <b>Informations complémentaires</b> puis <b>Exécuter quand même</b>.</li><li>NexaCompta s'ouvre : créez votre dossier.</li></ol>
-      <a class="btn pri" id="dl-windows" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows.exe">Télécharger pour ce PC · détection automatique</a>
-      <div class="win-arch" aria-label="Autres architectures Windows">
-        <a id="dl-windows-x86" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows-x86.exe">PC x86 · 32 bits</a>
-        <a id="dl-windows-x64" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows-x64.exe">PC x64 · 64 bits</a>
-        <a id="dl-windows-arm64" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows-ARM64.exe">PC ARM64</a>
-      </div>
-      <p class="win-note">L'installateur principal détecte l'architecture du PC. Les versions séparées sont plus légères. Windows 7 et 8 ne sont pas compatibles.</p>
+      <h3>Windows <span class="tag" data-reco="windows" hidden>Votre appareil</span></h3>
+      <div class="meta" id="m-windows">Windows 10 ou 11</div>
+      <a class="btn pri" id="dl-windows" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows.exe">Télécharger pour Windows</a>
+      <ol class="pas"><li><b>Ouvrez le fichier téléchargé.</b> Il est dans votre dossier Téléchargements.</li><li><b>Windows affiche un écran bleu ?</b> Cliquez sur « Informations complémentaires », puis « Exécuter quand même ».</li><li><b>Créez votre compte.</b> Votre essai de 30 jours commence.</li></ol>
+      <details class="plus"><summary>Fichier plus léger, selon votre PC</summary><div class="win-arch"><a id="dl-windows-x64" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows-x64.exe">PC récent · 64 bits</a><a id="dl-windows-x86" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows-x86.exe">PC ancien · 32 bits</a><a id="dl-windows-arm64" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Windows-ARM64.exe">PC ARM</a></div><p class="win-note">Le fichier principal convient à tous les PC. Windows 7 et 8 ne sont pas compatibles.</p></details>
     </div>
     <div class="plate" id="p-android">
       <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18c0 .55.45 1 1 1h1v3.5a1.5 1.5 0 003 0V19h2v3.5a1.5 1.5 0 003 0V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8A1.5 1.5 0 002 9.5v7a1.5 1.5 0 003 0v-7A1.5 1.5 0 003.5 8zm17 0A1.5 1.5 0 0019 9.5v7a1.5 1.5 0 003 0v-7A1.5 1.5 0 0020.5 8zm-4.97-5.84l1.3-1.3a.5.5 0 00-.7-.7l-1.48 1.48A5.96 5.96 0 0012 1c-.96 0-1.86.23-2.66.63L7.85.15a.5.5 0 00-.7.7l1.31 1.31A5.97 5.97 0 006 7h12a5.97 5.97 0 00-2.47-4.84zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg></div>
-      <h3>Android <span class="tag" data-reco="android" hidden>Recommandé</span></h3>
-      <div class="meta" id="m-android">Android 7 et plus · téléphone et tablette</div>
-      <ol><li>Touchez le fichier téléchargé (notification ou dossier Téléchargements).</li><li>Si Android le demande, autorisez l'installation depuis votre navigateur.</li><li>Touchez <b>Installer</b>, puis ouvrez NexaCompta.</li></ol>
+      <h3>Android <span class="tag" data-reco="android" hidden>Votre appareil</span></h3>
+      <div class="meta" id="m-android">Android 7 ou plus récent · téléphone et tablette</div>
       <a class="btn pri" id="dl-android" href="https://github.com/anathhanou-max/NexaCompta-telechargements/releases/latest/download/NexaCompta-Android.apk">Télécharger pour Android</a>
+      <ol class="pas"><li><b>Touchez le fichier téléchargé.</b> Il apparaît dans vos notifications.</li><li><b>Android demande une autorisation ?</b> Autorisez votre navigateur à installer l'application.</li><li><b>Connectez-vous.</b> Vos dossiers sauvegardés en ligne reviennent tout seuls.</li></ol>
+      <div class="qr"><a href="/android" aria-label="nexacompta.app/android"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 37 37" width="120" height="120" shape-rendering="crispEdges"><rect width="37" height="37" fill="#fff"/><path d="M4,4h1v1h-1zM5,4h1v1h-1zM6,4h1v1h-1zM7,4h1v1h-1zM8,4h1v1h-1zM9,4h1v1h-1zM10,4h1v1h-1zM13,4h1v1h-1zM15,4h1v1h-1zM17,4h1v1h-1zM20,4h1v1h-1zM21,4h1v1h-1zM22,4h1v1h-1zM23,4h1v1h-1zM24,4h1v1h-1zM26,4h1v1h-1zM27,4h1v1h-1zM28,4h1v1h-1zM29,4h1v1h-1zM30,4h1v1h-1zM31,4h1v1h-1zM32,4h1v1h-1zM4,5h1v1h-1zM10,5h1v1h-1zM12,5h1v1h-1zM13,5h1v1h-1zM14,5h1v1h-1zM18,5h1v1h-1zM19,5h1v1h-1zM20,5h1v1h-1zM22,5h1v1h-1zM23,5h1v1h-1zM26,5h1v1h-1zM32,5h1v1h-1zM4,6h1v1h-1zM6,6h1v1h-1zM7,6h1v1h-1zM8,6h1v1h-1zM10,6h1v1h-1zM13,6h1v1h-1zM14,6h1v1h-1zM15,6h1v1h-1zM16,6h1v1h-1zM17,6h1v1h-1zM18,6h1v1h-1zM20,6h1v1h-1zM24,6h1v1h-1zM26,6h1v1h-1zM28,6h1v1h-1zM29,6h1v1h-1zM30,6h1v1h-1zM32,6h1v1h-1zM4,7h1v1h-1zM6,7h1v1h-1zM7,7h1v1h-1zM8,7h1v1h-1zM10,7h1v1h-1zM14,7h1v1h-1zM15,7h1v1h-1zM17,7h1v1h-1zM18,7h1v1h-1zM19,7h1v1h-1zM22,7h1v1h-1zM23,7h1v1h-1zM24,7h1v1h-1zM26,7h1v1h-1zM28,7h1v1h-1zM29,7h1v1h-1zM30,7h1v1h-1zM32,7h1v1h-1zM4,8h1v1h-1zM6,8h1v1h-1zM7,8h1v1h-1zM8,8h1v1h-1zM10,8h1v1h-1zM12,8h1v1h-1zM16,8h1v1h-1zM18,8h1v1h-1zM22,8h1v1h-1zM23,8h1v1h-1zM26,8h1v1h-1zM28,8h1v1h-1zM29,8h1v1h-1zM30,8h1v1h-1zM32,8h1v1h-1zM4,9h1v1h-1zM10,9h1v1h-1zM13,9h1v1h-1zM15,9h1v1h-1zM17,9h1v1h-1zM21,9h1v1h-1zM23,9h1v1h-1zM26,9h1v1h-1zM32,9h1v1h-1zM4,10h1v1h-1zM5,10h1v1h-1zM6,10h1v1h-1zM7,10h1v1h-1zM8,10h1v1h-1zM9,10h1v1h-1zM10,10h1v1h-1zM12,10h1v1h-1zM14,10h1v1h-1zM16,10h1v1h-1zM18,10h1v1h-1zM20,10h1v1h-1zM22,10h1v1h-1zM24,10h1v1h-1zM26,10h1v1h-1zM27,10h1v1h-1zM28,10h1v1h-1zM29,10h1v1h-1zM30,10h1v1h-1zM31,10h1v1h-1zM32,10h1v1h-1zM14,11h1v1h-1zM17,11h1v1h-1zM18,11h1v1h-1zM20,11h1v1h-1zM21,11h1v1h-1zM22,11h1v1h-1zM23,11h1v1h-1zM4,12h1v1h-1zM6,12h1v1h-1zM8,12h1v1h-1zM10,12h1v1h-1zM14,12h1v1h-1zM15,12h1v1h-1zM18,12h1v1h-1zM19,12h1v1h-1zM21,12h1v1h-1zM28,12h1v1h-1zM31,12h1v1h-1zM5,13h1v1h-1zM9,13h1v1h-1zM12,13h1v1h-1zM13,13h1v1h-1zM15,13h1v1h-1zM18,13h1v1h-1zM19,13h1v1h-1zM24,13h1v1h-1zM25,13h1v1h-1zM26,13h1v1h-1zM29,13h1v1h-1zM32,13h1v1h-1zM6,14h1v1h-1zM7,14h1v1h-1zM10,14h1v1h-1zM11,14h1v1h-1zM13,14h1v1h-1zM14,14h1v1h-1zM15,14h1v1h-1zM17,14h1v1h-1zM21,14h1v1h-1zM26,14h1v1h-1zM27,14h1v1h-1zM28,14h1v1h-1zM30,14h1v1h-1zM31,14h1v1h-1zM32,14h1v1h-1zM4,15h1v1h-1zM5,15h1v1h-1zM6,15h1v1h-1zM9,15h1v1h-1zM11,15h1v1h-1zM13,15h1v1h-1zM15,15h1v1h-1zM19,15h1v1h-1zM21,15h1v1h-1zM23,15h1v1h-1zM26,15h1v1h-1zM27,15h1v1h-1zM31,15h1v1h-1zM4,16h1v1h-1zM6,16h1v1h-1zM7,16h1v1h-1zM8,16h1v1h-1zM10,16h1v1h-1zM12,16h1v1h-1zM13,16h1v1h-1zM14,16h1v1h-1zM15,16h1v1h-1zM20,16h1v1h-1zM21,16h1v1h-1zM24,16h1v1h-1zM25,16h1v1h-1zM26,16h1v1h-1zM29,16h1v1h-1zM31,16h1v1h-1zM32,16h1v1h-1zM5,17h1v1h-1zM6,17h1v1h-1zM8,17h1v1h-1zM14,17h1v1h-1zM15,17h1v1h-1zM17,17h1v1h-1zM19,17h1v1h-1zM20,17h1v1h-1zM21,17h1v1h-1zM24,17h1v1h-1zM25,17h1v1h-1zM26,17h1v1h-1zM29,17h1v1h-1zM32,17h1v1h-1zM4,18h1v1h-1zM6,18h1v1h-1zM7,18h1v1h-1zM10,18h1v1h-1zM11,18h1v1h-1zM12,18h1v1h-1zM15,18h1v1h-1zM18,18h1v1h-1zM19,18h1v1h-1zM20,18h1v1h-1zM24,18h1v1h-1zM25,18h1v1h-1zM28,18h1v1h-1zM29,18h1v1h-1zM31,18h1v1h-1zM32,18h1v1h-1zM7,19h1v1h-1zM8,19h1v1h-1zM9,19h1v1h-1zM12,19h1v1h-1zM16,19h1v1h-1zM17,19h1v1h-1zM18,19h1v1h-1zM20,19h1v1h-1zM21,19h1v1h-1zM24,19h1v1h-1zM26,19h1v1h-1zM27,19h1v1h-1zM28,19h1v1h-1zM29,19h1v1h-1zM31,19h1v1h-1zM6,20h1v1h-1zM10,20h1v1h-1zM11,20h1v1h-1zM12,20h1v1h-1zM13,20h1v1h-1zM14,20h1v1h-1zM18,20h1v1h-1zM19,20h1v1h-1zM21,20h1v1h-1zM23,20h1v1h-1zM24,20h1v1h-1zM25,20h1v1h-1zM26,20h1v1h-1zM27,20h1v1h-1zM29,20h1v1h-1zM31,20h1v1h-1zM32,20h1v1h-1zM13,21h1v1h-1zM14,21h1v1h-1zM15,21h1v1h-1zM18,21h1v1h-1zM19,21h1v1h-1zM21,21h1v1h-1zM22,21h1v1h-1zM25,21h1v1h-1zM26,21h1v1h-1zM29,21h1v1h-1zM30,21h1v1h-1zM32,21h1v1h-1zM4,22h1v1h-1zM6,22h1v1h-1zM7,22h1v1h-1zM9,22h1v1h-1zM10,22h1v1h-1zM11,22h1v1h-1zM17,22h1v1h-1zM21,22h1v1h-1zM22,22h1v1h-1zM25,22h1v1h-1zM27,22h1v1h-1zM28,22h1v1h-1zM31,22h1v1h-1zM32,22h1v1h-1zM5,23h1v1h-1zM8,23h1v1h-1zM9,23h1v1h-1zM11,23h1v1h-1zM13,23h1v1h-1zM15,23h1v1h-1zM19,23h1v1h-1zM21,23h1v1h-1zM23,23h1v1h-1zM29,23h1v1h-1zM31,23h1v1h-1zM4,24h1v1h-1zM7,24h1v1h-1zM9,24h1v1h-1zM10,24h1v1h-1zM12,24h1v1h-1zM13,24h1v1h-1zM15,24h1v1h-1zM16,24h1v1h-1zM20,24h1v1h-1zM21,24h1v1h-1zM24,24h1v1h-1zM25,24h1v1h-1zM26,24h1v1h-1zM27,24h1v1h-1zM28,24h1v1h-1zM12,25h1v1h-1zM13,25h1v1h-1zM15,25h1v1h-1zM17,25h1v1h-1zM19,25h1v1h-1zM20,25h1v1h-1zM23,25h1v1h-1zM24,25h1v1h-1zM28,25h1v1h-1zM30,25h1v1h-1zM31,25h1v1h-1zM32,25h1v1h-1zM4,26h1v1h-1zM5,26h1v1h-1zM6,26h1v1h-1zM7,26h1v1h-1zM8,26h1v1h-1zM9,26h1v1h-1zM10,26h1v1h-1zM13,26h1v1h-1zM14,26h1v1h-1zM15,26h1v1h-1zM16,26h1v1h-1zM18,26h1v1h-1zM19,26h1v1h-1zM20,26h1v1h-1zM21,26h1v1h-1zM23,26h1v1h-1zM24,26h1v1h-1zM26,26h1v1h-1zM28,26h1v1h-1zM29,26h1v1h-1zM31,26h1v1h-1zM32,26h1v1h-1zM4,27h1v1h-1zM10,27h1v1h-1zM14,27h1v1h-1zM17,27h1v1h-1zM18,27h1v1h-1zM20,27h1v1h-1zM21,27h1v1h-1zM22,27h1v1h-1zM24,27h1v1h-1zM28,27h1v1h-1zM29,27h1v1h-1zM31,27h1v1h-1zM32,27h1v1h-1zM4,28h1v1h-1zM6,28h1v1h-1zM7,28h1v1h-1zM8,28h1v1h-1zM10,28h1v1h-1zM12,28h1v1h-1zM13,28h1v1h-1zM14,28h1v1h-1zM18,28h1v1h-1zM19,28h1v1h-1zM20,28h1v1h-1zM21,28h1v1h-1zM24,28h1v1h-1zM25,28h1v1h-1zM26,28h1v1h-1zM27,28h1v1h-1zM28,28h1v1h-1zM31,28h1v1h-1zM4,29h1v1h-1zM6,29h1v1h-1zM7,29h1v1h-1zM8,29h1v1h-1zM10,29h1v1h-1zM14,29h1v1h-1zM15,29h1v1h-1zM16,29h1v1h-1zM18,29h1v1h-1zM19,29h1v1h-1zM23,29h1v1h-1zM27,29h1v1h-1zM28,29h1v1h-1zM30,29h1v1h-1zM4,30h1v1h-1zM6,30h1v1h-1zM7,30h1v1h-1zM8,30h1v1h-1zM10,30h1v1h-1zM12,30h1v1h-1zM13,30h1v1h-1zM14,30h1v1h-1zM16,30h1v1h-1zM18,30h1v1h-1zM20,30h1v1h-1zM22,30h1v1h-1zM23,30h1v1h-1zM24,30h1v1h-1zM25,30h1v1h-1zM27,30h1v1h-1zM28,30h1v1h-1zM29,30h1v1h-1zM32,30h1v1h-1zM4,31h1v1h-1zM10,31h1v1h-1zM15,31h1v1h-1zM16,31h1v1h-1zM18,31h1v1h-1zM19,31h1v1h-1zM20,31h1v1h-1zM21,31h1v1h-1zM22,31h1v1h-1zM24,31h1v1h-1zM25,31h1v1h-1zM27,31h1v1h-1zM28,31h1v1h-1zM31,31h1v1h-1zM4,32h1v1h-1zM5,32h1v1h-1zM6,32h1v1h-1zM7,32h1v1h-1zM8,32h1v1h-1zM9,32h1v1h-1zM10,32h1v1h-1zM12,32h1v1h-1zM16,32h1v1h-1zM17,32h1v1h-1zM20,32h1v1h-1zM21,32h1v1h-1zM23,32h1v1h-1zM24,32h1v1h-1zM26,32h1v1h-1zM27,32h1v1h-1zM31,32h1v1h-1zM32,32h1v1h-1z" fill="#000"/></svg></a><p><b>Vous êtes sur ordinateur ?</b><br>Visez ce code avec l'appareil photo de votre téléphone, ou ouvrez <span>nexacompta.app/android</span></p></div>
     </div>
-    <div class="plate" id="p-web">
-      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/></svg></div>
-      <h3>iPhone, Mac et navigateur <span class="tag" data-reco="web" hidden>Recommandé</span></h3>
-      <div class="meta">Safari, Chrome, Edge ou Firefox récents</div>
-      <ol><li>Ouvrez NexaCompta dans votre navigateur.</li><li>Sur iPhone : touchez le bouton Partager puis <b>Sur l'écran d'accueil</b>.</li><li>Il fonctionne ensuite même sans Internet.</li></ol>
-      <a class="btn out" href="app/">Ouvrir dans le navigateur</a>
-    </div>
+  </div>
+  <div class="bandes">
+    <div class="bande"><b>iPhone et iPad</b><p>L'application est en préparation. <a href="https://wa.me/2290163157894?text=Bonjour%2C%20pr%C3%A9venez-moi%20quand%20NexaCompta%20sera%20disponible%20sur%20iPhone.">Demandez à être prévenu</a>.</p></div>
+    <div class="bande"><b>Un blocage pendant l'installation ?</b><p>Écrivez-nous sur <a href="https://wa.me/2290163157894?text=Bonjour%2C%20j%27ai%20besoin%20d%27aide%20pour%20installer%20NexaCompta.">WhatsApp</a> ou appelez le <a href="tel:+2290163157894">+229 01 63 15 78 94</a>.</p></div>
   </div>
 </div></section>
 
-<section class="alt" id="fonctions"><div class="wrap">
-  <h2>Tout pour tenir les comptes et déclarer</h2>
+<section class="alt" id="tarifs"><div class="wrap">
+  <h2>Une licence à vie, pas d'abonnement</h2>
+  <p class="sous">Tout le logiciel dans chaque offre. Seul le nombre d'entreprises et d'appareils change. 30 % de réduction si vous achetez pendant l'essai.</p>
+  <div class="prix">
+    <div class="px"><h3>Essentiel</h3><p class="mt">100 000 <small>F CFA HT</small></p><ul><li>1 entreprise</li><li>1 appareil</li></ul></div>
+    <div class="px mis"><h3>Entreprise</h3><p class="mt">360 000 <small>F CFA HT</small></p><ul><li>3 entreprises</li><li>3 appareils</li></ul></div>
+    <div class="px"><h3>Expert</h3><p class="mt">700 000 <small>F CFA HT</small></p><ul><li>Entreprises illimitées</li><li>10 appareils</li></ul></div>
+  </div>
+  <p class="ref-note">Prix hors taxes, TVA de 18 % en plus. Paiement par Mobile Money ou carte, dans le logiciel.</p>
+</div></section>
+
+<section id="fonctions"><div class="wrap">
+  <h2>Tout ce qu'il faut, dans un seul logiciel</h2>
   <p class="sous">Conçu pour les entreprises, les cabinets et les projets en Afrique de l'Ouest et du Centre, et au-delà.</p>
   <div class="fonctions">
-    <div class="f"><span class="p">1</span><b>Comptabilité de bout en bout</b><p>Saisie rapide, journaux, grand livre, balance, lettrage, rapprochement bancaire, contrôle des équilibres, clôture, à-nouveaux et export des écritures.</p></div>
+    <div class="f"><span class="p">1</span><b>Comptabilité de bout en bout</b><p>Saisie rapide, opérations mensuelles automatiques, journaux, grand livre, balance, lettrage, rapprochement bancaire, contrôle des équilibres, clôture, à-nouveaux et export des écritures.</p></div>
     <div class="f"><span class="p">2</span><b>Factures reliées à la comptabilité</b><p>Devis, factures de vente et d'achat, avoirs, TVA et AIB. À la validation, l'écriture équilibrée est générée et liée à la facture ; le règlement crée sa propre écriture.</p></div>
     <div class="f"><span class="p">3</span><b>États financiers et liasse SYSCOHADA</b><p>Pour les dossiers SYSCOHADA, générez les états financiers et la liasse fiscale SYSCOHADA. Le module dédié prépare aussi la liasse DGI e-services du Bénin (Excel et XML). Ces états et liasses ne sont pas générés pour les autres référentiels.</p></div>
     <div class="f"><span class="p">4</span><b>Fiscalité et déclarations</b><p>TVA, AIB, impôt sur salaires, cotisations sociales, patente, TFU, impôt sur les sociétés et échéances selon le pays et le dossier.</p></div>
     <div class="f"><span class="p">5</span><b>Trésorerie et rapprochement bancaire</b><p>Encaissements, paiements et reçus, dont Mobile Money. Import de relevés, pointage et création d'écritures manquantes.</p></div>
-    <div class="f"><span class="p">6</span><b>Stock, ventes et achats</b><p>Articles, mouvements, inventaire et valorisation du stock. Les articles et comptes associés peuvent alimenter les factures et leurs écritures.</p></div>
+    <div class="f"><span class="p">6</span><b>Stock, ventes et achats</b><p>Articles, codes-barres, mouvements, inventaire et valorisation du stock. Les articles et comptes associés peuvent alimenter les factures et leurs écritures.</p></div>
     <div class="f"><span class="p">7</span><b>Paie et immobilisations</b><p>Employés, calcul des bulletins selon les paramètres du pays, livre de paie et écritures. Registre, plans d'amortissement et comptabilisation des dotations.</p></div>
     <div class="f"><span class="p">8</span><b>Projets et bailleurs</b><p>Budgets par ligne, dépenses imputées aux projets, fonds reçus, suivi de trésorerie et rapports financiers.</p></div>
     <div class="f"><span class="p">9</span><b>Import, équipe et sauvegarde</b><p>Reprise de balances et journaux Hypersoft, rôles utilisateurs, droits par compte, périodes verrouillées et sauvegarde en ligne facultative.</p></div>
@@ -193,7 +202,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
 
 <section class="flow" id="parcours"><div class="wrap">
   <h2>Une facture devient une écriture comptable</h2>
-  <p class="sous">Pas de ressaisie entre la facturation et la comptabilité : NexaCompta conserve le lien entre le document, sa pièce comptable et son règlement.</p>
+  <p class="sous">Vous ne saisissez qu'une fois. La facture, son écriture et son règlement restent liés.</p>
   <div class="screens">
     <article class="screen-card">
       <h3>1. La facture de vente</h3>
@@ -249,195 +258,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
   <p class="flow-note">Aperçus illustratifs avec des données d'exemple. Les comptes, taux et montants réellement utilisés dépendent du pays, du référentiel et des paramètres de votre dossier. Un devis reste un devis jusqu'à sa transformation en facture.</p>
 </div></section>
 
-<section class="modules" id="modules"><div class="wrap">
-  <h2>Découvrez les autres modules, étape par étape</h2>
-  <p class="sous">Des aperçus illustratifs reprennent les écrans et les opérations du logiciel. Chaque parcours montre ce que vous saisissez, ce que NexaCompta calcule et le résultat obtenu.</p>
-  <div class="screens">
-    <article class="screen-card">
-      <h3>Tableau de bord</h3>
-      <div class="mock" aria-label="Aperçu illustratif du tableau de bord">
-        <div class="mock-top"><span>Tableau de bord</span><small>Exercice en cours</small></div>
-        <div class="mock-body">
-          <div class="mock-kpis"><div class="mock-kpi"><small>Produits</small><b>45 176 500</b></div><div class="mock-kpi"><small>Charges</small><b>22 130 800</b></div><div class="mock-kpi"><small>Résultat</small><b class="positive">23 045 700</b></div></div>
-          <div class="mock-chart"><i style="height:36%"></i><i style="height:61%"></i><i style="height:48%"></i><i style="height:78%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:68%"></i><i style="height:82%"></i></div>
-        </div>
-      </div>
-      <p class="screen-caption">Les indicateurs évoluent avec les opérations comptabilisées et la période sélectionnée.</p>
-      <div class="module-steps"><div class="module-step"><b>Choisir</b>La période à analyser.</div><div class="module-step"><b>Consulter</b>Produits, charges et résultat.</div><div class="module-step"><b>Agir</b>Accéder aux opérations à suivre.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Comptabilité et clôture</h3>
-      <div class="mock" aria-label="Aperçu illustratif des écritures et de la balance">
-        <div class="mock-top"><span>Balance générale</span><small>Exercice · Équilibrée</small></div>
-        <div class="mock-body">
-          <table class="mock-lines"><thead><tr><th>Compte</th><th>Intitulé</th><th class="num">Débit</th><th class="num">Crédit</th></tr></thead><tbody>
-            <tr><td>411</td><td>Clients</td><td class="num">1 180 000</td><td class="num">0</td></tr>
-            <tr><td>701</td><td>Ventes</td><td class="num">0</td><td class="num">1 000 000</td></tr>
-            <tr><td>443</td><td>TVA collectée</td><td class="num">0</td><td class="num">180 000</td></tr>
-            <tr><th colspan="2">Totaux</th><th class="num">1 180 000</th><th class="num">1 180 000</th></tr>
-          </tbody></table>
-        </div>
-      </div>
-      <p class="screen-caption">Écritures, brouillons, journaux, grand livre, balances, contrôle des équilibres, à-nouveaux et clôture ; consolidation de plusieurs entités. Import CSV et reprise Hypersoft disponibles.</p>
-      <div class="module-steps"><div class="module-step"><b>Saisir</b>À la main, rapidement ou par import.</div><div class="module-step"><b>Contrôler</b>Valider les pièces et les équilibres.</div><div class="module-step"><b>Clôturer</b>Préparer les reports à nouveau.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Trésorerie et banque</h3>
-      <div class="mock" aria-label="Aperçu illustratif du rapprochement bancaire">
-        <div class="mock-top"><span>Pointage bancaire</span><small>Banque principale</small></div>
-        <div class="mock-body">
-          <table class="mock-lines"><thead><tr><th>Date</th><th>Opération</th><th class="num">Montant</th><th>État</th></tr></thead><tbody>
-            <tr><td>02/12</td><td>Virement client</td><td class="num">1 180 000</td><td>Pointé</td></tr>
-            <tr><td>03/12</td><td>Loyer</td><td class="num">−250 000</td><td>À vérifier</td></tr>
-          </tbody></table>
-          <div class="mock-entry"><span>Solde rapproché</span><span>Concordant</span></div>
-        </div>
-      </div>
-      <p class="screen-caption">Saisissez encaissements et décaissements, importez le relevé et comparez-le aux écritures de banque.</p>
-      <div class="module-steps"><div class="module-step"><b>Enregistrer</b>Le paiement et son mode.</div><div class="module-step"><b>Importer</b>Le relevé bancaire CSV.</div><div class="module-step"><b>Pointer</b>Les lignes et archiver l'état.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Gestion des stocks</h3>
-      <div class="mock" aria-label="Aperçu illustratif des articles et mouvements de stock">
-        <div class="mock-top"><span>Stock · Articles</span><small>Valorisation CMUP</small></div>
-        <div class="mock-body">
-          <table class="mock-lines"><thead><tr><th>Article</th><th class="num">Entrées</th><th class="num">Sorties</th><th class="num">Disponible</th></tr></thead><tbody>
-            <tr><td>Carton A4</td><td class="num">120</td><td class="num">35</td><td class="num">85</td></tr>
-            <tr><td>Encre noire</td><td class="num">40</td><td class="num">12</td><td class="num">28</td></tr>
-          </tbody></table>
-          <div class="mock-entry"><span>Valeur du stock</span><span>Au CMUP</span></div>
-        </div>
-      </div>
-      <p class="screen-caption">Suivez articles et mouvements, faites l'inventaire et valorisez le stock au coût moyen unitaire pondéré.</p>
-      <div class="module-steps"><div class="module-step"><b>Créer</b>Les articles et leurs comptes.</div><div class="module-step"><b>Suivre</b>Entrées, sorties et inventaires.</div><div class="module-step"><b>Valoriser</b>Le stock selon le CMUP.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Paie</h3>
-      <div class="mock" aria-label="Aperçu illustratif d'un bulletin de paie">
-        <div class="mock-top"><span>Bulletin de paie</span><small>Décembre 2026</small></div>
-        <div class="mock-body">
-          <div class="mock-form"><div class="mock-field"><small>Salarié</small>Salarié Exemple</div><div class="mock-field"><small>Période</small>01/12 au 31/12</div></div>
-          <table class="mock-lines"><tbody>
-            <tr><td>Salaire brut</td><td class="num">350 000</td></tr>
-            <tr><td>Retenues et cotisations</td><td class="num">−42 000</td></tr>
-            <tr><th>Net à payer</th><th class="num">308 000 XOF</th></tr>
-          </tbody></table>
-          <div class="mock-action">Bulletin calculé · Écriture de paie prête</div>
-        </div>
-      </div>
-      <p class="screen-caption">Gérez employés, barèmes du pays, retenues et cotisations. Préparez les bulletins, le livre de paie et les écritures.</p>
-      <div class="module-steps"><div class="module-step"><b>Paramétrer</b>Le salarié et son profil fiscal.</div><div class="module-step"><b>Calculer</b>Le bulletin pour la période.</div><div class="module-step"><b>Comptabiliser</b>Les salaires et cotisations.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Immobilisations</h3>
-      <div class="mock" aria-label="Aperçu illustratif du plan d'amortissement">
-        <div class="mock-top"><span>Registre des immobilisations</span><small>Exercice 2026</small></div>
-        <div class="mock-body">
-          <table class="mock-lines"><thead><tr><th>Bien</th><th class="num">Valeur</th><th>Méthode</th><th class="num">Dotation</th></tr></thead><tbody>
-            <tr><td>Ordinateur</td><td class="num">600 000</td><td>Linéaire</td><td class="num">150 000</td></tr>
-            <tr><td>Véhicule</td><td class="num">8 000 000</td><td>Dégressif</td><td class="num">1 600 000</td></tr>
-          </tbody></table>
-          <div class="mock-action">Plan d'amortissement disponible</div>
-        </div>
-      </div>
-      <p class="screen-caption">Tenez le registre des biens, calculez leurs amortissements et suivez les cessions.</p>
-      <div class="module-steps"><div class="module-step"><b>Enregistrer</b>Le bien et sa valeur d'origine.</div><div class="module-step"><b>Calculer</b>La dotation selon la méthode.</div><div class="module-step"><b>Comptabiliser</b>Ou enregistrer une cession.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Fiscalité et déclarations</h3>
-      <div class="mock" aria-label="Aperçu illustratif des déclarations fiscales">
-        <div class="mock-top"><span>Déclarations fiscales</span><small>Décembre · À déposer</small></div>
-        <div class="mock-body">
-          <table class="mock-lines"><thead><tr><th>Déclaration</th><th class="num">Base / montant</th><th>État</th></tr></thead><tbody>
-            <tr><td>TVA</td><td class="num">180 000</td><td>À déposer</td></tr>
-            <tr><td>Retenues sur achats</td><td class="num">25 000</td><td>À vérifier</td></tr>
-            <tr><td>Cotisations sociales</td><td class="num">72 000</td><td>À payer</td></tr>
-          </tbody></table>
-          <div class="mock-entry"><span>Barèmes et échéances</span><span>Selon le pays</span></div>
-        </div>
-      </div>
-      <p class="screen-caption">Consultez les taxes et barèmes par pays, suivez les échéances et comptabilisez les déclarations et paiements.</p>
-      <div class="module-steps"><div class="module-step"><b>Calculer</b>TVA, impôts et cotisations.</div><div class="module-step"><b>Déclarer</b>Suivre les dates et dépôts.</div><div class="module-step"><b>Enregistrer</b>Les écritures de liquidation et paiement.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Liasse et états SYSCOHADA</h3>
-      <div class="mock" aria-label="Aperçu illustratif des états financiers SYSCOHADA">
-        <div class="mock-top"><span>États financiers</span><small>SYSCOHADA révisé</small></div>
-        <div class="mock-body">
-          <table class="mock-lines"><thead><tr><th>Document</th><th>Contenu</th><th>État</th></tr></thead><tbody>
-            <tr><td>Bilan</td><td>Actif et passif</td><td>Calculé</td></tr>
-            <tr><td>Résultat</td><td>Charges et produits</td><td>Calculé</td></tr>
-            <tr><td>TFT et notes</td><td>Tableaux normalisés</td><td>À contrôler</td></tr>
-          </tbody></table>
-          <div class="mock-action">Contrôler · Exporter la liasse</div>
-        </div>
-      </div>
-      <p class="screen-caption">Générez la liasse SYSCOHADA et ses états financiers à partir des écritures, avec contrôles avant export. Le format e-services DGI illustré concerne le Bénin.</p>
-      <div class="module-steps"><div class="module-step"><b>Préparer</b>Les données de l'exercice.</div><div class="module-step"><b>Contrôler</b>Les totaux et cohérences.</div><div class="module-step"><b>Exporter</b>Le classeur ou dossier complet.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Projets et bailleurs</h3>
-      <div class="mock" aria-label="Aperçu illustratif du suivi budgétaire d'un projet">
-        <div class="mock-top"><span>Projet · Suivi budgétaire</span><small>Bailleur Exemple</small></div>
-        <div class="mock-body">
-          <table class="mock-lines"><thead><tr><th>Ligne budgétaire</th><th class="num">Budget</th><th class="num">Réalisé</th><th class="num">Reste</th></tr></thead><tbody>
-            <tr><td>Personnel</td><td class="num">4 000 000</td><td class="num">2 100 000</td><td class="num">1 900 000</td></tr>
-            <tr><td>Équipements</td><td class="num">2 500 000</td><td class="num">1 200 000</td><td class="num">1 300 000</td></tr>
-          </tbody></table>
-          <div class="mock-entry"><span>Fonds reçus</span><span>Disponibles par projet</span></div>
-        </div>
-      </div>
-      <p class="screen-caption">Suivez conventions, budgets par ligne, dépenses imputées, fonds reçus et rapports financiers des bailleurs.</p>
-      <div class="module-steps"><div class="module-step"><b>Créer</b>Le projet et son budget.</div><div class="module-step"><b>Imputer</b>Les dépenses par ligne.</div><div class="module-step"><b>Rapporter</b>Le réalisé et les fonds.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Analytique et budgets</h3>
-      <div class="mock" aria-label="Aperçu illustratif du budget analytique">
-        <div class="mock-top"><span>Budget annuel</span><small>Suivi par période</small></div>
-        <div class="mock-body">
-          <table class="mock-lines"><thead><tr><th>Poste</th><th class="num">Budget</th><th class="num">Réalisé</th><th class="num">Écart</th></tr></thead><tbody>
-            <tr><td>Déplacements</td><td class="num">800 000</td><td class="num">520 000</td><td class="num">280 000</td></tr>
-            <tr><td>Fournitures</td><td class="num">500 000</td><td class="num">540 000</td><td class="num">−40 000</td></tr>
-          </tbody></table>
-          <div class="mock-action">Répartition · Mois / trimestres / années</div>
-        </div>
-      </div>
-      <p class="screen-caption">Comparez budgets et dépenses par poste, projet ou période, et suivez les imputations analytiques sans modifier les écritures comptables.</p>
-      <div class="module-steps"><div class="module-step"><b>Définir</b>Les postes et montants prévus.</div><div class="module-step"><b>Répartir</b>Par mois, trimestre ou année.</div><div class="module-step"><b>Comparer</b>Le réalisé et les écarts.</div></div>
-    </article>
-
-    <article class="screen-card">
-      <h3>Paramètres, équipe et sauvegardes</h3>
-      <div class="mock" aria-label="Aperçu illustratif des paramètres du dossier">
-        <div class="mock-top"><span>Paramètres du dossier</span><small>SYSCOHADA · XOF</small></div>
-        <div class="mock-body">
-          <div class="mock-form"><div class="mock-field"><small>Comptes de liaison</small>Clients · Banque · TVA</div><div class="mock-field"><small>Équipe</small>Comptable · Auditeur</div></div>
-          <table class="mock-lines"><tbody>
-            <tr><td>Plan comptable</td><td>Comptes et sous-comptes</td></tr>
-            <tr><td>Synchronisation</td><td>Sauvegarde en ligne activée</td></tr>
-            <tr><td>Export de sauvegarde</td><td>JSON · CSV · FEC</td></tr>
-          </tbody></table>
-        </div>
-      </div>
-      <p class="screen-caption">Configurez société, référentiel, comptes de liaison, tiers, taxes, utilisateurs et rôles ; exportez vos données et réglez la synchronisation.</p>
-      <div class="module-steps"><div class="module-step"><b>Configurer</b>Le dossier et ses comptes.</div><div class="module-step"><b>Protéger</b>Les accès par utilisateur.</div><div class="module-step"><b>Sauvegarder</b>Sur l'appareil ou en ligne.</div></div>
-    </article>
-  </div>
-  <p class="ref-note">Tous les écrans et montants montrés sont des exemples illustratifs. Les calculs, comptes, taux, états et options disponibles dépendent du pays, du référentiel, des droits et du paramétrage du dossier. Les états financiers et la liasse normalisés générés sont SYSCOHADA.</p>
+<section class="alt" id="confiance"><div class="wrap">
+  <h2>Vos chiffres restent les vôtres</h2>
+  <div class="conf"><div><b>Sur votre appareil</b><p>Vos dossiers sont enregistrés chez vous. La sauvegarde en ligne est facultative.</p></div><div><b>Un dossier par entreprise</b><p>Chaque entreprise a ses comptes, ses clients et ses utilisateurs, séparés des autres.</p></div><div><b>Une trace de tout</b><p>Une écriture validée ne s'efface pas : elle se corrige par une contre-passation, comme le demande le SYSCOHADA.</p></div><div><b>Quelqu'un pour vous répondre</b><p>Posez votre question dans le menu Assistance. Si la réponse automatique ne suffit pas, notre équipe prend le relais.</p></div></div>
 </div></section>
 
 <section id="questions" class="faq"><div class="wrap">
   <h2>Questions fréquentes</h2>
-  <details><summary>Est-ce gratuit ? Combien coûte la licence ?</summary><p>Toutes les fonctions sont disponibles gratuitement pendant 30 jours, à partir de la création de votre compte (e-mail et mot de passe) : l'essai est lié au compte, pas à l'ordinateur, et vous suit sur tous vos appareils. Ensuite, une licence à vie, payée une seule fois : <b>Essentiel 100 000 F CFA HT</b> (1 entité, 1 appareil), <b>Entreprise 360 000 F CFA HT</b> (3 entités, 3 appareils), <b>Expert 700 000 F CFA HT</b> (entités illimitées, 10 appareils). Soit 118 000, 424 800 et 826 000 F CFA TTC (TVA 18 %). Toutes les offres donnent accès à tout le logiciel. <b>−30 %</b> si vous achetez pendant l'essai. Mises à jour à vie et scanner sans quota compris. Paiement par Mobile Money ou carte ; la licence s'active immédiatement. Voir les <a href="cgu.html">conditions d'utilisation</a>.</p></details>
+  <details><summary>Est-ce gratuit ? Combien coûte la licence ?</summary><p>Toutes les fonctions sont disponibles gratuitement pendant 30 jours, à partir de la création de votre compte (e-mail et mot de passe) : l'essai est lié au compte, pas à l'ordinateur, et vous suit sur tous vos appareils. Ensuite, une licence à vie, payée une seule fois : <b>Essentiel 100 000 F CFA HT</b> (1 entité, 1 appareil), <b>Entreprise 360 000 F CFA HT</b> (3 entités, 3 appareils), <b>Expert 700 000 F CFA HT</b> (entités illimitées, 10 appareils). Soit 118 000, 424 800 et 826 000 F CFA TTC (TVA 18 %). Toutes les offres donnent accès à tout le logiciel. <b>−30 %</b> si vous achetez pendant l'essai. Mises à jour à vie et scanner illimité compris. Paiement par Mobile Money ou carte ; la licence s'active immédiatement. Voir les <a href="cgu.html">conditions d'utilisation</a>.</p></details>
   <details><summary>Faut-il Internet ?</summary><p>Non. NexaCompta fonctionne entièrement hors ligne. Avec un compte, vos dossiers sont aussi sauvegardés en ligne et partagés entre vos appareils dès que la connexion revient.</p></details>
   <details><summary>Mes données sont-elles protégées ?</summary><p>Elles restent sur votre appareil et vous appartiennent. En ligne, chaque entreprise est isolée : aucun utilisateur ne voit les dossiers d'un autre, et les droits de chaque rôle sont contrôlés par le serveur. Voir la <a href="confidentialite.html">politique de confidentialité</a>.</p></details>
   <details><summary>Comment recevoir les mises à jour ?</summary><p>Automatiquement : NexaCompta vérifie les nouvelles versions et les installe sans toucher à vos dossiers.</p></details>
@@ -452,12 +280,12 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
 <script>
 (function () {
   // appareil du visiteur : le bouton principal télécharge directement la bonne version
-  var ua = navigator.userAgent || "", plat = /Android/i.test(ua) ? "android" : /iPhone|iPad|iPod|Macintosh/i.test(ua) && !/Windows/i.test(ua) ? "web" : /Windows/i.test(ua) ? "windows" : "web";
-  var lib = { windows: "Télécharger pour Windows", android: "Télécharger pour Android", web: "Ouvrir dans le navigateur" };
+  var ua = navigator.userAgent || "", plat = /Android/i.test(ua) ? "android" : /Windows/i.test(ua) ? "windows" : "autre";
+  var lib = { windows: "Télécharger pour Windows", android: "Télécharger pour Android", autre: "Voir les téléchargements" };
   var tag = document.querySelector('[data-reco="' + plat + '"]'); if (tag) tag.hidden = false;
   var carte = document.getElementById("p-" + plat); if (carte) carte.classList.add("reco");
   var principal = document.getElementById("btnPrincipal");
-  function majPrincipal() { principal.href = plat === "web" ? "app/" : document.getElementById("dl-" + plat).href; principal.querySelector("span").textContent = lib[plat]; }
+  function majPrincipal() { principal.href = plat === "autre" ? "#telecharger" : document.getElementById("dl-" + plat).href; principal.querySelector("span").textContent = lib[plat]; }
   majPrincipal();
   // version publiée : fichiers de la dernière version (noms fixes, sinon fichiers versionnés des anciennes publications)
   var Mo = function (o) { return (o / 1048576).toFixed(0) + " Mo"; };
@@ -472,12 +300,12 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;
       var winArm64 = pick(/^NexaCompta-Windows-ARM64\.exe$/);
       var apk = pick(/^NexaCompta-Android\.apk$/) || pick(/\.apk$/i, /-test\.apk$/i);
       var v = (rel.tag_name || "").replace(/^v/, ""), d = rel.published_at ? new Date(rel.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
-      if (win) { document.getElementById("dl-windows").href = win.browser_download_url; document.getElementById("dl-windows").textContent = "Télécharger pour ce PC · détection automatique · " + Mo(win.size); }
+      if (win) { document.getElementById("dl-windows").href = win.browser_download_url; document.getElementById("dl-windows").textContent = "Télécharger pour Windows · " + Mo(win.size); }
       if (winX86) { document.getElementById("dl-windows-x86").href = winX86.browser_download_url; document.getElementById("dl-windows-x86").textContent += " · " + Mo(winX86.size); }
       if (winX64) { document.getElementById("dl-windows-x64").href = winX64.browser_download_url; document.getElementById("dl-windows-x64").textContent += " · " + Mo(winX64.size); }
       if (winArm64) { document.getElementById("dl-windows-arm64").href = winArm64.browser_download_url; document.getElementById("dl-windows-arm64").textContent += " · " + Mo(winArm64.size); }
-      if (apk) { document.getElementById("dl-android").href = apk.browser_download_url; document.getElementById("m-android").textContent = "Android 7 et plus · " + Mo(apk.size); }
-      if (v) document.getElementById("version").textContent = "Version " + v + (d ? " · publiée le " + d : "") + " · Windows x86 / x64 / ARM64, Android et navigateur";
+      if (apk) { document.getElementById("dl-android").href = apk.browser_download_url; document.getElementById("m-android").textContent = "Android 7 ou plus récent · " + Mo(apk.size); }
+      if (v) document.getElementById("version").textContent = "Version " + v + (d ? " · publiée le " + d : "") + " · Windows 10 et 11, Android 7 et plus";
       majPrincipal();
     }).catch(function () {});
 })();

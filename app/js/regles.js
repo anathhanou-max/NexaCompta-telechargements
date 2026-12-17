@@ -45,6 +45,5 @@
   RG.echeances = D => RG.applicables(D).filter(r => r.echeance).map(r => ({ ...r.echeance, regle: r.id, titre: r.titre, textes: r.textes }));
   // pour la page « Textes de référence » : extrait → règles qui l'appliquent
   RG.pourTexte = ids => { const m = {}; for (const r of RG.liste) for (const t of r.textes) if (!ids || ids.includes(t)) (m[t] = m[t] || []).push(r.titre); return m; };
-  RG.stats = () => { const t = new Set(); RG.liste.forEach(r => r.textes.forEach(x => t.add(x))); return { regles: RG.liste.length, extraits: t.size }; };
   if (typeof module !== "undefined") module.exports = RG;
 })();

@@ -17,7 +17,7 @@ window.NEXA_CONFIG = {
   contactTel: "+229 01 63 15 78 94",
   // éditeur du logiciel (mentions légales, licences, reçus) : entreprise individuelle de HANOU Anath Esaï
   editeur: { nom: "SoluMat PRO", forme: "Entreprise individuelle (HANOU Anath Esaï)", rccm: "RB/PKO/25 A 26136", ifu: "0202346974811", adresse: "Dokparou, 3e arrondissement, Parakou, Bénin" },
-  // pages publiques (nexacompta.app, hébergé par Netlify depuis le dépôt des téléchargements)
+  // pages publiques (nexacompta.app, hébergé par Cloudflare Pages depuis le dépôt des téléchargements)
   confidentialite: "https://nexacompta.app/confidentialite.html",
   cgu: "https://nexacompta.app/cgu.html",
   // clé(s) PUBLIQUE(S) qui signent les licences : toute licence signée par une autre clé est refusée (vide = pas encore fixée ; remplie par : node outils/cles.mjs)

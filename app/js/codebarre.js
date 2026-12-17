@@ -1,0 +1,72 @@
+/* NexaCompta — lecture des codes-barres des articles (EAN-13, UPC-A, EAN-8, Code 128), sans bibliothèque ni connexion.
+   Lecteur USB ou Bluetooth : il « tape » le code puis Entrée dans le champ. Appareil photo : décodage de l'image ci-dessous. */
+(function () {
+  const C = {};
+  const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
+  const PARITE = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
+  // largeurs (4 éléments) de chaque chiffre ; G = L retourné
+  const larg = s => s.match(/0+|1+/g).map(x => x.length); const WL = L.map(larg), WG = WL.map(w => w.slice().reverse());
+  const W128 = "212222222122222221121223121322131222122213122312132212221213221312231212112232122132122231113222123122123221223211221132221231213212223112312131311222321122321221312212322112322211212123212321232121111323131123131321112313132113132311211313231113231311112133112331132131113123113321133121313121211331231131213113213311213131311123311321331121312113312311332111314111221411431111111224111422121124121421141122141221112214112412122114122411142112142211241211221114413111241112134111111242121142121241114212124112124211411212421112421211212141214121412121111143111341131141114113114311411113411311113141114131311141411131211412211214211232".match(/.{6}/g).map(x => [...x].map(Number));
+  C.cleEAN = s => { const d = [...String(s)].map(Number), n = d.length; let t = 0; for (let i = 0; i < n - 1; i++) t += d[i] * ((n - 1 - i) % 2 ? 3 : 1); return (10 - t % 10) % 10 === d[n - 1]; };
+  // "" si le code est utilisable, sinon l'explication (un code interne de longueur libre est accepté)
+  C.erreur = s => { s = String(s || ""); if (!s) return ""; if (!/^[\x21-\x7e]{3,48}$/.test(s)) return "Code-barres : 3 à 48 caractères, sans espace."; return /^(\d{13}|\d{12}|\d{8})$/.test(s) && !C.cleEAN(s) ? "Code-barres incorrect : le dernier chiffre ne correspond pas. Vérifiez la saisie." : ""; };
+  C.normal = s => { s = String(s || "").trim(); return /^0\d{12}$/.test(s) ? s.slice(1) : s; }; // UPC-A lu comme EAN-13 (0 devant) : même article
+  C.trouver = (articles, code) => { const c = C.normal(code); return c ? articles.find(a => a.codeBarres && C.normal(a.codeBarres) === c) || articles.find(a => String(a.code).toLowerCase() === c.toLowerCase()) || null : null; };
+
+  const ecart = (runs, i, motif) => { let s = 0; for (let k = 0; k < motif.length; k++) s += runs[i + k]; const u = s / motif.reduce((a, b) => a + b, 0); let e = 0; for (let k = 0; k < motif.length; k++) { const x = Math.abs(runs[i + k] - motif[k] * u) / u; if (x > 0.85) return 9; e += x; } return e / motif.length; };
+  const meilleur = (runs, i, motifs) => { let b = -1, be = 0.48, b2 = 9; motifs.forEach((m, k) => { const e = ecart(runs, i, m); if (e < be) { b2 = be; be = e; b = k; } else if (e < b2) b2 = e; }); return b; };
+  // runs : largeurs alternées, en commençant par un espace (blanc)
+  const ean = runs => {
+    const G = [1, 1, 1], M = [1, 1, 1, 1, 1];
+    for (const [nb, total] of [[6, 59], [4, 43]]) for (let i = 1; i + total <= runs.length; i += 2) {
+      if (ecart(runs, i, G) > 0.5) continue; const u = (runs[i] + runs[i + 1] + runs[i + 2]) / 3; if (runs[i - 1] < u * 4) continue;
+      let k = i + 3, g = "", par = "", ok = true;
+      for (let n = 0; n < nb && ok; n++, k += 4) { const x = meilleur(runs, k, nb === 6 ? WL.concat(WG) : WL); if (x < 0) ok = false; else { g += x % 10; par += x < 10 ? "L" : "G"; } }
+      if (!ok || ecart(runs, k, M) > 0.5) continue; k += 5;
+      for (let n = 0; n < nb && ok; n++, k += 4) { const x = meilleur(runs, k, WL); if (x < 0) ok = false; else g += x; }
+      if (!ok || ecart(runs, k, G) > 0.5) continue;
+      let r = g; if (nb === 6) { const p = PARITE.indexOf(par); if (p < 0) continue; r = p + g; }
+      if (C.cleEAN(r)) return r;
+    }
+    return null;
+  };
+  const c128 = runs => {
+    for (let i = 1; i + 19 <= runs.length; i += 2) {
+      const st = [103, 104, 105].find(k => ecart(runs, i, W128[k]) < 0.3); if (st == null) continue;
+      const V = [st]; let k = i + 6; while (k + 6 <= runs.length) { const x = meilleur(runs, k, W128); if (x < 0) break; V.push(x); k += 6; if (V.length > 60) break; }
+      if (V.length < 3 || k + 7 > runs.length || ecart(runs, k, [2, 3, 3, 1, 1, 1, 2]) > 0.4) continue;
+      const cle = V.pop(); if (V.reduce((s, v, j) => s + v * (j || 1), 0) % 103 !== cle) continue;
+      let set = { 103: "A", 104: "B", 105: "C" }[st], r = "", saut = null;
+      for (const v of V.slice(1)) { const cur = saut || set; saut = null; if (cur === "C") { if (v < 100) r += String(v).padStart(2, "0"); else if (v === 100) set = "B"; else if (v === 101) set = "A"; }
+        else if (v < 96) r += cur === "A" && v > 63 ? "" : String.fromCharCode(v + 32); else if (v === 99) set = "C"; else if (v === 98) saut = cur === "A" ? "B" : "A"; else if (v === 100 && cur === "A") set = "B"; else if (v === 101 && cur === "B") set = "A"; }
+      if (r.trim().length >= 3) return r.trim();
+    }
+    return null;
+  };
+  const ligne = g => { // g : niveaux de gris d'une ligne ; seuil local puis largeurs interpolées
+    const n = g.length, w = Math.max(12, Math.round(n / 24)); const cum = new Float64Array(n + 1); for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + g[i];
+    const s = new Float32Array(n); for (let i = 0; i < n; i++) { const a = Math.max(0, i - w), b = Math.min(n, i + w + 1); s[i] = g[i] - (cum[b] - cum[a]) / (b - a) + 4; }
+    const runs = []; let noir = false, deb = 0; for (let i = 1; i < n; i++) { const x = s[i] < 0; if (x !== noir) { const t = s[i - 1] === s[i] ? i : i - 1 + s[i - 1] / (s[i - 1] - s[i]); runs.push(t - deb); deb = t; noir = x; } } runs.push(n - deb); return runs;
+  };
+  // image : { data (RGBA), width, height } → code lu ou null. Un même code doit être lu sur deux lignes au moins.
+  C.decoder = img => {
+    const { data, width: W, height: H } = img; const vus = new Map();
+    const voir = runs => { for (const R of [runs, runs.slice().reverse()]) { const L2 = R.length % 2 ? R : [0, ...R]; const c = ean(L2) || c128(L2); if (c) { const k = (vus.get(c) || 0) + 1; vus.set(c, k); if (k >= 2) return c; break; } } return null; };
+    const lire = (n, p) => { const g = new Float32Array(n); for (let i = 0; i < n; i++) { const o = p(i); g[i] = data[o] * 0.3 + data[o + 1] * 0.59 + data[o + 2] * 0.11; } return g; };
+    for (let k = 0; k < 25; k++) { const y = Math.round(H * (0.5 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.036)); if (y < 0 || y >= H) continue; const c = voir(ligne(lire(W, i => (y * W + i) * 4))); if (c) return c; }
+    for (let k = 0; k < 13; k++) { const x = Math.round(W * (0.5 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.07)); if (x < 0 || x >= W) continue; const c = voir(ligne(lire(H, i => (i * W + x) * 4))); if (c) return c; }
+    return null;
+  };
+
+  // fenêtre de l'appareil photo : rend le code lu, ou null si l'utilisateur ferme
+  C.camera = async () => {
+    const U = window.UI; if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Appareil photo indisponible ici : saisissez le code ou utilisez un lecteur de codes-barres.");
+    let flux; try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false }); } catch (e) { throw new Error("L'appareil photo n'est pas accessible : autorisez-le dans les réglages de l'appareil, ou saisissez le code."); }
+    let lu = null, actif = true;
+    await U.modal({ title: "Scanner un code-barres", sub: "Placez le code bien à plat, au centre de l'image", w: 520, html: `<video class="cbvideo" autoplay playsinline muted></video><p class="mut sm" id="cbetat">Recherche du code…</p>`, btns: [["Fermer", "sec", "cancel"]], confirmClose: false,
+      onOpen: (md, fermer) => { const v = md.querySelector("video"), c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true }); v.srcObject = flux; const t0 = Date.now();
+        const tour = () => { if (!actif || !document.body.contains(v)) return; if (v.videoWidth) { const w = Math.min(960, v.videoWidth); c.width = w; c.height = Math.round(v.videoHeight * w / v.videoWidth); x.drawImage(v, 0, 0, c.width, c.height); lu = C.decoder(x.getImageData(0, 0, c.width, c.height)); if (lu) { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} return fermer(lu); } if (Date.now() - t0 > 12000) md.querySelector("#cbetat").textContent = "Toujours rien : rapprochez-vous, évitez les reflets, ou saisissez le code à la main."; } setTimeout(tour, 120); }; tour(); } });
+    actif = false; flux.getTracks().forEach(t => t.stop()); return lu;
+  };
+  window.CODEBARRE = C; if (typeof module !== "undefined") module.exports = C;
+})();

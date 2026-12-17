@@ -2,7 +2,7 @@
 (function () {
   const E = window.ENGINE;
   const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
-  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso"];
+  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso", "recurrences"];
   const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
@@ -28,11 +28,14 @@
   const del = (store, key) => idb ? tx(store, "readwrite", st => st.delete(key)) : Promise.resolve(delete mem[store][key]);
   const keys = store => idb ? tx(store, "readonly", st => st.getAllKeys()) : Promise.resolve(Object.keys(mem[store]));
 
+  // nom lisible de l'appareil (liste des appareils d'une licence) : « Samsung SM-A125F (Android) », « PC Windows »
+  S.nomAppareil = (ua = navigator.userAgent || "") => { const m = /Android [\d.]+; ([^;)]+?)(?: Build|\)|;)/.exec(ua); return m ? m[1].trim() + " (Android)" : /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Windows/.test(ua) ? "PC Windows" : /Mac/.test(ua) ? "Mac" : "Poste"; };
   S.init = async () => {
     idb = await openDB();
     S.persistant = !!idb;
     S.app = (await get("app", "app")) || {};
-    if (!S.app.device) S.app.device = { id: E.uid(), nom: navigator.platform || "Poste" , creeLe: E.today() };
+    if (!S.app.device) S.app.device = { id: E.uid(), nom: S.nomAppareil(), creeLe: E.today() };
+    if (/^(Win32|Win64|Linux.*|Poste|MacIntel|iPhone|iPad)$/.test(S.app.device.nom || "")) S.app.device.nom = S.nomAppareil(); // anciens noms techniques
     if (!S.app.premierLancement) S.app.premierLancement = E.today();
     if (!S.app.dossiers) S.app.dossiers = {};
     if (!S.app.sync) S.app.sync = { url: "", token: "", email: "" };
@@ -82,9 +85,10 @@
   };
   S.ouvrir = async (id) => {
     const d = await get("dossiers", id); if (!d) throw new Error("Dossier introuvable");
+    const journal = (await get("oplog", id)) || []; // lu avant de changer de dossier : jamais « nouveau dossier + modifications de l'ancien »
     COLS.forEach(c => d[c] = d[c] || {});
-    S.cur = d; S.oplog = (await get("oplog", id)) || [];
-    d.__rev = 0;
+    S.cur = d; S.oplog = journal;
+    d.__rev = 0; S.purgerCorbeille(d);
     const liaisonDefauts = E.liaisonDefaut(d.ref);
     if (!Array.isArray(d.liaison) || d.liaison.length < liaisonDefauts.length) {
       d.liaison = liaisonDefauts.map((c, i) => (d.liaison || [])[i] || c); S.dirty = true;
@@ -116,19 +120,20 @@
     if (!d.liaisonIndividuels) {
       const liaisonTiers = type => E.liaison(d, ({ Client: 1, Fournisseur: 4, Salarié: 11, Organisme: 10 })[type] || 1);
       for (const t of Object.values(d.tiers)) if (t && !t._del && (!t.compte || t.compte === liaisonTiers(t.type))) {
-        S.put("tiers", { ...t, compte: S.nouveauSousCompte(liaisonTiers(t.type)) }, { silent: true });
+        S.put("tiers", { ...t, compte: S.nouveauSousCompte(liaisonTiers(t.type), t.nom) }, { silent: true });
       }
       for (const emp of Object.values(d.employes)) if (emp && !emp._del) {
         const t = d.tiers[emp.id]; const base = E.liaison(d, 11);
-        if (!t || !t.compte || t.compte === base) S.put("tiers", { ...(t || {}), id: emp.id, nom: emp.nom, type: "Salarié", compte: S.nouveauSousCompte(base) }, { silent: true });
+        if (!t || !t.compte || t.compte === base) S.put("tiers", { ...(t || {}), id: emp.id, nom: emp.nom, type: "Salarié", compte: S.nouveauSousCompte(base, emp.nom) }, { silent: true });
       }
       d.liaisonIndividuels = true; S.setMetaSilencieux();
     }
+    S.nommerComptesTiers();
     if (S.app.dossiers[id]) { S.app.dossiers[id].ouvertLe = new Date().toISOString(); await S.saveApp(); }
     S.app.dernierDossier = id; await S.saveApp();
     return d;
   };
-  S.fermer = async () => { if (!S.consultation) await S.flush(); S.cur = null; S.consultation = null; S.dirty = false; };
+  S.fermer = async () => { if (!S.consultation) await S.flush(); S.cur = null; S.oplog = []; S.consultation = null; S.dirty = false; };
   // exercice clos ouvert en consultation : mêmes données, bornées à cet exercice, sans aucun enregistrement
   S.ouvrirExercice = async (id, exo) => {
     const d = await S.ouvrir(id);
@@ -152,6 +157,41 @@
     await retirerDossierLocal(id);
   };
   S.appliquerSuppressionApprouvee = retirerDossierLocal;
+
+  // ---------- corbeille : ce qui a été supprimé depuis 30 jours ----------
+  // Gardée dans le dossier de cet appareil (et dans ses sauvegardes), jamais envoyée au serveur. Un « lot » réunit ce qu'une même action a supprimé.
+  // Les écritures générées (facture, paie…) supprimées seules ne sont pas proposées : elles se recréent depuis leur module.
+  const HORS_CORBEILLE = ["plan", "users", "liasses"], JOURS_CORBEILLE = 30;
+  const versCorbeille = (d, col, rec, lot, par) => { if (!rec || rec._del || HORS_CORBEILLE.includes(col)) return; (d.corbeille = d.corbeille || []).push({ lot, t: Date.now(), par, col, rec: JSON.parse(JSON.stringify(rec)) }); if (d.corbeille.length > 3000) d.corbeille.splice(0, d.corbeille.length - 3000); };
+  const genere = x => (x.col === "pieces" && (x.rec.origine || x.rec.jrn === "AN")) || (x.col === "mouvements" && x.rec.origine);
+  const lotsCorbeille = d => { const m = new Map(); for (const x of d.corbeille || []) { if (!m.has(x.lot)) m.set(x.lot, []); m.get(x.lot).push(x); } return m; };
+  S.purgerCorbeille = (d, maintenant = Date.now()) => { if (!d.corbeille) return; const lim = maintenant - JOURS_CORBEILLE * 864e5; const ok = new Set(); for (const [lot, L] of lotsCorbeille(d)) if (L.some(x => !genere(x)) && L.some(x => x.t >= lim)) ok.add(lot); d.corbeille = d.corbeille.filter(x => ok.has(x.lot)); };
+  // [{ lot, t, par, col, rec, n }] : l'élément principal de chaque suppression, du plus récent au plus ancien
+  S.corbeille = (d = S.cur) => { const R = []; for (const [lot, L] of lotsCorbeille(d)) { const p = L.filter(x => !genere(x)); if (!p.length) continue; const vivants = p.filter(x => { const c = (d[x.col] || {})[x.rec.id]; return c && !c._del; }); if (vivants.length) continue; R.push({ lot, t: p[0].t, par: p[0].par, col: p[0].col, rec: p[0].rec, n: p.length, jours: Math.max(0, Math.ceil((p[0].t + JOURS_CORBEILLE * 864e5 - Date.now()) / 864e5)) }); } return R.sort((a, b) => b.t - a.t); };
+  S.restaurer = lot => {
+    const d = S.cur; const L = (d.corbeille || []).filter(x => x.lot === lot); if (!L.length) throw new Error("Élément introuvable dans la corbeille.");
+    const la = (col, id) => { const r = (d[col] || {})[id]; return r && !r._del ? r : L.some(x => x.col === col && x.rec.id === id); };
+    const exige = (col, id, quoi) => { if (id && !la(col, id)) throw new Error("Restaurez d'abord " + quoi + " : il a aussi été supprimé."); };
+    for (const { col, rec } of L) {
+      const c = (d[col] || {})[rec.id]; if (c && !c._del) throw new Error("Cet élément existe déjà : il n'est plus à restaurer.");
+      if (col === "pieces") S.verifierEcriture(rec, null);
+      if (["factures", "reglements"].includes(col)) exige("tiers", rec.tiers, "le client ou le fournisseur");
+      if (col === "factures") for (const l of rec.lignes || []) exige("articles", l.article, "l'article « " + (l.des || "") + " »");
+      if (col === "mouvements") { exige("articles", rec.article, "l'article"); const q = rec.type === "Sortie" ? E.num(rec.qte) : -E.num(rec.qte); if ((rec.type === "Sortie" || rec.type === "Ajustement") && q > 0 && E.stockDisponible(d, rec.article, rec.date) < q - 1e-9) throw new Error("Stock insuffisant pour remettre cette sortie."); }
+      if (col === "reglements" && rec.facture) { exige("factures", rec.facture, "la facture"); const f = d.factures[rec.facture]; if (f && !f._del) { if (f.statut !== "Comptabilisée") throw new Error("La facture " + f.num + " n'est plus comptabilisée : comptabilisez-la d'abord."); if ((E.facEnDevise(d, f) ? E.regDev(d, rec) : E.num(rec.montant)) > E.facReste(d, f) + 0.005) throw new Error("La facture " + f.num + " a été réglée entre-temps : ce règlement dépasserait le reste dû."); } }
+      if (col === "bulletins") { exige("employes", rec.employe, "l'employé"); if (S.vals("bulletins").some(b => b.employe === rec.employe && b.periode === rec.periode)) throw new Error("Un bulletin existe déjà pour cet employé et cette période."); }
+      if (col === "articles" && S.vals("articles").some(a => a.code === rec.code)) throw new Error("Un autre article porte déjà le code " + rec.code + ".");
+      if (col === "budgets" || col === "declarations") { /* même identifiant : déjà contrôlé ci-dessus */ }
+    }
+    const ordre = { tiers: 0, articles: 0, employes: 0, pieces: 1 }; let n = 0;
+    for (const { col, rec } of L.slice().sort((a, b) => (ordre[a.col] ?? 2) - (ordre[b.col] ?? 2))) {
+      const r = JSON.parse(JSON.stringify(rec));
+      if (["pieces", "factures"].includes(col) && r.num && S.vals(col).some(x => x.num === r.num)) { const s = S.cleSerie(col, r); if (s) { r.num = S.prochainNumero(s[0], /^(.*-)\d+$/.exec(r.num)[1]); r.numLe = Date.now(); } } // numéro repris entre-temps
+      S.put(col, r, { silent: true }); n++;
+    }
+    const p = L.find(x => !genere(x)) || L[0]; d.corbeille = d.corbeille.filter(x => x.lot !== lot); S.audit("Restauration", p.col, p.rec); S.touch(); return { n, col: p.col, rec: d[p.col][p.rec.id] };
+  };
+  S.viderCorbeille = lot => { const d = S.cur; d.corbeille = lot ? (d.corbeille || []).filter(x => x.lot !== lot) : []; S.touch(); };
 
   // ---------- écriture des données ----------
   const user = () => (S.session && S.session.email) || "local";
@@ -179,6 +219,7 @@
     const d = S.cur; const old = d[col][id]; if (!old) return;
     if (col === "pieces" && S.intangible(old) && !opt.systeme) throw new Error("La pièce " + old.num + " est validée : elle ne peut pas être supprimée. Utilisez la contre-passation.");
     if (col === "pieces") S.verifierEcriture(null, old);
+    versCorbeille(d, col, old, S._lot || (setTimeout(() => S._lot = null, 0), S._lot = E.uid()), user());
     const rec = { id, _del: true, _u: Date.now(), _by: user(), _dev: S.app.device.id };
     d[col][id] = rec; logOp(col, rec); S.audit("Suppression", col, old); S.touch();
   };
@@ -207,7 +248,8 @@
   S.flush = async () => {
     if (!S.cur || !S.dirty) return; S.dirty = false;
     if (S.consultation) return; // exercice clos en consultation : rien n'est enregistré
-    try { await put("dossiers", S.cur.id, S.cur); await put("oplog", S.cur.id, S.oplog); }
+    const D = S.cur, J = S.oplog; // le dossier peut changer pendant l'écriture : chaque journal reste avec son entreprise
+    try { await put("dossiers", D.id, D); await put("oplog", D.id, J); }
     catch (e) { S.dirty = true; console.error(e); if (window.UI) UI.toast("Échec d'enregistrement local : " + e.message, "err"); }
   };
   window.addEventListener("beforeunload", () => { if (S.dirty) S.flush(); });
@@ -236,8 +278,8 @@
   S.setMetaSilencieux = () => { const d = S.cur; const rec = { id: "meta", _u: Date.now() }; META_KEYS.forEach(k => rec[k] = d[k]); logOp("meta", rec); S.touch(); };
 
   // ---------- comptes ----------
-  S.creerSousCompte = (c) => { const d = S.cur; if (E.compte(d, c) || !E.parentConnu(d, c)) return false; let par = null; for (let i = c.length - 1; i > 0 && !par; i--) par = E.compte(d, c.slice(0, i)); d.plan[c] = { id: c, lib: E.libCompte(d, c), classe: +c[0], sens: par ? par.sens : "D", lettrable: (par ? !!par.lettrable : false) || E.lettrableDefaut(d.ref, c), perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); return true; };
-  S.nouveauSousCompte = parent => {
+  S.creerSousCompte = (c, lib) => { const d = S.cur; if (E.compte(d, c) || !E.parentConnu(d, c)) return false; let par = null; for (let i = c.length - 1; i > 0 && !par; i--) par = E.compte(d, c.slice(0, i)); d.plan[c] = { id: c, lib: String(lib || "").trim() || E.libCompte(d, c), classe: +c[0], sens: par ? par.sens : "D", lettrable: (par ? !!par.lettrable : false) || E.lettrableDefaut(d.ref, c), perso: true, _u: Date.now() }; logOp("plan", d.plan[c]); return true; };
+  S.nouveauSousCompte = (parent, lib) => {
     const d = S.cur; parent = String(parent || "").trim();
     if (!E.compte(d, parent)) throw new Error("Compte collectif inconnu : " + parent);
     const maxLargeur = Math.min(5, 12 - parent.length), depart = Math.min(3, maxLargeur);
@@ -245,10 +287,15 @@
     const existants = new Set(Object.keys(d.plan));
     for (let largeur = depart; largeur <= maxLargeur; largeur++) for (let n = 1; n < 10 ** largeur; n++) {
       const c = parent + String(n).padStart(largeur, "0");
-      if (!existants.has(c) && S.creerSousCompte(c)) return c;
+      if (!existants.has(c) && S.creerSousCompte(c, lib)) return c;
     }
     throw new Error("Aucun sous-compte disponible sous " + parent + ".");
   };
+  // les comptes individuels portaient l'intitulé du compte collectif (« Clients », « Fournisseurs… ») : ils prennent le nom de leur tiers.
+  // Un intitulé choisi par l'utilisateur n'est jamais remplacé.
+  S.nommerComptesTiers = () => { const d = S.cur; const u = S.session && d.users[S.session.email]; if (u && !["Propriétaire", "Administrateur", "Comptable"].includes(u.role)) return 0; let n = 0; const qui = {}; for (const t of Object.values(d.tiers)) if (t && !t._del && t.compte && t.nom) (qui[t.compte] = qui[t.compte] || []).push(t);
+    for (const [c, L] of Object.entries(qui)) { const k = E.compte(d, c); if (!k || !k.perso || L.length !== 1) continue; let par = null; for (let i = c.length - 1; i > 0 && !par; i--) par = E.compte(d, c.slice(0, i)); if (!par || k.lib !== par.lib || k.lib === L[0].nom) continue; k.lib = L[0].nom; k._u = Date.now(); logOp("plan", k); n++; }
+    if (n) S.touch(); return n; };
   S.assurerComptes = (comptes) => { let n = 0; for (const c of comptes) if (S.creerSousCompte(String(c || "").trim())) n++; if (n) S.touch(); return n; };
 
   // ---------- pièces comptables ----------
@@ -356,7 +403,10 @@
         const seq = { ...(d.seq || {}) }; for (const [k, v] of Object.entries(op.rec.seq || {})) seq[k] = Math.max(+seq[k] || 0, +v || 0);
         // contre-passations prévues : réunion des deux listes (une régularisation créée sur un autre poste n'efface pas les nôtres)
         const cle = x => (x.source || "") + "|" + x.date + "|" + x.lib; const ext = new Map(); for (const x of [...(d.extournes || []), ...(op.rec.extournes || [])]) if (x) ext.set(cle(x), x);
+        // répétitions mensuelles : réunion des deux listes, la version la plus récente de chacune gagne
+        const rep = new Map(); for (const x of [...(d.recurrences || []), ...(op.rec.recurrences || [])]) if (x && (!rep.has(x.id) || (x._u || 0) > (rep.get(x.id)._u || 0))) rep.set(x.id, x);
         if ((op.rec._u || 0) > (d._u || 0)) { META_KEYS.forEach(k => { if (k in op.rec) d[k] = op.rec[k]; }); d._u = op.rec._u; }
+        if (rep.size) d.recurrences = [...rep.values()];
         d.seq = seq; if (ext.size || d.extournes) d.extournes = [...ext.values()].filter(x => !x.source || !d.pieces || !d.pieces[x.source] || !d.pieces[x.source]._del);
         continue; }
       if (!d[op.col]) d[op.col] = {};
@@ -364,6 +414,7 @@
       const loc = d[op.col][op.id]; const pend = pendants.get(op.col + "/" + op.id);
       if (!loc || (op.rec._u || 0) >= (loc._u || 0)) {
         if (pend && loc && !loc._del && !op.rec._del) conflits.push({ col: op.col, id: op.id, local: loc, distant: op.rec, gagnant: "distant" });
+        if (op.rec._del && loc) versCorbeille(d, op.col, loc, "d" + Math.round((op.rec._u || 0) / 1000) + (op.dev || ""), op.rec._by || "");
         d[op.col][op.id] = op.rec;
       } else if (pend) conflits.push({ col: op.col, id: op.id, local: loc, distant: op.rec, gagnant: "local" });
     }

@@ -1,5 +1,4 @@
 /* NexaCompta — mises à jour sans désinstallation.
-   - Navigateur / PWA : le service worker charge la nouvelle version automatiquement (rien à faire).
    - Windows : mise à jour automatique (electron-updater, voir installateurs/windows/main.js).
    - Android : l'application vérifie la dernière version publiée sur GitHub ; l'utilisateur télécharge le nouvel APK
      et touche « Mettre à jour » : il s'installe PAR-DESSUS l'ancien (même signature, numéro de version supérieur),
@@ -11,7 +10,9 @@
   const M = window.MAJ = {
     comparer: cmp,
     // canal « play » : installée depuis Google Play, c'est le Play Store qui fait les mises à jour (pas de téléchargement d'APK)
-    play: () => !!(window.NEXA_CONFIG && NEXA_CONFIG.canal === "play"),
+    // iPhone (App Store) : mêmes règles, ni achat hors du Store ni lien de paiement
+    ios: () => !!(window.NATIF && NATIF.plateforme() === "ios"),
+    play: () => M.ios() || !!(window.NEXA_CONFIG && ["play", "appstore"].includes(NEXA_CONFIG.canal)),
     PLAY_URL: "https://play.google.com/store/apps/details?id=com.nexacompta.app",
     android: () => !M.play() && window.NATIF && NATIF.estNatif() && NATIF.plateforme() === "android",
     // dernière version publiée (release GitHub non brouillon, non préversion)
@@ -37,11 +38,12 @@
       try { if (window.SAUV && S().cur) await SAUV.auto(true); } catch (e) {}
       await NATIF.ouvrirExterne(d.apk);
     },
-    // bouton « Mettre à jour » : PC (Windows), téléphone (Android) et navigateur
+    // bouton « Mettre à jour » : PC (Windows) et téléphone (Android, iPhone)
     maintenant: async () => {
       if (!navigator.onLine) return U().toast("Pas de connexion Internet : réessayez une fois connecté.", "err");
-      // mise à jour de l'application elle-même (navigateur, Windows, Android) : téléchargée, vérifiée et appliquée tout de suite
+      // mise à jour de l'application elle-même (Windows, Android, iPhone) : téléchargée, vérifiée et appliquée tout de suite
       if (window.MAJAUTO && MAJAUTO.active()) { U().toast("Recherche d'une mise à jour…", "info"); const m = await MAJAUTO.verifier(); if (m) { clearTimeout(MAJAUTO._t); return MAJAUTO.appliquer(m); } if (!M.android() && !(window.nexaNatif && nexaNatif.majVerifier)) return U().alert("Mise à jour", `<p>Vous avez déjà la dernière version : <b>${U().esc(window.APP.version)}</b>.</p>`); }
+      if (M.ios()) return U().alert("Mise à jour", `<p>Vous avez la version <b>${U().esc(window.APP.version)}</b>. Les nouvelles versions de l'application s'installent depuis l'<b>App Store</b>.</p>`);
       if (M.play()) { await U().alert("Mise à jour", `<p>Cette version vient de <b>Google Play</b> : les mises à jour s'installent par le Play Store, vos dossiers sont conservés.</p><p class="mut sm">La page NexaCompta du Play Store va s'ouvrir : touchez « Mettre à jour » si le bouton est proposé.</p>`); return NATIF.ouvrirExterne(M.PLAY_URL); }
       if (window.nexaNatif && nexaNatif.majVerifier) {
         U().toast("Recherche d'une mise à jour…", "info"); const r = await nexaNatif.majVerifier();
@@ -52,12 +54,7 @@
         return U().alert("Mise à jour", `<p class="err">${U().esc(r.message || "Vérification impossible pour le moment.")}</p>`);
       }
       if (M.android()) { try { const d = await M.verifier(true); if (!d) { try { await M.derniere(); } catch (e) { return U().alert("Mise à jour", `<p class="err">${U().esc(e.message)}</p>`); } return U().alert("Mise à jour", `<p>Vous avez déjà la dernière version : <b>${U().esc(window.APP.version)}</b>.</p>`); } return M.installer(); } catch (e) { return U().alert("Mise à jour", `<p class="err">${U().esc(e.message)}</p>`); } }
-      // navigateur / application installée depuis le navigateur : le service worker récupère la nouvelle version
-      const reg = "serviceWorker" in navigator && await navigator.serviceWorker.getRegistration().catch(() => null);
-      if (!reg) { location.reload(); return; }
-      U().toast("Recherche d'une mise à jour…", "info"); await reg.update().catch(() => {}); await new Promise(r => setTimeout(r, 2500));
-      if (reg.waiting || reg.installing) { U().toast("Nouvelle version trouvée : rechargement…"); if (reg.waiting) reg.waiting.postMessage && reg.waiting.postMessage({ type: "SKIP_WAITING" }); setTimeout(() => location.reload(), 1200); }
-      else U().alert("Mise à jour", `<p>Vous avez déjà la dernière version : <b>${U().esc(window.APP.version)}</b>.</p>`);
+      U().alert("Mise à jour", `<p>Vous avez déjà la dernière version : <b>${U().esc(window.APP.version)}</b>.</p>`);
     },
     demarrer: () => { if (!M.android() || (window.MAJAUTO && MAJAUTO.active())) return; /* l'application se met à jour toute seule (js/majauto.js) */ setTimeout(() => M.verifier().then(d => { if (d) { const z = document.querySelector("#bmaj"); if (z) z.innerHTML = M.bandeau(); else U().toast("Nouvelle version " + d.version + " disponible : Paramètres → Société et licence → Mettre à jour."); } }), 8000); },
   };

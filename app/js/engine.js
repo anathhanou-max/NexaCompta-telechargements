@@ -111,7 +111,6 @@
   ];
   E.journaux = (d, tous) => Object.values(d.journaux || {}).filter(j => j && !j._del && (tous || j.actif !== false)).sort((a, b) => a.code.localeCompare(b.code));
   E.journal = (d, code) => { const j = (d.journaux || {})[code]; return j && !j._del ? j : null; };
-  E.libJournal = (d, code) => (E.journal(d, code) || {}).lib || code;
   E.jrnDefaut = (d, quoi) => {
     const def = { ventes: "VE", achats: "AC", paie: "OD", od: "OD", an: "AN" }; const type = { ventes: "Ventes", achats: "Achats", paie: "Opérations diverses", od: "Opérations diverses", an: "À-nouveaux" }[quoi];
     const ok = c => { const j = E.journal(d, c); return j && j.actif !== false; };
@@ -125,7 +124,9 @@
   E.compte = (d, c) => { const r = d.plan[c]; return r && !r._del ? r : null; };
   E.libCompte = (d, c) => { if (!c) return ""; const r = E.compte(d, c); if (r) return r.lib; for (let i = c.length - 1; i > 0; i--) { const p = E.compte(d, c.slice(0, i)); if (p) return p.lib; } return ""; };
   E.compteValide = (d, c) => !!c && !!E.compte(d, c);
-  E.parentConnu = (d, c) => !!c && /^[0-9]{2,12}$/.test(c) && !E.compte(d, c) && !!E.libCompte(d, c);
+  E.parentConnu = (d, c) => !!c && E.numeroCompte(c) && !E.compte(d, c) && !!E.libCompte(d, c);
+  // numéro de compte : la classe, puis des chiffres ; des lettres majuscules sont admises à la fin d'un compte individuel (41112000AD)
+  E.numeroCompte = c => /^[1-9][0-9]([0-9]{0,10}|[0-9]{1,9}[A-Z][0-9A-Z]*)$/.test(c) && c.length <= 12;
   E.classe = c => (c || "").charAt(0);
 
   // ---------- écritures ----------
@@ -282,9 +283,9 @@
       if (g && l.date < d.exoDebut) continue;
       const c = opt.niveau ? l.compte.slice(0, opt.niveau) : l.compte;
       const r = map[c] || (map[c] = { compte: c, ouv: 0, d: 0, c: 0 });
-      if (l.date < d1) r.ouv += l.d - l.c; else { r.d += l.d; r.c += l.c; }
+      if (l.date < d1 || (opt.ouverture && l.jrn === "AN" && l.date === d.exoDebut)) r.ouv += l.d - l.c; else { r.d += l.d; r.c += l.c; }
     }
-    const rows = Object.values(map).map(r => { const s = r.ouv + r.d - r.c; return { ...r, lib: E.libCompte(d, r.compte), sd: s > 0 ? s : 0, sc: s < 0 ? -s : 0 }; });
+    const rows = Object.values(map).map(r => { const s = r.ouv + r.d - r.c; return { ...r, lib: E.libCompte(d, r.compte), ouvD: r.ouv > 0 ? r.ouv : 0, ouvC: r.ouv < 0 ? -r.ouv : 0, sd: s > 0 ? s : 0, sc: s < 0 ? -s : 0 }; });
     rows.sort((a, b) => a.compte < b.compte ? -1 : 1);
     return rows;
   };
@@ -392,7 +393,6 @@
   // montant d'un règlement dans la devise de sa facture
   E.regDev = (d, r) => { const f = r.facture && d.factures && d.factures[r.facture]; if (!E.facEnDevise(d, f)) return E.num(r.montant); return r.montantDev != null && r.montantDev !== "" ? E.num(r.montantDev) : E.num(r.montant) / E.facTaux(d, f); };
   // part d'un règlement imputée sur une facture : règlement d'une seule facture (r.facture) ou de plusieurs pièces à la fois (r.imputations)
-  E.regPart = (d, r, fid) => r.facture === fid ? E.regDev(d, r) : (r.imputations || []).reduce((s, x) => s + (x.facture === fid ? E.num(x.montant) : 0), 0);
   const PAIE = new WeakMap(); // total réglé par facture, recalculé quand le dossier change (liste des ventes rapide avec des milliers de factures)
   E.facPaye = (d, f) => {
     const calc = () => { const m = new Map(); const add = (k, v) => m.set(k, (m.get(k) || 0) + v);

@@ -148,7 +148,7 @@
   };
 
   // ---------- achat de licence (FedaPay) ----------
-  Y.achatPossible = () => Y.cloud() && !(window.NEXA_CONFIG && NEXA_CONFIG.canal === "play");
+  Y.achatPossible = () => Y.cloud() && !(window.MAJ && MAJ.play());
   Y.prixLicence = async (email, offre) => {
     if (!Y.achatPossible()) throw new Error("L'achat en ligne n'est pas disponible sur ce canal.");
     if (!navigator.onLine) throw new Error("Connexion Internet requise pour vérifier le tarif.");
@@ -429,10 +429,12 @@
     const me = cfg().email;
     if (!Object.values(D.users).some(u => !u._del && u.email === me)) { const owner = Object.values(D.users).find(u => u.role === "Propriétaire" && !u._del); if (owner && owner.email === "local") S.del("users", owner.id); S.put("users", { id: me, email: me, nom: S.session.nom, role: "Propriétaire", actif: true }, { silent: true }); }
     const j = await B().creerDossier({ id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, device: S.app.device.id });
+    const deja = S.oplog.length;
     const ops = [{ col: "meta", id: "meta", rec: Object.fromEntries([["id", "meta"], ["_u", Date.now()], ...S.META_KEYS.map(k => [k, D[k]])]), dev: S.app.device.id }];
     for (const c of S.COLS) for (const id in D[c]) ops.push({ col: c, id, rec: D[c][id], dev: S.app.device.id });
     for (let i = 0; i < ops.length; i += 800) await B().sync({ dossier: D.id, cursor: 0, ops: ops.slice(i, i + 800), device: S.app.device.id, pushOnly: true });
-    S.oplog = []; Object.assign(S.app.dossiers[D.id], { partage: true, codePoste: j.codePoste, cursor: 0 }); await S.saveApp(); S.dirty = true; await S.flush();
+    if (S.cur === D) S.oplog.splice(0, deja); // les saisies faites pendant l'envoi restent à envoyer
+    Object.assign(S.app.dossiers[D.id], { partage: true, codePoste: j.codePoste, cursor: 0 }); await S.saveApp(); if (S.cur !== D) return; S.dirty = true; await S.flush();
     await Y.synchroniser(true);
   };
 
@@ -440,6 +442,9 @@
     const D = S.cur; if (!D || Y.enCours) return; const m = S.app.dossiers[D.id]; if (!m || !m.partage || !Y.actif()) return;
     if (!navigator.onLine && !force) return;
     Y.enCours = true;
+    // l'utilisateur peut changer d'entreprise pendant un échange : on s'arrête alors sans rien envoyer ni retirer. Les modifications
+    // restent dans le journal de LEUR dossier et repartent à sa prochaine ouverture (jamais dans celui qui vient d'être ouvert).
+    const memeDossier = () => S.cur === D;
     // n'envoyer que ce que le rôle autorise (sinon le serveur refuserait tout le lot)
     const role = APP.role();
     if (role === "Auditeur") S.oplog = [];
@@ -449,13 +454,15 @@
       do {
         const lot = S.oplog.slice(0, 500);
         const j = await B().sync({ dossier: D.id, cursor: m.cursor || 0, ops: lot, device: S.app.device.id });
+        if (!memeDossier()) return;
         if (j && j.refuses && window.UI) window.UI.toast(j.refuses + " modification(s) refusée(s) par le serveur : votre rôle (" + (j.role || "?") + ") ne permet pas de les enregistrer dans ce dossier.", "err");
         S.oplog.splice(0, lot.length);
         if (j.ops && j.ops.length) { const c = S.appliquerDistant(D, j.ops); recu += j.ops.filter(o => o.dev !== S.app.device.id).length; if (c.length) Y.conflits = Y.conflits.concat(c).slice(-50); }
         m.cursor = j.cursor; if (j.membre === false) throw new Error("Vous n'avez plus accès à ce dossier.");
         if (!j.plus && !S.oplog.length) break;
       } while (true);
-      m.derniereSynchro = new Date().toISOString(); Y.erreur = ""; await S.saveApp(); S.dirty = true; await S.flush();
+      m.derniereSynchro = new Date().toISOString(); Y.erreur = ""; S.dirty = true; await S.flush(); await S.saveApp(); // les données d'abord, le repère de synchronisation ensuite
+      if (!memeDossier()) return;
       if (recu) m.activiteAutres = Date.now();
       setTimeout(() => Y.verifierCoherence(D).catch(() => {}), 1500);
       if (recu && !document.querySelector(".modal") && !location.hash.startsWith("#/sai")) { U.majDatalists(); APP.refresh(); }
@@ -466,7 +473,7 @@
 
   setInterval(() => { try { Y.synchroniserJustifs(); } catch (e) {} }, 120000);
   setInterval(() => { try { Y.controlerConnexions(); } catch (e) {} }, 30 * 60000);
-  Y.demarrer = () => { setTimeout(() => Y.synchroniserJustifs(), 4000); setTimeout(() => Y.controlerConnexions(), 7000); Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
+  Y.demarrer = () => { setTimeout(() => Y.synchroniserJustifs(), 4000); setTimeout(() => Y.controlerConnexions(), 7000); if (!Y._aid) { Y._aid = true; setTimeout(() => window.PAGES && PAGES.aidNouveau && PAGES.aidNouveau(), 9000); setInterval(() => PAGES.aidNouveau && PAGES.aidNouveau(), 30 * 60000); } Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
     // rythme adaptatif : toutes les 10 s quand d'autres postes travaillent sur le dossier, 30 s sinon, rien quand la fenêtre est cachée
     clearInterval(Y._iv); Y._tic = 0; Y._iv = setInterval(() => { Y._tic++; const m = S.cur && S.app.dossiers[S.cur.id] || {}; const actif = m.activiteAutres && Date.now() - m.activiteAutres < 5 * 60000;
       if (typeof document !== "undefined" && document.hidden) return; if (actif || Y._tic % 3 === 0) Y.synchroniser(); }, 10000);
@@ -492,34 +499,26 @@
     const D2 = { id: D.id, nom: D.nom, _u: 0 }; S.COLS.forEach(c => D2[c] = {});
     let cursor = 0; do { const r = await B().sync({ dossier: D.id, cursor, ops: [], device: "__verification__" }); S.appliquerDistant(D2, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
     if (!D2.exoDebut) throw new Error("Dossier incomplet sur le serveur : réparation annulée.");
-    if (S.oplog.length) return false; // une saisie a eu lieu pendant le rechargement : on réessaiera
+    if (S.cur !== D || S.oplog.length) return false; // une saisie a eu lieu pendant le rechargement : on réessaiera
     // saisies de ce poste que le serveur n'a pas acceptées (période verrouillée entre-temps, droits retirés…) : elles ne
     // disparaissent pas sans trace, elles sont mises de côté pour être revues ou ressaisies
     const rejets = []; for (const c of S.COLS) for (const [id, r] of Object.entries(D[c] || {})) { if (!r || r._del) continue; const sv = D2[c][id]; if (!sv || (+r._u || 0) > (+sv._u || 0)) rejets.push({ col: c, id, rec: r, serveur: sv || null, le: new Date().toISOString() }); }
     if (rejets.length) { const k = "rejets_" + D.id; const anc = (await S.rawGet("app", k)) || []; await S.rawPut("app", k, anc.concat(rejets).slice(-500)); Y.nbRejets = (anc.length + rejets.length); } S.META_KEYS.forEach(k => { if (k in D2) D[k] = D2[k]; }); D._u = D2._u; D.__rev = (D.__rev || 0) + 1;
-    const m = S.app.dossiers[D.id]; m.cursor = cursor; await S.saveApp(); S.dirty = true; await S.flush(); return true;
+    const m = S.app.dossiers[D.id]; S.dirty = true; await S.flush(); m.cursor = cursor; await S.saveApp(); return true;
   };
   Y.verifierCoherence = async (D, force) => {
-    const m = S.app.dossiers[D.id] || {}; if (!m.partage || S.oplog.length || !navigator.onLine) return null;
+    const m = S.app.dossiers[D.id] || {}; if (S.cur !== D || !m.partage || S.oplog.length || !navigator.onLine) return null;
     if (!force && m.derniereVerif && Date.now() - m.derniereVerif < 10 * 60000) return null;
     let srv; try { srv = await B().empreinte(D.id); } catch (e) { return null; } // serveur pas encore à jour (migration) : sans effet
     m.derniereVerif = Date.now();
     if (!srv || +srv.seq > +(m.cursor || 0)) { await S.saveApp(); return null; } // d'autres modifications arrivent : la prochaine synchronisation vérifiera
-    const loc = await Y.empreinteLocale(D);
+    const loc = await Y.empreinteLocale(D); if (S.cur !== D) return null;
     if (loc.n === +srv.n && loc.h === srv.h) { m.coherent = new Date().toISOString(); await S.saveApp(); return true; }
     const ok = await Y.reparer(D); if (ok) { m.repare = new Date().toISOString(); await S.saveApp(); U.toast("Dossier remis à jour depuis le serveur : ce poste a maintenant exactement les mêmes informations que les autres." + (Y.nbRejets ? " Des saisies non acceptées par le serveur sont à revoir dans Paramètres › Synchronisation." : ""), "info"); APP.refresh(); }
     return false;
   };
   Y.rejets = async (id) => (await S.rawGet("app", "rejets_" + id)) || [];
   Y.majRejets = async (id, L) => S.rawPut("app", "rejets_" + id, L);
-  Y.choisirDistant = async () => {
-    try {
-      const L = (await B().mesDossiers()).filter(x => !S.app.dossiers[x.id]);
-      if (!L.length) return U.alert("Dossiers en ligne", `<p class="mut">Aucun autre dossier en ligne pour ${U.esc(cfg().email)}. Un dossier apparaît ici quand son propriétaire l'a mis en ligne et vous a ajouté dans Paramètres › Utilisateurs.</p>`);
-      const v = await U.modal({ title: "Récupérer un dossier en ligne", fields: [{ k: "id", l: "Dossier", t: "sel", o: L.map(x => ({ v: x.id, t: x.nom + " · " + x.pays + " · " + x.ref + " (" + x.role + ")" })), w: "full" }], w: 560, ok: "Télécharger sur ce poste" }); if (!v) return;
-      await Y.telecharger(L.find(x => x.id === v.id));
-    } catch (e) { U.toast(e.message, "err"); }
-  };
   Y.enLigneNonLocaux = async () => { if (!Y.actif() || !navigator.onLine) return []; try { return (await B().mesDossiers()).filter(x => !S.app.dossiers[x.id]); } catch (e) { return []; } };
   Y.telecharger = async (info) => {
     {
@@ -550,6 +549,9 @@
       if (j && j.payload) { await garderLicence(j); return true; } } catch (e) { console.warn("Licence du compte", e.message); }
     return false;
   };
+  // appareils de ma licence ; avec un identifiant : libère celui-ci (et lui seul)
+  Y.appareils = async (poste) => { if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir(); return SupaB.fonction("licence", poste ? { action: "liberer_appareil", poste } : { action: "appareils" }, true); };
+  Y.assistance = async (action, b = {}) => { if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir(); return SupaB.fonction("compte", { action, ...b }, true); };
   Y.activerLicence = async (url, email, cle) => { const j = await B().licence("activer", { email: email.toLowerCase().trim(), cle: cle.trim().toUpperCase(), poste: S.app.device.id, nomPoste: S.app.device.nom }, url); if (!Y.cloud()) S.app.licenceUrl = url; await garderLicence(j); };
   Y.revaliderLicence = async () => { const l = S.app.licence; if (!l) throw new Error("Aucune licence."); let j; try { j = await B().licence("verifier", { cle: l.payload.cle, poste: S.app.device.id }, S.app.licenceUrl || S.app.sync.url); } catch (e) { if (/révoquée|inconnu|expirée/i.test(e.message)) { S.app.licence = null; await S.saveApp(); if (window.APP) APP.refresh(); } throw e; } await garderLicence(j); };
 

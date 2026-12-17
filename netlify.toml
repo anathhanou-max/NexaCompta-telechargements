@@ -1,20 +1,10 @@
-# Publication Netlify de la page de téléchargement NexaCompta (https://nexacompta.app, ancienne adresse nexacompta.netlify.app conservée)
-# Dépôt relié : NexaCompta-telechargements (rempli automatiquement à chaque version) · aucune construction
+# Netlify n'héberge plus le site : l'ancienne adresse nexacompta.netlify.app renvoie vers https://nexacompta.app
+# (les anciennes versions installées ouvrent encore cette adresse pour les conditions et la confidentialité)
 [build]
   publish = "."
   command = ""
-
-# application en ligne : le service worker et la page sont toujours relus, pour recevoir les mises à jour
-[[headers]]
-  for = "/app/sw.js"
-  [headers.values]
-    Cache-Control = "no-cache"
-[[headers]]
-  for = "/app/index.html"
-  [headers.values]
-    Cache-Control = "no-cache"
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
+[[redirects]]
+  from = "/*"
+  to = "https://nexacompta.app/:splat"
+  status = 301
+  force = true

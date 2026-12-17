@@ -19,7 +19,7 @@
   const SV = window.SAUV = {
     // où la copie automatique est écrite sur ce poste
     mode: () => cap() ? "android" : elec() ? "windows" : fsa() ? (S().app.dossierSauvegarde ? "dossier" : "a-choisir") : "manuel",
-    libelle: () => ({ android: "Documents/NexaCompta/Sauvegardes du téléphone", windows: "Documents\\NexaCompta\\Sauvegardes de l'ordinateur", dossier: "le dossier choisi sur cet ordinateur", "a-choisir": "aucun dossier choisi", manuel: "aucune copie automatique possible dans ce navigateur" })[SV.mode()],
+    libelle: () => ({ android: (window.NATIF && NATIF.plateforme() === "ios" ? "Fichiers › Sur mon iPhone › NexaCompta" : "Documents/NexaCompta/Sauvegardes du téléphone"), windows: "Documents\\NexaCompta\\Sauvegardes de l'ordinateur", dossier: "le dossier choisi sur cet ordinateur", "a-choisir": "aucun dossier choisi", manuel: "aucune copie automatique possible dans ce navigateur" })[SV.mode()],
     derniere: () => (S().app.sauvegardesExternes || {})[S().cur && S().cur.id] || null,
     // vrai quand les données ne sont protégées ni en ligne ni par une copie récente hors de l'application
     aRisque: () => { if (!S().cur) return false; if (window.SYNC && SYNC.actif && SYNC.actif()) return false; const d = SV.derniere(); return !d || E().days(d.date, E().today()) > RAPPEL_JOURS; },

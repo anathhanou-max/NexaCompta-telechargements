@@ -271,7 +271,6 @@
     telecharger(blob, nom + "_DGI.xlsm");
   };
   const telecharger = (blob, nom) => U.enregistrerBlob(blob, nom);
-  P.liaTelecharger = telecharger;
 
   // ---------- impression (une page par feuille, orientation du modèle) ----------
   P.liaImprimer = (D, gab) => {

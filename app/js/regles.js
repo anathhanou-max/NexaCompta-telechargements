@@ -38,7 +38,7 @@
     return { reintegrations: rei, deductions: ded };
   };
   // contrôles de clôture (balance de l'exercice) et du dossier (paramètres) : [{ niveau, message, regle, textes }]
-  const hook = (k, D, ...x) => { const out = []; for (const r of RG.applicables(D)) if (r[k]) { try { for (const m of [].concat(r[k](D, ...x) || []).filter(Boolean)) { const mm = Array.isArray(m[0]) ? m : [m]; for (const q of mm) if (q && q[1]) out.push({ niveau: q[0], message: q[1], regle: r.id, titre: r.titre, textes: r.textes }); } } catch (e) {} } return out; };
+  const hook = (k, D, ...x) => { const out = []; for (const r of RG.applicables(D)) if (r[k]) { try { { const v = r[k](D, ...x); const mm = !v ? [] : Array.isArray(v[0]) ? v : [v]; for (const q of mm) if (q && q[1]) out.push({ niveau: q[0], message: q[1], regle: r.id, titre: r.titre, textes: r.textes }); } } catch (e) {} } return out; };
   RG.cloture = (D, B) => hook("cloture", D, B);
   RG.dossier = D => hook("dossier", D);
   // obligations datées

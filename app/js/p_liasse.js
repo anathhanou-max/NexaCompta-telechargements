@@ -245,7 +245,7 @@
   // ---------- modèle officiel de la DGI (classeur .xlsm identique au modèle, et XML pour e-services) ----------
   const ligneCtrl = c => `<tr><td style="width:46px">${c.ok ? U.pill("OK") : c.bloquant ? `<span class="pill o">À voir</span>` : `<span class="pill">Info</span>`}</td><td><b>${U.esc(c.t)}</b><br><small class="mut">${U.esc(c.det)}</small></td></tr>`;
   P.liaPreparerDGI = async (D) => {
-    if (!window.DGI || !window.DGI.produire) throw new Error("Module DGI absent : mettez l'application à jour.");
+    if (!window.DGI || !window.DGI.produire) throw new Error("Module DGI absent : mettez le logiciel à jour.");
     await window.DGI.charger();
     const r = rec(D); const P0 = window.DGI.produire(D, r, window.DGI_MODELE);
     const cl = window.DGI.Classeur(P0.modele, P0.saisies); const x = window.DGI.xml(P0.modele, cl, P0.ifu, P0.exercice);

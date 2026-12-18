@@ -31,7 +31,7 @@
     installer: async () => {
       const d = S().app.majDispo || await M.verifier(true); if (!d || !d.apk) return U().toast("Vous avez déjà la dernière version (" + window.APP.version + ").");
       const ok = await U().modal({ title: "Mettre à jour NexaCompta " + d.version, w: 560, ok: "Télécharger la mise à jour",
-        html: `<p>La mise à jour s'installe <b>par-dessus</b> l'application actuelle : <b>ne la désinstallez pas</b>, vos dossiers et réglages sont conservés.</p>
+        html: `<p>La mise à jour s'installe <b>par-dessus</b> le logiciel actuel : <b>ne le désinstallez pas</b>, vos dossiers et réglages sont conservés.</p>
           <ol class="etapes"><li>Touchez « Télécharger la mise à jour » (${d.taille ? Math.round(d.taille / 1048576) + " Mo" : "APK"}).</li><li>Ouvrez le fichier téléchargé (notification ou dossier Téléchargements).</li><li>Touchez <b>Mettre à jour</b> (autorisez l'installation depuis le navigateur si Android le demande).</li><li>Rouvrez NexaCompta.</li></ol>
           ${d.notes ? `<details><summary>Nouveautés</summary><pre class="notesmaj">${U().esc(d.notes.slice(0, 3000))}</pre></details>` : ""}<p class="mut sm">Une sauvegarde de vos dossiers est faite avant le téléchargement.</p>` });
       if (!ok) return;
@@ -43,7 +43,7 @@
       if (!navigator.onLine) return U().toast("Pas de connexion Internet : réessayez une fois connecté.", "err");
       // mise à jour de l'application elle-même (Windows, Android, iPhone) : téléchargée, vérifiée et appliquée tout de suite
       if (window.MAJAUTO && MAJAUTO.active()) { U().toast("Recherche d'une mise à jour…", "info"); const m = await MAJAUTO.verifier(); if (m) { clearTimeout(MAJAUTO._t); return MAJAUTO.appliquer(m); } if (!M.android() && !(window.nexaNatif && nexaNatif.majVerifier)) return U().alert("Mise à jour", `<p>Vous avez déjà la dernière version : <b>${U().esc(window.APP.version)}</b>.</p>`); }
-      if (M.ios()) return U().alert("Mise à jour", `<p>Vous avez la version <b>${U().esc(window.APP.version)}</b>. Les nouvelles versions de l'application s'installent depuis l'<b>App Store</b>.</p>`);
+      if (M.ios()) return U().alert("Mise à jour", `<p>Vous avez la version <b>${U().esc(window.APP.version)}</b>. Les nouvelles versions du logiciel s'installent depuis l'<b>App Store</b>.</p>`);
       if (M.play()) { await U().alert("Mise à jour", `<p>Cette version vient de <b>Google Play</b> : les mises à jour s'installent par le Play Store, vos dossiers sont conservés.</p><p class="mut sm">La page NexaCompta du Play Store va s'ouvrir : touchez « Mettre à jour » si le bouton est proposé.</p>`); return NATIF.ouvrirExterne(M.PLAY_URL); }
       if (window.nexaNatif && nexaNatif.majVerifier) {
         U().toast("Recherche d'une mise à jour…", "info"); const r = await nexaNatif.majVerifier();

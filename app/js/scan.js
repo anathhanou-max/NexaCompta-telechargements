@@ -864,7 +864,7 @@
   // texte lu sur l'appareil : il complète la lecture en ligne sans jamais la retarder de plus de ms millisecondes
   const auPlus = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(""), ms))]);
   const qrImage = async (source) => { try { if (!("BarcodeDetector" in window)) return null; const det = new BarcodeDetector({ formats: ["qr_code"] }); const r = await det.detect(source); for (const x of r) { const q = SC.lireQR(x.rawValue); if (q) return q; } } catch (e) {} return null; };
-  // texte d'une photo sur l'appareil : OCR intégré à Windows (application installée), sinon détecteur de texte du navigateur s'il existe
+  // texte d'une photo sur l'appareil : OCR intégré à Windows (logiciel installé), sinon détecteur de texte du navigateur s'il existe
   const texteImage = async (source, dataUrl) => {
     try { if (window.nexaNatif && nexaNatif.ocr && dataUrl) { const t = await nexaNatif.ocr(dataUrl); if (t && t.trim()) return t; } } catch (e) {}
     try { if (!("TextDetector" in window)) return ""; const r = await new TextDetector().detect(source); return r.map(x => x.rawValue).join("\n"); } catch (e) { return ""; } };

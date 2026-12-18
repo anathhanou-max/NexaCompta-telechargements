@@ -64,7 +64,7 @@
       if (!SV.aRisque()) return "";
       const U = window.UI; const re = SV.mode() === "dossier" && await SV.reautoriser().catch(() => false);
       const d = SV.derniere();
-      return `<div class="banner warn bsauv"><b>Vos données ne sont que sur cet appareil.</b> ${d ? "Dernière copie hors de l'application : " + U.d(d.date) + "." : "Aucune copie n'a encore été faite."} Si le navigateur est vidé ou l'application désinstallée, tout serait perdu.
+      return `<div class="banner warn bsauv"><b>Vos données ne sont que sur cet appareil.</b> ${d ? "Dernière copie hors du logiciel : " + U.d(d.date) + "." : "Aucune copie n'a encore été faite."} Si le navigateur est vidé ou le logiciel désinstallé, tout serait perdu.
         <div class="btl" style="margin-top:8px">${window.SYNC && SYNC.actif && !SYNC.actif() ? U.btn(S().session && S().session.compte ? "Activer la sauvegarde en ligne" : "Créer un compte (sauvegarde en ligne)", "pri sm", "sv-ligne") : ""}
         ${SV.mode() === "a-choisir" || re ? U.btn(re ? "Autoriser la sauvegarde automatique" : "Choisir un dossier de sauvegarde automatique", "sec sm", "sv-dossier") : ""}${U.btn("Télécharger une sauvegarde", "sec sm", "sv-tel")}</div></div>`;
     },

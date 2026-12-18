@@ -236,6 +236,14 @@
   };
 
   // date de début d'essai la plus ancienne connue pour ce compte (Supabase uniquement)
+  // IFU (Bénin) : 13 chiffres, une seule entreprise par IFU dans NexaCompta (vérifié sur le serveur quand il est joignable)
+  Y.IFU_DEMO = ["3202600000001", "1201900000001"];
+  Y.ifuFormat = (pays, ifu) => { ifu = String(ifu || "").replace(/\s+/g, ""); if (pays !== "BJ") return ""; if (!ifu) return "L'IFU est obligatoire pour une entreprise du Bénin."; if (!/^\d{13}$/.test(ifu)) return "L'IFU doit comporter exactement 13 chiffres (" + ifu.replace(/\D/g, "").length + " saisi(s))."; return ""; };
+  Y.ifuEnLigne = () => Y.cloud() && !!cfg().token && navigator.onLine && !!(S.session && S.session.compte);
+  Y.ifuLibre = async (ifu, dossier) => { if (!Y.ifuEnLigne() || Y.IFU_DEMO.includes(ifu)) return true; return await SupaB.rpc("nexa_ifu_libre", { p_ifu: ifu, p_dossier: dossier || null }) === true; };
+  Y.ifuReserver = async (dossier, ifu) => { if (!Y.ifuEnLigne()) return null; return SupaB.rpc("nexa_dossier_ifu", { p_dossier: dossier, p_ifu: ifu || null }); };
+  // offre de lancement (−30 % sur les premières licences, jusqu'à une date) : places restantes, lues sur le serveur
+  Y.lancement = async () => { if (!Y.cloud() || !navigator.onLine) return null; const r = await SupaB.fonction("paiement", { action: "lancement" }); return r && typeof r.active === "boolean" ? { active: r.active, restant: +r.restant || 0, places: +r.places || 30, fin: String(r.fin || "").slice(0, 10), le: new Date().toISOString() } : null; };
   Y.essaiEnLigne = async () => { if (!Y.cloud() || !cfg().token || !B().essai) return null; const r = await B().essai(null); return typeof r === "string" ? r.slice(0, 10) : null; };
   // adresse à confirmer : saisie du code à 6 chiffres, ou clic sur le lien puis « J'ai confirmé » ; renvoi de l'e-mail
   Y.confirmerEmail = async (email, mdp) => {
@@ -256,7 +264,7 @@
   };
   Y.demanderCode2FA = async (id, jeton) => { let rep = null;
     await U.modal({ title: "Double authentification", sub: "Ce compte est protégé par un second code", w: 440, confirmClose: false, fields: [{ k: "code", l: "Code à 6 chiffres de votre application d'authentification", ph: "123456", req: 1, w: "full" }], ok: "Valider",
-      onSave: async v => { if (!/^\d{6}$/.test(String(v.code).replace(/\s/g, ""))) return "Saisissez les 6 chiffres affichés par votre application."; try { rep = await SupaB.verifier2FA(id, v.code, jeton); return true; } catch (e) { return e.message; } } });
+      onSave: async v => { if (!/^\d{6}$/.test(String(v.code).replace(/\s/g, ""))) return "Saisissez les 6 chiffres affichés par votre application d'authentification."; try { rep = await SupaB.verifier2FA(id, v.code, jeton); return true; } catch (e) { return e.message; } } });
     return rep; };
   Y.etat2FA = async () => { if (!Y.cloud() || !cfg().token || !navigator.onLine) return null; return !!SupaB.facteur(await SupaB.mfa("user", "GET")); };
   // activation : le compte n'est protégé qu'après un premier code correct (une inscription abandonnée ne bloque personne)
@@ -265,7 +273,7 @@
     const f = await SupaB.mfa("factors", "POST", { factor_type: "totp", friendly_name: "NexaCompta " + Date.now().toString(36), issuer: "NexaCompta" }); let ok = false;
     await U.modal({ title: "Activer la double authentification", w: 560, confirmClose: false, ok: "Activer",
       html: `<ol><li>Installez une application d'authentification sur votre téléphone (Google Authenticator, Microsoft Authenticator…).</li><li>Scannez ce code :</li></ol><div style="text-align:center;margin:8px 0">${QR.svg(f.totp.uri, 190)}</div><p class="sm">Ou saisissez cette clé : <b class="mono" style="word-break:break-all">${U.esc(f.totp.secret)}</b></p><div class="banner warn">Notez cette clé sur papier et rangez-la en lieu sûr : sans votre téléphone ni cette clé, vous ne pourrez plus vous connecter en ligne.</div>`,
-      fields: [{ k: "code", l: "Code à 6 chiffres affiché par l'application", ph: "123456", req: 1, w: "full" }],
+      fields: [{ k: "code", l: "Code à 6 chiffres affiché par l'application d'authentification", ph: "123456", req: 1, w: "full" }],
       onSave: async v => { try { const j = await SupaB.verifier2FA(f.id, v.code); await SupaB.garder(j); ok = true; return true; } catch (e) { return e.message; } } });
     if (!ok) await SupaB.mfa("factors/" + encodeURIComponent(f.id), "DELETE").catch(() => {});
     return ok; };
@@ -320,6 +328,7 @@
     cfg().actif = true; cfg().email = email; await ancrerEssai(j); return j;
   };
   Y.creerCompte = async ({ nom, email, mdp, enLigne, url }) => {
+    if (!(window.ACCES && await ACCES.cleEditeur())) throw new Error(ACCES.MSG_COMPTE);
     email = (email || "").toLowerCase().trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("E-mail invalide.");
     if ((mdp || "").length < 6) throw new Error("Le mot de passe doit contenir au moins 6 caractères.");
@@ -429,6 +438,7 @@
     const me = cfg().email;
     if (!Object.values(D.users).some(u => !u._del && u.email === me)) { const owner = Object.values(D.users).find(u => u.role === "Propriétaire" && !u._del); if (owner && owner.email === "local") S.del("users", owner.id); S.put("users", { id: me, email: me, nom: S.session.nom, role: "Propriétaire", actif: true }, { silent: true }); }
     const j = await B().creerDossier({ id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, device: S.app.device.id });
+    if (D.pays === "BJ" && D.ifu) await Y.ifuReserver(D.id, D.ifu); // refus si l'IFU appartient déjà à une autre entreprise
     const deja = S.oplog.length;
     const ops = [{ col: "meta", id: "meta", rec: Object.fromEntries([["id", "meta"], ["_u", Date.now()], ...S.META_KEYS.map(k => [k, D[k]])]), dev: S.app.device.id, dos: D.id }];
     for (const c of S.COLS) for (const id in D[c]) ops.push({ col: c, id, rec: D[c][id], dev: S.app.device.id, dos: D.id });

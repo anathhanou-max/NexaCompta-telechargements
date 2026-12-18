@@ -217,7 +217,7 @@
       const orphelins = Object.values(S.app.dossiers).filter(m => !m.compte);
       if (orphelins.length && await U.confirm(orphelins.length + " dossier(s) créé(s) sans compte sur ce poste (" + orphelins.map(m => m.nom).slice(0, 3).join(", ") + (orphelins.length > 3 ? "…" : "") + "). Les rattacher à votre compte " + sess.email + " ?", "Rattacher")) { orphelins.forEach(m => m.compte = sess.email); await S.saveApp(); }
       if (sess.compte) { try { await Promise.race([SYNC.licenceDuCompte(), new Promise(r => setTimeout(r, 5000))]); } catch (e) {} }
-      ACCES.declarer().catch(e => console.warn("Déclaration du PC", e.message));
+      ACCES.declarer().catch(e => console.warn("Déclaration du PC", e.message)); ACCES.suivreCle();
       if (!(await ACCES.garde())) return;
       await APP.ecranDossiers(); if (sess.info) U.toast(sess.info, "info");
     };

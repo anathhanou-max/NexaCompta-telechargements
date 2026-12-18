@@ -53,6 +53,15 @@
   // ---------- administration : clés USB et PC installés ----------
   const IDENTITE = () => [{ k: "mdp", l: "Votre mot de passe", t: "pwd", req: 1, w: "half" }, { k: "code", l: "Code d'authentification (6 chiffres)", req: 1, w: "half", ph: "123456" }];
   const jour = x => x ? new Date(x).toLocaleDateString("fr-FR") : "—";
+  // PC de l'éditeur : sa clé USB d'installation reçoit d'elle-même la dernière version (Windows et Android) dès qu'elle est branchée
+  X.suivreCle = () => { const p = pont(); if (!p || !p.cleMaj || X._suivi || !(window.APP && APP.estAdmin())) return; let occupe = false;
+    const tour = async () => { if (occupe || !APP.estAdmin() || !navigator.onLine) return; occupe = true;
+      try { const v = await p.cleMaj(true); if (!v || !v.cles || v.aJour || v.enCours) return;
+        U.toast("Clé USB : copie de la version " + v.version + " en cours. Ne retirez pas la clé.");
+        const r = await p.cleMaj(false); for (const x of (r && r.resultats) || []) x.erreur ? U.toast("Clé USB " + x.lettre + " : " + x.erreur, "err") : x.ajoutes.length && U.toast("Clé USB " + x.lettre + " à jour : version " + x.version + (x.retires.length ? ", ancienne version retirée" : "") + ".");
+      } catch (e) { console.warn("Clé USB", e.message); } finally { occupe = false; } };
+    X._suivi = setInterval(tour, 60000); setTimeout(tour, 8000); };
+
   X.carteAdmin = d => {
     if (!d) return `<div class="card"><div class="ch">Installations</div><p class="mut">Service non activé sur le serveur : lancez la mise à jour du serveur, puis rechargez.</p></div>`;
     const C = d.cles || [], L = d.postes || [];

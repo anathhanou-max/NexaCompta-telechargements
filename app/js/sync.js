@@ -474,7 +474,7 @@
 
   setInterval(() => { try { Y.synchroniserJustifs(); } catch (e) {} }, 120000);
   setInterval(() => { try { Y.controlerConnexions(); } catch (e) {} }, 30 * 60000);
-  Y.demarrer = () => { setTimeout(() => window.ACCES && ACCES.declarer().catch(e => console.warn("Déclaration du PC", e.message)), 6000); setTimeout(() => window.ACCES && ACCES.suivreCle && ACCES.suivreCle(), 9000); setTimeout(() => Y.synchroniserJustifs(), 4000); setTimeout(() => Y.controlerConnexions(), 7000); if (!Y._aid) { Y._aid = true; setTimeout(() => window.PAGES && PAGES.aidNouveau && PAGES.aidNouveau(), 9000); setInterval(() => PAGES.aidNouveau && PAGES.aidNouveau(), 30 * 60000); } Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
+  Y.demarrer = () => { setTimeout(() => Y.catalogue(), 2500); setTimeout(() => window.ACCES && ACCES.declarer().catch(e => console.warn("Déclaration du PC", e.message)), 6000); setTimeout(() => window.ACCES && ACCES.suivreCle && ACCES.suivreCle(), 9000); setTimeout(() => Y.synchroniserJustifs(), 4000); setTimeout(() => Y.controlerConnexions(), 7000); if (!Y._aid) { Y._aid = true; setTimeout(() => window.PAGES && PAGES.aidNouveau && PAGES.aidNouveau(), 9000); setInterval(() => PAGES.aidNouveau && PAGES.aidNouveau(), 30 * 60000); } Y.planifier(); Y.licenceDuCompte().then(ok => { if (ok) { U.toast("Licence " + ((S.app.licence || {}).payload || {}).offre + " activée sur cet appareil."); APP.refresh(); } });
     // rythme adaptatif : toutes les 10 s quand d'autres postes travaillent sur le dossier, 30 s sinon, rien quand la fenêtre est cachée
     clearInterval(Y._iv); Y._tic = 0; Y._iv = setInterval(() => { Y._tic++; const m = S.cur && S.app.dossiers[S.cur.id] || {}; const actif = m.activiteAutres && Date.now() - m.activiteAutres < 5 * 60000;
       if (typeof document !== "undefined" && document.hidden) return; if (actif || Y._tic % 3 === 0) Y.synchroniser(); }, 10000);
@@ -549,6 +549,15 @@
       const j = await SupaB.fonction("licence", { action: "compte", poste: S.app.device.id, nomPoste: S.app.device.nom }, true);
       if (j && j.payload) { await garderLicence(j); return true; } } catch (e) { console.warn("Licence du compte", e.message); }
     return false;
+  };
+  // catalogue des prestations : droit du compte et modifications de l'administrateur (gardés pour le travail hors ligne)
+  Y.catalogue = async () => {
+    const appl = () => { const c = S.app.catalogue || {}; if (window.PRESTATIONS) PRESTATIONS.appliquer(S.session && c.email === S.session.email ? c.items || [] : []); };
+    appl(); if (!Y.cloud() || !cfg().token || !navigator.onLine || !S.session || !S.session.compte) return;
+    try { if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir();
+      const j = await SupaB.fonction("licence", { action: "catalogue" }, true);
+      if (j && typeof j.droit === "boolean") { S.app.catalogue = { droit: j.droit, items: j.droit && Array.isArray(j.catalogue) ? j.catalogue : [], le: new Date().toISOString(), email: S.session.email }; await S.saveApp(); appl(); if (window.APP && APP.majEntete) APP.majEntete(); } }
+    catch (e) { console.warn("Catalogue", e.message); }
   };
   // appareils de ma licence ; avec un identifiant : libère celui-ci (et lui seul)
   // PC et téléphones autorisés (js/acces.js)

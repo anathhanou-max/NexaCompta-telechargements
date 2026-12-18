@@ -35,6 +35,18 @@
   let zModal = 100;
   const modals = [];
   U.fermerTout = () => { for (const md of modals.slice().reverse()) if (md._fermer) md._fermer(null); }; // changement d'entreprise : aucune fenêtre de la précédente ne reste ouverte
+  // Pièce justificative : affichée dans l'application (l'ordinateur et le téléphone bloquent les fenêtres vides)
+  U.voirPiece = async (v, nom) => {
+    const pdf = /^data:application\/pdf/.test(v);
+    // sur l'ordinateur, le PDF s'ouvre dans le lecteur de Windows (l'application n'a pas de lecteur PDF intégré)
+    if (pdf && window.nexaNatif && window.nexaNatif.ouvrirPiece) { await window.nexaNatif.ouvrirPiece(nom, v); U.toast("Pièce ouverte dans votre lecteur PDF."); return; }
+    const b = await (await fetch(v)).blob(), url = URL.createObjectURL(b);
+    const ext = pdf ? ".pdf" : "." + ((b.type.split("/")[1] || "jpg").replace("jpeg", "jpg")), fic = /\.[a-z0-9]{2,4}$/i.test(nom || "") ? nom : (nom || "piece") + ext;
+    const html = pdf ? `<iframe src="${url}" title="${U.esc(fic)}" style="border:0;width:100%;height:70vh;background:#f1f5f9"></iframe><p class="mut sm">Le PDF ne s'affiche pas ? Utilisez « Télécharger ».</p>`
+      : `<div style="text-align:center;max-height:72vh;overflow:auto"><img src="${url}" alt="${U.esc(fic)}" style="max-width:100%"></div>`;
+    try { await U.modal({ title: "Pièce justificative", sub: fic, w: 900, html, btns: [["Télécharger", "sec", "dl"], ["Fermer", "pri", "cancel"]], onAction: (a) => { if (a === "dl") { const l = document.createElement("a"); l.href = url; l.download = fic; document.body.appendChild(l); l.click(); l.remove(); return true; } } }); }
+    finally { setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  };
   U.modal = (o) => new Promise(resolve => {
     const previousFocus = document.activeElement;
     const fields = o.fields && o.fields.map(f => {

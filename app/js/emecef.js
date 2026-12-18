@@ -10,6 +10,10 @@
   M.actif = (D = S.cur) => !!(D && D.pays === "BJ" && D.emecef && D.emecef.actif);
   M.config = async (D = S.cur) => (await S.lireCle("emecef_" + D.id)) || {};
   M.normalisee = f => !!(f && f.mecef && f.mecef.code);
+  // CGI 2026 art. 482-3 et 502-4 : un système de facturation d'entreprise doit être homologué par la DGI avant toute utilisation.
+  // Tant que NexaCompta n'a pas reçu son attestation d'homologation (renseignée par l'éditeur dans js/config.js), seul l'environnement de test est ouvert.
+  M.homologation = () => String((window.NEXA_CONFIG && NEXA_CONFIG.sfeHomologation) || "").trim();
+  M.ERREUR_PROD = "Production e-MECeF fermée : NexaCompta n'a pas encore reçu l'homologation de la DGI comme système de facturation (CGI art. 482). Émettez vos factures normalisées sur e-MECeF (sygmef.impots.bj) en attendant ; l'environnement de test reste disponible.";
   M.enAttente = f => !!(f && f.mecefEtat === "en_attente");
 
   // groupe de taxation e-MCF : A exonéré, B taxable 18 %, C exportation, E régime TPS
@@ -33,6 +37,7 @@
   };
   const appel = async (D, methode, chemin, corps) => {
     const c = await M.config(D); if (!c.jeton) throw new Error("Jeton e-MCF non renseigné (Ventes et achats › Facture normalisée).");
+    if ((c.env || "test") === "prod" && !M.homologation()) throw new Error(M.ERREUR_PROD);
     const j = await SYNC.emecef(c.env || "test", methode, chemin, corps, c.jeton);
     const r = j.reponse || {};
     if (j.statut >= 400 || (r.errorCode && r.errorCode !== "0" && r.errorCode !== "OK")) throw new Error("e-MCF : " + (r.errorDesc || r.message || r.brut || "erreur " + j.statut));
@@ -77,6 +82,7 @@
   M.blocImpression = (f) => {
     if (M.normalisee(f)) { const m = f.mecef; let qr = ""; try { qr = window.QR ? QR.svg(m.qr || ("F;" + m.nim + ";" + m.code), 110) : ""; } catch (e) {}
       return `<div class="box" style="display:flex;gap:14px;align-items:center;margin-top:14px">${qr}<div><b>Facture normalisée (e-MECeF)</b>${m.env === "test" ? " — <b>ENVIRONNEMENT DE TEST, SANS VALEUR FISCALE</b>" : ""}<br>Code MECeF/DGI : <b style="font-family:monospace">${U.esc(String(m.code).replace(/(.{4})(?=.)/g, "$1-"))}</b><br>MECeF NIM : ${U.esc(m.nim || "")}<br>Compteurs : ${U.esc(m.compteurs || "")}<br>Date et heure : ${U.esc(m.dateHeure || "")}${m.reference ? "<br>Facture d'origine : " + U.esc(m.reference) : ""}</div></div>`; }
+    if (!M.actif() && S.cur && S.cur.pays === "BJ" && f.type === "V" && ["FAC", "AV"].includes(f.nature)) return `<p class="mut" style="margin-top:12px;font-size:11px">Document non normalisé. Au Bénin, la facture remise au client doit être une facture normalisée émise par une machine électronique certifiée de facturation ou e-MECeF (CGI art. 481 et 482).</p>`;
     if (M.actif() && f.type === "V" && f.nature !== "DV") return `<div class="box" style="margin-top:14px;border:2px solid #b91c1c;color:#b91c1c"><b>FACTURE NON NORMALISÉE</b> — ${M.enAttente(f) ? "en attente de normalisation auprès de la DGI" : "à normaliser (e-MECeF) avant remise au client"}.</div>`;
     return "";
   };
@@ -90,9 +96,10 @@
       (D.pays !== "BJ" ? `<div class="banner info">La facture normalisée e-MECeF concerne les dossiers du Bénin. Ce dossier est en ${U.esc(U.paysInfo(D.pays)[1])}.</div>` : "") +
       `<div class="g2e"><div class="card form"><div class="ch">Paramètres</div><div class="fg">
         ${U.field({ k: "actif", l: "Normaliser les factures de vente de ce dossier", t: "chk", v: M.actif(D), ro: !proprio || D.pays !== "BJ" })}
-        ${U.field({ k: "env", l: "Environnement", t: "sel", o: [{ v: "test", t: "Test (developper.impots.bj)" }, { v: "prod", t: "Production (sygmef.impots.bj)" }], v: "test", w: "half", ro: !proprio })}
+        ${U.field({ k: "env", l: "Environnement", t: "sel", o: [{ v: "test", t: "Test (developper.impots.bj)" }].concat(M.homologation() ? [{ v: "prod", t: "Production (sygmef.impots.bj)" }] : []), v: "test", w: "half", ro: !proprio })}
         ${U.field({ k: "jeton", l: "Jeton e-MCF (fourni par la DGI)", t: "pwd", v: "", w: "full", ro: !proprio, h: "Conservé uniquement sur cet appareil ; jamais synchronisé ni inclus dans les sauvegardes." })}</div>
         <div class="actions">${proprio ? U.btn("Enregistrer", "pri", "save") : ""}${U.btn("Tester la connexion", "sec", "test")}<span class="grow"></span></div><p class="mut sm" id="fnest"></p>
+        ${M.homologation() ? `<p class="mut sm">Système homologué par la DGI : attestation ${U.esc(M.homologation())}.</p>` : `<div class="banner warn">Environnement de test seulement : NexaCompta attend son homologation par la DGI (CGI art. 482). Les factures de test n'ont aucune valeur fiscale. Pour vos factures réelles, utilisez e-MECeF (sygmef.impots.bj) et saisissez ensuite la facture dans NexaCompta.</div>`}
         <p class="mut sm">IFU du dossier : <b>${U.esc(D.ifu || "non renseigné")}</b>. Règles appliquées : prix unitaires TTC, groupes de taxation A (exonéré), B (18 %), C (export), E (TPS) ; AIB 1 % (A) ou 5 % (B) ; un avoir (FA/EA) référence le code MECeF de la facture d'origine ; écart de totaux supérieur à 1 F CFA = demande annulée.</p></div>
       <div class="card"><div class="ch">Suivi</div><dl><dt>Factures normalisées</dt><dd>${fac.filter(M.normalisee).length}</dd><dt>En attente (hors ligne)</dt><dd>${fac.filter(M.enAttente).length}</dd><dt>En erreur</dt><dd>${fac.filter(f => f.mecefEtat === "erreur").length}</dd><dt>Non normalisées (comptabilisées)</dt><dd>${fac.filter(f => !M.normalisee(f) && f.statut === "Comptabilisée").length}</dd></dl>
         <div class="actions" style="margin-top:10px">${U.btn("Normaliser les factures en attente", "sec", "reprendre")}${U.btn("Exporter l'archive (JSON)", "sec", "archive")}</div>
@@ -102,7 +109,7 @@
     host.onclick = e => A.action(async () => {
       const r = e.target.closest("[data-f]"); if (r) { location.hash = "#/ven/" + r.dataset.f; return; }
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; const st = host.querySelector("#fnest");
-      if (a === "save") { const v = U.formVals(host); const c = await M.config(D); await S.ecrireCle("emecef_" + D.id, { env: v.env, jeton: v.jeton || c.jeton || "" }); S.setMeta({ emecef: { actif: !!v.actif, env: v.env } }); U.toast("Paramètres e-MECeF enregistrés."); return A.route(); }
+      if (a === "save") { const v = U.formVals(host); if (v.env === "prod" && !M.homologation()) throw new Error(M.ERREUR_PROD); const c = await M.config(D); await S.ecrireCle("emecef_" + D.id, { env: v.env, jeton: v.jeton || c.jeton || "" }); S.setMeta({ emecef: { actif: !!v.actif, env: v.env } }); U.toast("Paramètres e-MECeF enregistrés."); return A.route(); }
       if (a === "test") { st.textContent = "Connexion…"; const s = await M.statut(D); st.textContent = "Connecté : IFU " + (s.ifu || "?") + " · NIM " + (s.nim || "?") + " · jeton " + (s.tokenValid ? "valide jusqu'au " + s.tokenValid : "?") + " · " + (s.pendingRequestsCount || 0) + " demande(s) en cours."; return; }
       if (a === "reprendre") { const n = await M.reprendre(); U.toast(n + " facture(s) normalisée(s)."); return A.route(); }
       if (a === "archive") U.download("NexaCompta_factures_normalisees_" + D.nom.replace(/[^\w]+/g, "_") + "_" + E.today() + ".json", JSON.stringify({ format: "nexacompta-emecef", ifu: D.ifu, exporteLe: new Date().toISOString(), factures: fac.filter(M.normalisee).map(f => ({ num: f.num, date: f.date, nature: f.nature, client: D.tiers[f.tiers] || { id: f.tiers }, lignes: f.lignes, totaux: E.facTotaux(D, f), mecef: f.mecef })) }, null, 1), "application/json");

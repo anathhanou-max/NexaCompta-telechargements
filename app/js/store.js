@@ -34,7 +34,10 @@
     idb = await openDB();
     S.persistant = !!idb;
     S.app = (await get("app", "app")) || {};
-    if (!S.app.device) S.app.device = { id: E.uid(), nom: S.nomAppareil(), creeLe: E.today() };
+    // sur PC : identité stable (une réinstallation ne compte pas un appareil de plus) et nom du PC
+    let natif = null; try { if (window.nexaNatif && window.nexaNatif.poste) natif = await Promise.race([window.nexaNatif.poste(), new Promise(r => setTimeout(r, 4000))]); } catch (e) { natif = null; }
+    if (!S.app.device) S.app.device = { id: natif && natif.id || E.uid(), nom: S.nomAppareil(), creeLe: E.today() };
+    if (natif && natif.nom && /^PC Windows$/.test(S.app.device.nom || "")) S.app.device.nom = natif.nom + " (Windows)";
     if (/^(Win32|Win64|Linux.*|Poste|MacIntel|iPhone|iPad)$/.test(S.app.device.nom || "")) S.app.device.nom = S.nomAppareil(); // anciens noms techniques
     if (!S.app.premierLancement) S.app.premierLancement = E.today();
     if (!S.app.dossiers) S.app.dossiers = {};

@@ -72,17 +72,33 @@
   };
   const norme = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/œ/g, "oe").replace(/[^a-z0-9]+/g, " ").trim();
   P.norme = norme;
-  const liste = []; const vus = new Map();
+  const BASE = []; const baseVus = new Map();
   for (const [g, cat, cas, txt] of G) for (const x of txt.split(";")) {
-    const [l, c, k, cpt] = x.split("|"); const id = norme(l).replace(/ /g, "-"); if (vus.has(id)) throw new Error("Prestation en double : " + l);
-    const p = { id, l, g, cat: c || cat, cas: (k || cas).split(",").filter(y => CAS[y] && CAS[y][0] !== (c || cat) || y === "entr"), n: norme(l) }; if (cpt) p.cpt = cpt; vus.set(id, p); liste.push(p);
+    const [l, c, k, cpt] = x.split("|"); const id = norme(l).replace(/ /g, "-"); if (baseVus.has(id)) throw new Error("Prestation en double : " + l);
+    const p = { id, l, g, cat: c || cat, cas: (k || cas).split(",").filter(y => CAS[y] && CAS[y][0] !== (c || cat) || y === "entr"), n: norme(l) }; if (cpt) p.cpt = cpt; baseVus.set(id, p); BASE.push(p);
   }
-  P.liste = liste; P.domaines = G.map(x => x[0]); P.CAS = CAS;
+  // catalogue livré avec le logiciel + modifications de l'administrateur (ajout, correction, retrait), reçues du serveur
+  let liste = BASE, vus = baseVus, CLES = [];
+  P.CAS = CAS; P.BASE = BASE;
   P.parId = id => vus.get(id) || null;
+  P.estBase = id => baseVus.has(id);
+  P.appliquer = (mods) => {
+    const m = new Map((Array.isArray(mods) ? mods : []).filter(x => x && typeof x.id === "string").map(x => [x.id, x]));
+    const L = [];
+    for (const b of BASE) { const x = m.get(b.id); if (!x) { L.push(b); continue; } if (x.retire) continue;
+      const cat = x.cat || b.cat, l = x.l || b.l; const p = { ...b, l, g: x.g || b.g, cat, n: norme(l), perso: 1, cas: cat === b.cat ? b.cas : [] }; if (x.cpt) p.cpt = x.cpt; else if (x.cat && x.cat !== b.cat) delete p.cpt; L.push(p); }
+    for (const x of m.values()) if (!baseVus.has(x.id) && !x.retire && x.l && x.cat) { const p = { id: x.id, l: x.l, g: x.g || "Autres prestations", cat: x.cat, cas: [], n: norme(x.l), perso: 1, ajout: 1 }; if (x.cpt) p.cpt = x.cpt; L.push(p); }
+    liste = L; vus = new Map(L.map(p => [p.id, p])); P.liste = L;
+    P.domaines = [...new Set([...G.map(x => x[0]), ...L.map(p => p.g)])];
+    CLES = L.map(p => [" " + mots(p.n).join(" ") + " ", p]).filter(([k]) => k.trim().includes(" ") || k.trim().length >= 10).sort((a, b) => b[0].length - a[0].length);
+  };
+  // réservé : l'administrateur du logiciel, et les comptes qu'il a autorisés depuis « Gestion des comptes »
+  P.visible = () => !!((window.APP && APP.estAdmin && APP.estAdmin()) || (window.STORE && STORE.app && STORE.app.catalogue && STORE.app.catalogue.droit === true && STORE.session && STORE.app.catalogue.email === STORE.session.email));
   P.raison = x => RAISON[x.cat] || "";
   P.nuances = p => (p.cas || []).map(k => ({ cat: CAS[k][0], si: CAS[k][1], cpt: CAS[k][2] }));
   // le catalogue suit le SYSCOHADA (et le SYCEBNL) ; PCG : mêmes natures, comptes du PCG. Autres référentiels : non proposé.
   P.disponible = D => !!D && ["SYSCOHADA", "SYCEBNL", "PCG", "PCGMG", "", undefined].includes(D.ref);
+  P.ouvert = D => P.disponible(D) && P.visible();
   P.compte = (D, x) => { const E = window.ENGINE; if (x.cpt && ["SYSCOHADA", "SYCEBNL", "", undefined].includes(D.ref) && (E.compte(D, x.cpt) || E.parentConnu(D, x.cpt))) return x.cpt; return window.SCAN.compteCat(D, x.cat); };
   const VIDES = new Set(["de", "des", "du", "d", "la", "le", "les", "l", "un", "une", "a", "au", "aux", "et", "en", "pour", "sur", "par"]);
   const mots = n => n.split(" ").filter(m => m && !VIDES.has(m));
@@ -91,7 +107,7 @@
     return liste.map(p => { if (g && p.g !== g) return null; if (!Q.length) return [p, 0]; const z = p.n, z2 = z + " " + norme(p.g); if (!Q.every(m => (" " + z2).includes(" " + m))) return null; return [p, Q.every(m => (" " + z).includes(" " + m)) ? (z.startsWith(Q[0]) ? 3 : 2) : 1]; })
       .filter(Boolean).sort((a, b) => b[1] - a[1]).map(x => x[0]); };
   // prestation écrite en toutes lettres dans le texte d'une pièce : la plus longue l'emporte ; les mots se suivent (mots de liaison ignorés)
-  const CLES = liste.map(p => [" " + mots(p.n).join(" ") + " ", p]).filter(([k]) => k.trim().includes(" ") || k.trim().length >= 10).sort((a, b) => b[0].length - a[0].length);
+  P.appliquer([]);
   P.trouver = texte => { for (const ligne of String(texte || "").split(/\n/)) { const t = " " + mots(norme(ligne)).join(" ") + " "; for (const [k, p] of CLES) if (t.includes(k)) return p; } return null; };
 
   // ---------- écran et fenêtre de choix ----------
@@ -107,6 +123,7 @@
       <p class="mut sm">Le compte dépend de la nature réelle du service, pas du seul mot de la facture. En cas de doute, demandez à votre expert-comptable.</p>`; };
   const casDe = (p, i) => i ? P.nuances(p)[i - 1] : p;
   Pg.prestationChoisir = async (q0) => {
+    if (!P.visible()) throw new Error("Le catalogue des prestations n'est pas ouvert pour ce compte.");
     if (!P.disponible(D())) throw new Error("Le catalogue des prestations suit le SYSCOHADA, le SYCEBNL et le PCG : il n'est pas proposé pour ce référentiel.");
     const res = (q) => { const L = P.chercher(q).slice(0, 60); return L.length ? L.map(p => `<button type="button" class="prl" data-act="voir:${p.id}"><span>${U.esc(p.l)}<small class="mut">${U.esc(p.g)}</small></span><b class="mono">${U.esc(P.compte(D(), p))}</b></button>`).join("") : `<p class="mut">Aucune prestation trouvée. Essayez un seul mot, ou choisissez le compte dans le plan comptable.</p>`; };
     let choix = null;
@@ -118,16 +135,40 @@
         if (choix) close(true); } });
     return choix;
   };
+  // ---------- administrateur : ajout, correction, retrait (enregistré sur le serveur) ----------
+  const envoyer = async (x) => { if (!A.estAdmin() || !window.SYNC || !SYNC.admin) throw new Error("Réservé à l'administrateur du logiciel, connecté à Internet.");
+    const r = await SYNC.admin("catalogue_ecrire", x); S.app.catalogue = { droit: true, items: r.catalogue || [], le: new Date().toISOString(), email: S.session && S.session.email }; await S.saveApp(); P.appliquer(S.app.catalogue.items); };
+  Pg.prestationEditer = async (p) => {
+    const cats = Object.entries(window.SCAN.CAT).map(([k, c]) => ({ v: k, t: c.l })).sort((a, b) => a.t.localeCompare(b.t, "fr"));
+    const v = await U.modal({ title: p ? "Modifier la prestation" : "Ajouter une prestation", sub: "Visible par tous les comptes autorisés", w: 600,
+      fields: [{ k: "l", l: "Prestation", v: p ? p.l : "", w: "full" }, { k: "g", l: "Domaine", t: "sel", o: P.domaines.map(d => ({ v: d, t: d })).concat([{ v: "__nouveau", t: "Autre domaine…" }]), v: p ? p.g : P.domaines[0], w: "half" },
+        { k: "gn", l: "Nouveau domaine (si « Autre domaine »)", v: "", w: "half" }, { k: "cat", l: "Nature (compte proposé selon le dossier)", t: "sel", o: cats, v: p ? p.cat : "etudes", w: "half" },
+        { k: "cpt", l: "Compte imposé (facultatif)", v: p && p.cpt || "", ph: "ex. 6324", w: "half" }],
+      onSave: v => { if (String(v.l || "").trim().length < 2) return "Indiquez la prestation."; if (v.g === "__nouveau" && !String(v.gn || "").trim()) return "Indiquez le nouveau domaine."; if (v.cpt && !/^[0-9]{2,12}$/.test(String(v.cpt).trim())) return "Le compte ne contient que des chiffres."; return true; } });
+    if (!v) return false;
+    const l = String(v.l).trim(), id = p ? p.id : "perso-" + norme(l).replace(/ /g, "-").slice(0, 60);
+    if (!p && P.parId(id)) throw new Error("Cette prestation existe déjà dans le catalogue.");
+    await envoyer({ id, l, g: v.g === "__nouveau" ? String(v.gn).trim() : v.g, cat: v.cat, cpt: String(v.cpt || "").trim() });
+    U.toast(p ? "Prestation modifiée." : "Prestation ajoutée."); return true; };
+
   Pg.prs = { render(host, args) {
     if (!P.disponible(D())) { host.innerHTML = A.entete("Catalogue des prestations", "", "") + `<div class="card empty-big">Le catalogue suit le SYSCOHADA, le SYCEBNL et le PCG : il n'est pas proposé pour ce référentiel.</div>`; return; }
+    if (!P.visible()) { host.innerHTML = A.entete("Catalogue des prestations", "", "") + `<div class="card empty-big">Le catalogue des prestations n'est pas ouvert pour ce compte.</div>`; return; }
+    const adm = A.estAdmin();
     const ro = A.lectureSeule() || !A.peut("par"); const fixes = Object.entries(D().comptesNature || {}).filter(([k]) => window.SCAN.CAT[k]);
-    host.innerHTML = A.entete("Catalogue des prestations", "Quel compte pour quel service acheté ? Cherchez, ouvrez la fiche, vérifiez le cas", U.btn("Ouvrir la fiche", "pri", "voir") + (ro ? "" : U.btn("Changer le compte pour ce dossier", "sec", "fixer"))) +
+    host.innerHTML = A.entete("Catalogue des prestations", "Quel compte pour quel service acheté ? Cherchez, ouvrez la fiche, vérifiez le cas", U.btn("Ouvrir la fiche", "pri", "voir") + (ro ? "" : U.btn("Changer le compte pour ce dossier", "sec", "fixer")) + (adm ? U.btn("+ Ajouter", "sec", "ajouter") + U.btn("Modifier", "sec", "modifier") + U.btn("Retirer", "dan", "retirer") : "")) +
+      (adm ? `<div class="banner info">Administrateur : vos ajouts, corrections et retraits s'appliquent à tous les comptes autorisés (onglet « Gestion des comptes », menu ⋮), à leur prochaine connexion.</div>` : "") +
       (fixes.length ? `<div class="banner info">Comptes propres à ce dossier : ${fixes.map(([k, c]) => U.esc(window.SCAN.CAT[k].l) + " → " + U.esc(c)).join(" ; ")}.</div>` : "") + `<div id="tb"></div>`;
     const T = U.table(host.querySelector("#tb"), { titre: "prestations", rows: P.liste.map(p => ({ ...p, compte: P.compte(D(), p), alt: P.nuances(p).map(x => P.compte(D(), x)).filter((c, i, t) => t.indexOf(c) === i).join(", ") })), chips: [{ t: "Toutes" }, ...P.domaines.map(g => ({ t: g, f: r => r.g === g }))],
-      cols: [{ k: "l", t: "Prestation" }, { k: "g", t: "Domaine" }, { k: "compte", t: "Compte", mono: 1 }, { k: "intitule", t: "Intitulé du compte", s: r => E.libCompte(D(), r.compte) || "", f: r => U.esc(E.libCompte(D(), r.compte) || "") }, { k: "alt", t: "Autres comptes selon le cas", mono: 1 }],
+      cols: [{ k: "l", t: "Prestation", f: r => U.esc(r.l) + (adm && r.ajout ? ' <span class="pill">ajoutée</span>' : adm && r.perso ? ' <span class="pill">modifiée</span>' : "") }, { k: "g", t: "Domaine" }, { k: "compte", t: "Compte", mono: 1 }, { k: "intitule", t: "Intitulé du compte", s: r => E.libCompte(D(), r.compte) || "", f: r => U.esc(E.libCompte(D(), r.compte) || "") }, { k: "alt", t: "Autres comptes selon le cas", mono: 1 }],
       onOpen: id => voir(id) });
     const voir = id => { const p = P.parId(id); if (p) U.modal({ title: p.l, w: 620, html: ficheHtml(p), btns: [["Fermer", "pri", "cancel"]] }); };
-    host.querySelector(".tbtns").onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; const p = P.parId(T.one()); if (!p) throw new Error("Sélectionnez une prestation.");
+    host.querySelector(".tbtns").onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (adm && a === "ajouter") { if (await Pg.prestationEditer(null)) Pg.prs.render(host, args); return; }
+      const p = P.parId(T.one()); if (!p) throw new Error("Sélectionnez une prestation.");
+      if (adm && a === "modifier") { if (await Pg.prestationEditer(p)) Pg.prs.render(host, args); return; }
+      if (adm && a === "retirer") { if (!(await U.confirm(`Retirer « ${p.l} » du catalogue de tous les comptes ? ${P.estBase(p.id) ? "Vous pourrez la remettre plus tard." : ""}`))) return;
+        await envoyer({ id: p.id, retire: true }); U.toast("Prestation retirée."); Pg.prs.render(host, args); return; }
       if (a === "voir") return voir(p.id);
       if (p.cpt) throw new Error("Cette prestation suit un compte imposé par le SYSCOHADA (" + p.cpt + ").");
       const C = window.SCAN.CAT[p.cat], def = window.SCAN.compteCatDefaut(D(), p.cat);

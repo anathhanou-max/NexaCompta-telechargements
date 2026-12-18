@@ -19,16 +19,20 @@
   // menus principaux et leurs sous-menus
   const GROUPES = [
     ["acc", "Tableau de bord", I.acc, null],
-    ["cpt", "Comptabilité", I.cpt, [["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["rep", "Opérations mensuelles"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["ran", "Reports à nouveau"], ["clo", "Clôture"], ["cso", "Consolidation"], ["prs", "Catalogue des prestations"], ["txt", "Textes de référence"]]],
+    // une entrée ["#", titre] ouvre une rubrique : les pages qui suivent s'y rangent (repliable)
+    ["cpt", "Comptabilité", I.cpt, [["#", "Traitement"], ["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["rep", "Opérations mensuelles"],
+      ["#", "Consultation"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["txt", "Textes de référence"],
+      ["#", "États et contrôles"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["cso", "Consolidation"],
+      ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"]]],
     ["com", "Ventes et achats", I.com, [["ven", "Ventes"], ["ach", "Achats"], ["tie", "Clients et fournisseurs"], ["fne", "Facture normalisée (e-MECeF)"]]],
     ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et pointage"], ["rap", "Rapprochement bancaire"]]],
     ["ges", "Gestion", I.ges, [["stk", "Stock"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
-    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["cor", "Corbeille"]]],
+    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["cor", "Corbeille"]]],
     ["aid", "Assistance", "M12 21a9 9 0 1 0-8-4.9L3 21l4.9-1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4M12 16.2v.1", null],
   ];
-  const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
+  const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => s[0] !== "#" && MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
   APP.GROUPES = GROUPES;
   APP.MENU = MENU;
 
@@ -48,7 +52,7 @@
     "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
   };
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
-  APP.peut = page => { if (page === "aid" || page === "tel") return true; const a = DROITS[APP.role()]; return a === "*" || (a || []).includes(page); };
+  APP.peut = page => { if (page === "aid" || page === "tel") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; return a === "*" || (a || []).includes(page); };
   APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier"].includes(APP.role());
   APP.DUREE_ESSAI = 30; // période d'essai gratuite : 1 mois
   // rôle Auditeur, ou exercice clos ouvert en consultation
@@ -84,7 +88,7 @@
   // trois offres : tout le logiciel, seuls le nombre d'entités et d'appareils changent (prix hors taxes)
   L.OFFRES = {
     Essentiel: { prix: 100000, entites: 1, appareils: 1, pages: [], resume: "1 entité, 1 appareil · tout le logiciel" },
-    Entreprise: { prix: 360000, entites: 3, appareils: 3, pages: [], resume: "3 entités, 3 appareils · tout le logiciel" },
+    Entreprise: { prix: 360000, entites: 5, appareils: 3, pages: [], resume: "5 entités, 3 appareils · tout le logiciel" },
     Expert: { prix: 700000, entites: Infinity, appareils: 10, pages: [], resume: "Entités illimitées, 10 appareils · tout le logiciel" },
   };
   L.offre = () => { const e = L.etat(); return ["active", "revalider"].includes(e.type) ? e.offre : null; };
@@ -354,7 +358,7 @@
       fils = []; try { fils = (await SYNC.admin("assistance")).liste || []; } catch (e) { console.warn("Assistance", e.message); }
       const attente = fils.filter(x => x.etat === "humain").length, LE = { ia: "Réponse IA", humain: "À traiter", repondu: "Répondu", regle: "Réglé" };
       content.innerHTML = (fils.length ? `<div class="card"><div class="ch">Assistance (${attente} à traiter)</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>Reçu le</th><th>Compte</th><th>Dernier message</th><th>État</th><th></th></tr></thead><tbody>${fils.slice(0, 30).map(x => { const m = x.messages.filter(y => y.de === "client").pop() || {}; return `<tr style="${x.etat === "humain" ? "" : "opacity:.6"}"><td>${new Date(x.maj_le).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td>${U.esc(x.email)}</td><td style="white-space:normal;min-width:240px">${U.esc(String(m.t || "").slice(0, 160))}</td><td>${U.pill(LE[x.etat])}</td><td class="r"><button class="b ${x.etat === "humain" ? "pri" : "sec"} sm" data-fil="${+x.id}">${x.etat === "humain" ? "Répondre" : "Ouvrir"}</button></td></tr>`; }).join("")}</tbody></table></div></div>` : "") + (cx && cx.length ? `<div class="card"><div class="ch">Connexions suspectes des 30 derniers jours (${cx.length})</div><p class="mut sm">Le titulaire du compte est averti dans l'application. « Signalée » : il a répondu que ce n'était pas lui ; proposez-lui un nouveau mot de passe et la double authentification.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Compte</th><th>Le</th><th>Appareil</th><th>Adresse IP</th><th>Motif</th><th>État</th></tr></thead><tbody>${cx.map(c => `<tr><td>${U.esc(c.email)}</td><td>${U.esc(new Date(c.debut).toLocaleString("fr-FR"))}</td><td>${U.esc(c.appareil)}</td><td class="mono">${U.esc(c.ip || "—")}</td><td>${U.esc((c.raisons || []).join(" · "))}</td><td>${U.pill(c.etat === "signalee" ? "Signalée" : "À vérifier")}</td></tr>`).join("")}</tbody></table></div></div>` : "") + `<div class="card"><div class="fg" style="align-items:end">${U.field({ k: "q", l: "Rechercher un compte ou un dossier (e-mail, nom)", v: nav.q, w: "half" })}<div class="actions" style="grid-column:span 2">${U.btn("Rechercher", "pri", "chercher")}${U.btn("← Page précédente", "sec", "precedente")}<span class="mut sm" style="align-self:center">Page ${nav.page + 1} / ${pages} · ${totU} compte(s), ${totD} dossier(s)</span>${U.btn("Page suivante →", "sec", "suivante")}</div></div></div>
-        <div class="card"><div class="ch">Utilisateurs (${totU})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}<br>${lim(u)}</td><td class="r"><div class="acts"><button class="b pri sm" data-limites="${U.esc(u.email)}">Appareils, utilisateurs, entités</button> <button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button> <button class="b pri sm" data-lic="${U.esc(u.email)}">Créer une licence</button>${(window.NEXA_CONFIG.adminEmails || []).includes(String(u.email).toLowerCase()) ? "" : ` <button class="b dan sm" data-suppr-user="${U.esc(u.email)}" data-nb="${+u.dossiers || 0}">Supprimer le compte</button>`}</div></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
+        <div class="card"><div class="ch">Utilisateurs (${totU})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}<br>${lim(u)}</td><td class="r"><details class="kebab"><summary class="b sec sm" title="Actions" aria-label="Actions du compte">⋮</summary><div class="kmenu"><button class="b pri sm" data-limites="${U.esc(u.email)}">Appareils, utilisateurs, entités</button> <button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button> <button class="b sec sm" data-prest="${U.esc(u.email)}" data-ok="${(LIM[u.email] || {}).prestations ? "0" : "1"}">${(LIM[u.email] || {}).prestations ? "Retirer le catalogue des prestations" : "Ouvrir le catalogue des prestations"}</button> <button class="b pri sm" data-lic="${U.esc(u.email)}">Créer une licence</button>${(window.NEXA_CONFIG.adminEmails || []).includes(String(u.email).toLowerCase()) ? "" : ` <button class="b dan sm" data-suppr-user="${U.esc(u.email)}" data-nb="${+u.dossiers || 0}">Supprimer le compte</button>`}</div></details></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
         ${ACCES.carteAdmin(inst)}
         <div class="card"><div class="ch">Licences (${licences.length})</div><p class="mut sm">Une licence créée ici s'active toute seule sur chaque appareil où l'utilisateur se connecte avec cet e-mail (ou avec la clé, sur un poste sans compte).</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Clé</th><th>Titulaire</th><th>Offre</th><th class="r">Appareils</th><th>Fin</th><th>État</th><th></th></tr></thead><tbody>${licences.map(l => `<tr><td class="mono">${U.esc(l.cle)}</td><td>${U.esc(l.email)}</td><td>${U.esc(l.offre)}</td><td class="r">${l.appareils}/${l.postes}</td><td>${l.exp ? U.esc(E.fdate(l.exp)) : "Illimitée"}</td><td>${l.revoquee ? U.pill("Révoquée") : l.exp && l.exp < E.today() ? U.pill("Expiré") : U.pill("Actif")}</td><td class="r">${(l.liste || []).length ? `<button class="b sec sm" data-licapp="${U.esc(l.cle)}">Voir les appareils</button> ` : ""}${l.revoquee ? `<button class="b sec sm" data-licop="retablir" data-cle="${U.esc(l.cle)}">Rétablir</button>` : `<button class="b sec sm" data-licop="liberer" data-cle="${U.esc(l.cle)}">Libérer les appareils</button> <button class="b dan sm" data-licop="revoquer" data-cle="${U.esc(l.cle)}">Révoquer</button>`}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune licence.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Demandes de suppression (${demandes.filter(d => d.statut === "en_attente").length} en attente)</div><p class="mut sm">L'approbation sauvegarde le dossier, puis le supprime du serveur. Les appareils synchronisés effaceront leur copie lors de leur prochaine connexion.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Demandeur</th><th>Demandée le</th><th>État</th><th>Décision</th></tr></thead><tbody>${demandes.map(d => { const statut = { en_attente: "En attente", approuvee: "Approuvée", refusee: "Refusée" }[d.statut] || d.statut; return `<tr><td>${U.esc(d.nom_dossier || d.dossier_id)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.demandeur_email)}</td><td>${U.esc(String(d.demande_le || "").replace("T", " ").slice(0, 16))}</td><td>${U.esc(statut)}</td><td class="r">${d.statut === "en_attente" ? `<button class="b dan sm" data-suppression-decision="refuser" data-id="${U.esc(d.id)}">Refuser</button> <button class="b dan solid sm" data-suppression-decision="approuver" data-id="${U.esc(d.id)}">Approuver et supprimer</button>` : "—"}</td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">Aucune demande.</td></tr>`}</tbody></table></div></div>
@@ -368,6 +372,10 @@
       if (b && b.dataset.act === "retour") return APP.ecranDossiers();
       if (b && ["chercher", "precedente", "suivante"].includes(b.dataset.act)) { const q = (content.querySelector("[name=q]") || {}).value || ""; if (b.dataset.act === "chercher") { nav.q = q.trim(); nav.page = 0; } else nav.page = Math.max(0, nav.page + (b.dataset.act === "suivante" ? 1 : -1)); return afficher(); }
       if (await ACCES.clicAdmin(e, afficher)) return;
+      const prB = e.target.closest("[data-prest]");
+      if (prB) { const em = prB.dataset.prest, ok = prB.dataset.ok === "1";
+        if (!(await U.confirm(ok ? "Ouvrir le catalogue des prestations au compte " + em + " ? Il le verra dans Paramètres à sa prochaine connexion." : "Retirer le catalogue des prestations au compte " + em + " ?"))) return;
+        await SYNC.admin("droit_prestations", { email: em, ok }); U.toast(ok ? "Catalogue ouvert pour " + em + "." : "Catalogue retiré pour " + em + "."); await afficher(); return; }
       const limB = e.target.closest("[data-limites]");
       if (limB) { const em = limB.dataset.limites; const cur = (await SYNC.admin("liste", { q: em, page: 0, taille: 10 })).limites || {}; const l = cur[em] || {}; let ok = false;
         await U.modal({ title: "Limites du compte " + em, sub: "Laissez vide pour garder la limite de l'offre. Les appareils s'appliquent tout de suite aux licences du compte ; utilisateurs et entités sont contrôlés par le serveur.", w: 560,
@@ -621,6 +629,7 @@
       <div id="banner"></div><section class="page" id="page"></section></main></div>`;
     APP.majEntete();
     U.$("#root").onclick = e => {
+      const rt = e.target.closest("[data-rubt]"); if (rt) { APP._rubs = APP._rubs || {}; const k = rt.dataset.rubt; APP._rubs[k] = !APP._rubs[k]; rt.closest(".rub").classList.toggle("open", APP._rubs[k]); return; }
       const gr = e.target.closest("[data-grp]"); if (gr) { APP._grpOuvert = APP._grpOuvert === gr.dataset.grp ? null : gr.dataset.grp; U.$$(".grp").forEach(el => el.classList.toggle("open", el.dataset.g === APP._grpOuvert)); return; }
       if (e.target.closest("[data-act=burger]")) { document.body.classList.toggle("menu-ouvert"); return; }
       if (e.target.closest("[data-act=fermermenu]")) { document.body.classList.remove("menu-ouvert"); return; }
@@ -645,8 +654,13 @@
     const cnt = k => k === "bro" && nb ? `<b class="cnt">${nb}</b>` : "";
     U.$("#menu").innerHTML = GROUPES.map(g => {
       if (!g[3]) return APP.peut(g[0]) ? `<button class="mi" data-nav="${g[0]}" data-k="${g[0]}">${U.ico(g[2])}<span>${g[1]}</span></button>` : "";
-      const subs = g[3].filter(s => APP.peut(s[0])); if (!subs.length) return "";
-      return `<div class="grp" data-g="${g[0]}"><button class="mi gh" data-grp="${g[0]}">${U.ico(g[2])}<span>${g[1]}</span>${g[3].some(s => s[0] === "bro") ? cnt("bro") : ""}<i class="car">▸</i></button><div class="subs">${subs.map(s => `<button class="si" data-nav="${s[0]}" data-k="${s[0]}">${s[1]}${cnt(s[0])}</button>`).join("")}</div></div>`;
+      const subs = g[3].filter(s => s[0] === "#" || APP.peut(s[0])).filter((s, i, L) => s[0] !== "#" || (L[i + 1] && L[i + 1][0] !== "#")); if (!subs.some(s => s[0] !== "#")) return "";
+      // rubriques : titre repliable, puis ses pages
+      let html = "", rub = null; const fermer = () => rub ? "</div></div>" : "";
+      for (const s of subs) { if (s[0] === "#") { html += fermer(); rub = s[1]; html += `<div class="rub" data-rub="${U.esc(g[0] + ":" + s[1])}"><button class="rh" data-rubt="${U.esc(g[0] + ":" + s[1])}">${U.esc(s[1])}<i class="car">▸</i></button><div class="rubs">`; }
+        else html += `<button class="si" data-nav="${s[0]}" data-k="${s[0]}">${s[1]}${cnt(s[0])}</button>`; }
+      html += fermer();
+      return `<div class="grp" data-g="${g[0]}"><button class="mi gh" data-grp="${g[0]}">${U.ico(g[2])}<span>${g[1]}</span>${g[3].some(s => s[0] === "bro") ? cnt("bro") : ""}<i class="car">▸</i></button><div class="subs">${html}</div></div>`;
     }).join("");
     const et = LICENCE.etat();
     U.$("#foot").innerHTML = `${U.esc(et.texte)}<br>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}`;
@@ -660,6 +674,9 @@
     if (g && APP._grpOuvert !== g[0] && APP._dernierePage !== k) APP._grpOuvert = g[0];
     APP._dernierePage = k;
     U.$$(".grp").forEach(el => { el.classList.toggle("open", el.dataset.g === APP._grpOuvert); el.classList.toggle("act", !!g && el.dataset.g === g[0]); });
+    // rubrique de la page ouverte : dépliée ; les autres gardent l'état choisi par l'utilisateur
+    APP._rubs = APP._rubs || {}; const r = U.$(`.si[data-k="${k}"]`)?.closest(".rub"); if (r) APP._rubs[r.dataset.rub] = true;
+    U.$$(".rub").forEach(el => el.classList.toggle("open", !!APP._rubs[el.dataset.rub]));
   };
   APP.majSync = () => {
     const el = U.$("#hdSync"); if (!el || !S.cur) return;
@@ -728,3 +745,10 @@
   if (window.__NEXA_CHARGEUR) { if (window.__NEXA_CHARGEUR.pret) lancer(); else window.addEventListener("nexa:charge", lancer, { once: true }); }
   else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", lancer); else if (document.readyState) lancer();
 })();
+
+// Menu « ⋮ » des comptes : un seul ouvert, placé au-dessus du tableau (non coupé par le défilement), fermé après un choix
+document.addEventListener("click", e => { document.querySelectorAll("details.kebab[open]").forEach(d => { if (!d.contains(e.target) || e.target.closest(".kmenu button")) d.open = false; }); });
+document.addEventListener("toggle", e => { const d = e.target; if (!d.classList || !d.classList.contains("kebab") || !d.open) return;
+  const r = d.querySelector("summary").getBoundingClientRect(), m = d.querySelector(".kmenu"); m.style.position = "fixed"; m.style.right = Math.max(8, innerWidth - r.right) + "px";
+  const h = m.offsetHeight; m.style.top = (r.bottom + 4 + h > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px"; }, true);
+addEventListener("scroll", () => document.querySelectorAll("details.kebab[open]").forEach(d => d.open = false), true);

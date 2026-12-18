@@ -8,6 +8,8 @@ window.NEXA_CONFIG = {
   // dépôt GitHub PUBLIC où sont publiées les versions (installateurs Windows, APK) : c'est là que l'application cherche ses mises à jour
   depotVersions: "anathhanou-max/NexaCompta-telechargements",
   adminEmails: ["anath.hanou@gmail.com"],
+  // numéro de l'attestation d'homologation DGI du système de facturation (CGI art. 482) : vide tant qu'elle n'est pas délivrée ; la production e-MECeF reste fermée
+  sfeHomologation: "",
   supabaseUrl: "https://selqzxmwjnaxdtvxatzd.supabase.co",
   supabaseKey: "sb_publishable_VWjCWaCKBM0xr8iTHp7RmQ_wZ_h1Sqc",
   // clé PUBLIQUE FedaPay (le paiement est créé côté serveur avec la clé secrète, stockée en secret Supabase)

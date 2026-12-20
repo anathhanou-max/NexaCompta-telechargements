@@ -135,4 +135,43 @@
     const dessiner = j => { if (!document.body.contains(host)) return; host.innerHTML = j && j.appareils ? `<p class="mut sm">${j.appareils.length} appareil(s) sur ${j.postes}. Vous changez d'appareil ? Libérez seulement l'ancien (${j.restantes} libération(s) possible(s) ce mois-ci).</p><div style="overflow-x:auto">${P.tableAppareils(j.appareils, S.app.device.id)}</div>` : `<p class="mut sm">Aucune licence active pour ce compte.</p>`; };
     try { dessiner(await SYNC.appareils()); } catch (e) { host.innerHTML = `<p class="mut sm">Liste indisponible pour le moment.</p>`; }
     host.onclick = e => A.action(async () => { const b = e.target.closest("[data-liberer]"); if (!b) return; e.stopPropagation(); if (!(await U.confirm("Libérer « " + b.dataset.nom + " » ? La licence y sera retirée à sa prochaine connexion. Ses données restent sur l'appareil.", "Libérer"))) return; dessiner(await SYNC.appareils(b.dataset.liberer)); U.toast("Appareil libéré."); }); };
+
+  // ================= LIAISON DGI (Bénin) =================
+  // Une liaison s'active seulement quand la DGI a donné son accord et l'accès technique : l'adresse ou l'homologation est alors
+  // inscrite dans js/config.js (NEXA_CONFIG.dgi, sfeHomologation). Rien n'est simulé : tant qu'il manque l'accord, l'état le dit.
+  const CF = () => window.NEXA_CONFIG || {}, DG = () => CF().dgi || {};
+  const DGI = window.LIAISON_DGI = {
+    liaisons: () => [
+      { id: "emecef", titre: "Facture normalisée e-MECeF", plateforme: "SyGMEF / e-MECeF (API e-MCF)",
+        etat: window.EMECEF && EMECEF.homologation() ? "actif" : "test",
+        fait: "Les factures de vente sont envoyées à l'API e-MCF, puis portent le code MECeF, le NIM et le QR code. Environnement de test ouvert.",
+        manque: window.EMECEF && EMECEF.homologation() ? "" : "Homologation de NexaCompta comme système de facturation d'entreprise (SFE) pour ouvrir la production." },
+      { id: "factures", titre: "Contrôle des factures fournisseurs", plateforme: "Vérification des factures normalisées",
+        etat: "actif", fait: "Le scanner lit le QR code d'une facture reçue et vérifie auprès de la DGI que la facture existe, que l'IFU et le total concordent.", manque: "" },
+      { id: "declarations", titre: "Déclarations mensuelles et annuelles", plateforme: "e-services.impots.bj",
+        etat: DG().eservices ? "actif" : "prepare",
+        fait: "TVA, AIB, retenues, impôts sur salaires (formulaire commun DGI-CNSS) et autres impôts sont calculés depuis la comptabilité ; les annexes sont produites au format EDI XML de la DGI, à déposer sur e-services.",
+        manque: DG().eservices ? "" : "Accès d'échange avec e-services (API ou dépôt de fichiers) pour transmettre la déclaration depuis le logiciel, avec l'accord du contribuable." },
+      { id: "ebilan", titre: "États financiers (liasse)", plateforme: "e-Bilan",
+        etat: DG().ebilan ? "actif" : "prepare",
+        fait: "La liasse SYSCOHADA est remplie dans le modèle officiel de la DGI et son XML est produit comme la macro de la DGI.",
+        manque: DG().ebilan ? "" : "Format d'import ou API e-Bilan, et circuit du visa de l'expert-comptable." },
+      { id: "ifu", titre: "Vérification de l'IFU", plateforme: "ifu.impots.bj",
+        etat: DG().ifu ? "actif" : "prepare",
+        fait: "Format (13 chiffres) contrôlé à la saisie ; un même IFU ne peut appartenir qu'à une entreprise dans NexaCompta.",
+        manque: DG().ifu ? "" : "Service de vérification de l'IFU (existence, raison sociale, régime) interrogeable par le logiciel." },
+      { id: "textes", titre: "Textes, articles et barèmes", plateforme: "Code général des impôts, lois de finances, instructions",
+        etat: DG().textes ? "actif" : "prepare",
+        fait: "CGI 2026, SYSCOHADA, SYCEBNL et inventaire intégrés : chaque calcul et chaque écriture du scanner cite l'article appliqué ; mise à jour avec les versions du logiciel.",
+        manque: DG().textes ? "" : "Source officielle des textes et de leurs mises à jour (lois de finances, notes et instructions), pour une mise à jour sans délai." },
+    ],
+    ETATS: { actif: "En service", test: "Test seulement", prepare: "Préparé · attente DGI" },
+  };
+  P.dgi = { render(host) {
+    const L = DGI.liaisons(); const n = L.filter(x => x.etat === "actif").length;
+    host.innerHTML = A.entete("Liaison avec la DGI", "État de chaque liaison entre NexaCompta et les plateformes de la Direction générale des impôts du Bénin", "") +
+      `<div class="banner info" style="margin-bottom:14px">${n} liaison(s) en service sur ${L.length}. Les autres sont préparées dans le logiciel et s'ouvriront dès l'accord et l'accès technique de la DGI. Rien n'est envoyé à la DGI sans votre action.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">${L.map(x => `<div class="card"><div class="ch" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>${U.esc(x.titre)}</span>${U.pill(DGI.ETATS[x.etat])}</div><p class="mut sm" style="margin:0 0 8px">${U.esc(x.plateforme)}</p><p class="sm" style="margin:0 0 8px">${U.esc(x.fait)}</p>${x.manque ? `<p class="sm" style="margin:0"><b>En attente :</b> ${U.esc(x.manque)}</p>` : ""}</div>`).join("")}</div>
+      <p class="mut sm" style="margin-top:10px">Poste sur le serveur interne de l'entreprise, sans Internet : le scanner, e-MECeF et la licence passent par le serveur interne.</p>`;
+  } };
 })();

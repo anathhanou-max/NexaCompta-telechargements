@@ -3,7 +3,38 @@
   const E = window.ENGINE, S = window.STORE, U = window.UI;
   const Y = { erreur: "", conflits: [], enCours: false };
 
-  Y.enAttente = () => { if (!S.cur) return 0; const m = S.app.dossiers[S.cur.id] || {}; return m.partage ? S.oplog.length : 0; };
+  // ---------- emplacement des données de CE poste (choisi à l'installation) ----------
+  // "local" : la comptabilité ne quitte jamais ce poste (le compte sert seulement à la licence et à la sécurité)
+  // "ligne" : sauvegarde en ligne NexaCompta (valeur des installations faites avant ce choix)
+  // "serveur" : synchronisation sur le serveur interne installé dans les locaux du client (option de la licence)
+  Y.EMPLACEMENTS = { local: "Données uniquement sur ce poste", ligne: "Sauvegarde en ligne NexaCompta", serveur: "Serveur interne de l'entreprise" };
+  Y.emplacement = () => (S.app && Y.EMPLACEMENTS[S.app.donnees]) ? S.app.donnees : "ligne";
+  Y.donneesLocales = () => Y.emplacement() === "local";
+  Y.donneesServeur = () => Y.emplacement() === "serveur";
+  Y.donneesEnLigne = () => Y.emplacement() === "ligne";          // service en ligne NexaCompta
+  // lecture en ligne des photos par le scanner : toujours permise avec la sauvegarde en ligne ; sinon seulement si autorisée sur ce poste
+  Y.lectureEnLigne = () => Y.donneesEnLigne() || S.app.lectureEnLigne === true;
+  // serveur interne : adresse, session (jeton propre à ce serveur) et état
+  const IC = () => S.app.interne || (S.app.interne = {});
+  Y.interne = () => IC();
+  Y.optionServeur = () => !!(window.LICENCE && LICENCE.optionServeur && LICENCE.optionServeur());
+  Y.MSG_OPTION = "L'option « Serveur interne » n'est pas incluse dans la licence de ce compte : la comptabilité reste sur ce poste. Contactez l'éditeur pour l'ajouter.";
+  Y.interneActif = () => Y.donneesServeur() && Y.optionServeur() && !!IC().url && !!IC().token && !!S.session && IC().email === S.session.email;
+  // la synchronisation est-elle possible, et vers quelle cible ?
+  Y.cible = () => Y.donneesServeur() ? "serveur" : Y.donneesEnLigne() ? "ligne" : "";
+  Y.actifDonnees = () => Y.donneesServeur() ? Y.interneActif() : Y.donneesEnLigne() && Y.actif();
+  // un dossier est « partagé » avec la cible de CE poste (un dossier mis en ligne avant un passage au serveur interne ne l'est pas sur ce serveur)
+  Y.partageActif = (m) => !!(m && m.partage && Y.cible() && (m.cible || "ligne") === Y.cible());
+  Y.MSG_LOCAL = "Ce poste garde les données uniquement sur cet ordinateur : rien n'est envoyé en ligne. Pour changer, Paramètres › Synchronisation › Emplacement des données.";
+  Y.MSG_LECTURE = "Lecture en ligne des photos non activée sur ce poste (données uniquement sur ce poste). Vous pouvez l'autoriser dans Paramètres › Synchronisation, ou saisir la pièce à la main.";
+  Y.choisirEmplacement = async (choix, opts = {}) => {
+    if (!Y.EMPLACEMENTS[choix]) throw new Error("Emplacement inconnu.");
+    if (choix === "serveur") { const url = String(opts.url || IC().url || "").trim().replace(/\/$/, ""); if (!/^https?:\/\/[^\s/]+/i.test(url)) throw new Error("Adresse du serveur interne invalide (exemple : http://192.168.1.10:8080)."); if (IC().url !== url) Object.assign(IC(), { url, token: "", email: "" }); }
+    S.app.donnees = choix; if (choix !== "ligne" && opts.lecture != null) S.app.lectureEnLigne = !!opts.lecture; if (choix === "ligne") delete S.app.lectureEnLigne;
+    if (choix === "local") clearInterval(Y._iv);
+    await S.saveApp();
+  };
+  Y.enAttente = () => { if (!S.cur || !Y.cible()) return 0; const m = S.app.dossiers[S.cur.id] || {}; return Y.partageActif(m) ? S.oplog.length : 0; };
   const cfg = () => S.app.sync;
   const C = window.NEXA_CONFIG || {};
   Y.cloud = () => !!C.supabaseUrl;                          // service en ligne NexaCompta (Supabase)
@@ -11,9 +42,21 @@
   Y.nomService = () => Y.cloud() ? "NexaCompta en ligne" : (cfg().url || "serveur");
 
   const appel = async (url, opts) => {
-    let r; try { r = await fetch(url, opts); } catch (e) { const x = new Error("Service en ligne injoignable. Vérifiez la connexion Internet."); x.reseau = true; throw x; }
+    let r; try { r = await fetch(url, opts); } catch (e) {
+      // poste du réseau de l'entreprise sans Internet : le serveur interne relaie le scanner, e-MECeF et la licence
+      const rel = await viaRelais(url, opts).catch(() => null); if (rel) return rel;
+      const x = new Error("Service en ligne injoignable. Vérifiez la connexion Internet."); x.reseau = true; throw x; }
     let j = {}; try { j = await r.json(); } catch (e) {}
     return { r, j };
+  };
+  const RELAIS = /^(functions\/v1\/(scan|emecef|licence)|auth\/v1\/token\?grant_type=refresh_token)$/;
+  const viaRelais = async (url, opts = {}) => {
+    if (!Y.donneesServeur || !Y.donneesServeur() || !Y.interneActif() || !C.supabaseUrl || !String(url).startsWith(C.supabaseUrl + "/")) return null;
+    const chemin = String(url).slice(C.supabaseUrl.length + 1); if (!RELAIS.test(chemin) || (opts.method || "GET") !== "POST") return null;
+    const h = opts.headers || {}; const jeton = String(h.Authorization || "").replace(/^Bearer /, "");
+    let corps = {}; try { corps = JSON.parse(opts.body || "{}"); } catch (e) { return null; }
+    const x = await InterneB.req("/api/relais", { chemin, jeton: jeton && jeton !== C.supabaseKey ? jeton : "", emecef: h["x-emecef-jeton"] || "", corps });
+    Y.parRelais = Date.now(); return { r: { ok: x.status >= 200 && x.status < 300, status: x.status }, j: x.json || {} };
   };
 
   // ----- serveur Node (server/server.js) -----
@@ -33,6 +76,37 @@
     sync: b => NodeB.req("/api/sync", b),
     licence: (action, b, url) => NodeB.req("/api/licence/" + action, b, url),
   };
+
+  // ----- serveur interne (server/server.js installé chez le client) : uniquement les dossiers, jamais les licences -----
+  // PC Windows : par le programme (la page sécurisée ne peut pas appeler une adresse http du réseau) ; ailleurs (tests, poste local) : fetch direct
+  const appelInterne = async (url, body) => {
+    if (window.nexaNatif && nexaNatif.interne) { const x = await nexaNatif.interne(url, body ? "POST" : "GET", IC().token || "", body ? JSON.stringify(body) : ""); return { r: { ok: x.ok, status: x.status }, j: x.json || {} }; }
+    if (location.protocol === "https:" && /^http:/i.test(url)) throw new Error("Le serveur interne fonctionne avec le logiciel pour Windows : cet appareil garde ses données sur place.");
+    return appel(url, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", ...(IC().token ? { Authorization: "Bearer " + IC().token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  };
+  const InterneB = {
+    async req(path, body) {
+      const base = (IC().url || "").replace(/\/$/, ""); if (!base) throw new Error("Adresse du serveur interne non réglée.");
+      let res; try { res = await appelInterne(base + path, body); }
+      catch (e) { if (/réseau local|trop volumineux|ouvrez l'adresse|invalide/i.test(e.message || "")) throw new Error(String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, "")); const x = new Error("Serveur interne injoignable (" + base + ") : vérifiez que ce poste est sur le réseau de l'entreprise et que le serveur est allumé."); x.reseau = true; throw x; }
+      const { r, j } = res;
+      if (!r.ok) { if (r.status === 401 && IC().token) { IC().token = ""; S.saveApp(); } const x = new Error(j.erreur || ("Erreur du serveur interne " + r.status)); x.status = r.status; throw x; }
+      return j;
+    },
+    creerDossier: b => InterneB.req("/api/dossiers", b),
+    mesDossiers: async () => (await InterneB.req("/api/dossiers")).dossiers || [],
+    sync: b => InterneB.req("/api/sync", b),
+  };
+  Y.testerInterne = async (url) => { const base = String(url || "").trim().replace(/\/$/, ""); if (!/^https?:\/\/[^\s/]+/i.test(base)) throw new Error("Adresse du serveur interne invalide (exemple : http://192.168.1.10:8080)."); let res; try { res = await appelInterne(base + "/api/sante"); } catch (e) { throw new Error("Serveur interne injoignable à l'adresse " + base + "."); } if (!res.r.ok || !res.j || !res.j.ok) throw new Error("Cette adresse ne répond pas comme un serveur NexaCompta."); return res.j; };
+  // ouvre la session sur le serveur interne avec l'e-mail et le mot de passe du compte (compte créé sur ce serveur à la première connexion)
+  Y.relierInterne = async (email, mdp, nom) => {
+    email = String(email || "").toLowerCase().trim(); let j;
+    try { j = await InterneB.req("/api/auth/login", { email, mdp }); }
+    catch (e) { if (e.status !== 401) throw e; try { j = await InterneB.req("/api/auth/register", { email, mdp, nom }); } catch (e2) { if (e2.status === 409) throw new Error("Un compte existe déjà sur le serveur interne avec cet e-mail et un autre mot de passe."); throw e2; } }
+    Object.assign(IC(), { token: j.token, email: j.email || email, erreur: "" }); await S.saveApp(); return true;
+  };
+  const relierInterneDiscret = async (email, mdp, nom) => { if (!Y.donneesServeur() || !IC().url) return; try { await Y.relierInterne(email, mdp, nom); } catch (e) { IC().erreur = e.message; await S.saveApp(); } };
+  const Bd = () => Y.donneesServeur() ? InterneB : B();
 
   // ----- Supabase -----
   const SupaB = {
@@ -149,10 +223,10 @@
 
   // ---------- achat de licence (FedaPay) ----------
   Y.achatPossible = () => Y.cloud() && !(window.MAJ && MAJ.play());
-  Y.prixLicence = async (email, offre) => {
+  Y.prixLicence = async (email, offre, serveur) => {
     if (!Y.achatPossible()) throw new Error("L'achat en ligne n'est pas disponible sur ce canal.");
     if (!navigator.onLine) throw new Error("Connexion Internet requise pour vérifier le tarif.");
-    return SupaB.fonction("paiement", { action: "prix", offre: offre || "Entreprise", email: email.toLowerCase().trim(), devise: window.UI.deviseCourante() });
+    return SupaB.fonction("paiement", { action: "prix", offre: offre || "Entreprise", serveur: serveur === true, email: email.toLowerCase().trim(), devise: window.UI.deviseCourante() });
   };
   Y.admin = async (action, data = {}) => {
     if (!Y.cloud() || !cfg().token) throw new Error("Connectez-vous au compte administrateur.");
@@ -218,11 +292,11 @@
     if (String(mdp || "").length < 6) throw new Error("Le mot de passe doit contenir au moins 6 caractères.");
     return SupaB.reinitialiser(email.toLowerCase().trim(), code, mdp);
   };
-  Y.acheter = async (email, offre) => {
+  Y.acheter = async (email, offre, serveur) => {
     if (!Y.cloud()) throw new Error("L'achat en ligne nécessite le service NexaCompta en ligne.");
     if (!navigator.onLine) throw new Error("Connexion Internet requise pour payer.");
     const retour = location.protocol.startsWith("http") ? location.origin + location.pathname + "#/par/lic" : undefined;
-    const j = await SupaB.fonction("paiement", { action: "creer", offre: offre || "Entreprise", email: email.toLowerCase().trim(), poste: S.app.device.id, retour });
+    const j = await SupaB.fonction("paiement", { action: "creer", offre: offre || "Entreprise", serveur: serveur === true, email: email.toLowerCase().trim(), poste: S.app.device.id, retour });
     S.app.achatEnCours = { id: j.achat, offre: j.offre, email: email.toLowerCase().trim(), le: new Date().toISOString(), url: j.url }; await S.saveApp();
     return j;
   };
@@ -293,7 +367,7 @@
         if (choix === "non") { await Y.repondreConnexion(c.id, false); return; } if (choix !== "ok") return; await Y.repondreConnexion(c.id, true); }
     } catch (e) { console.warn("Contrôle des connexions", e.message); } finally { Y._cxEnCours = false; } };
   // corrections d'enregistrements définitifs gardées par le serveur (version remplacée, auteur, poste, heure)
-  Y.historique = async (dossier) => { if (!Y.cloud() || !Y.actif() || !navigator.onLine) throw new Error("Connectez ce poste à la sauvegarde en ligne pour lire l'historique."); return SupaB.rpc("nexa_historique", { p_dossier: dossier }); };
+  Y.historique = async (dossier) => { if (Y.donneesLocales()) throw new Error(Y.MSG_LOCAL); if (Y.donneesServeur()) throw new Error("L'historique des corrections n'est disponible qu'avec la sauvegarde en ligne NexaCompta."); if (!Y.cloud() || !Y.actif() || !navigator.onLine) throw new Error("Connectez ce poste à la sauvegarde en ligne pour lire l'historique."); return SupaB.rpc("nexa_historique", { p_dossier: dossier }); };
   Y.auth = async (url, mode, email, mdp) => { email = email.toLowerCase().trim(); const j = await B().auth(Y.cloud() ? C.supabaseUrl : url, mode, email, mdp); await ancrerEssai(j); await S.saveApp(); return { email: cfg().email, nom: (S.session && S.session.nom) || email }; };
   Y.connecte = () => !!cfg().token && (Y.cloud() ? cfg().mode === "supabase" : cfg().mode !== "supabase");
   Y.actif = () => Y.connecte() && cfg().actif !== false && !!S.session && (!S.session.compte || cfg().email === S.session.email);      // sauvegarde en ligne activée sur ce poste
@@ -365,6 +439,8 @@
     if (window.ESSAI) await ESSAI.compte(email, String(c.creeLe || "").slice(0, 10));
     return { email, nom: c.nom, mode: Y.connecte() && cfg().actif !== false && cfg().email === email ? "cloud" : "local", compte: true, info };
   };
+  // poste réglé sur le serveur interne : la même connexion ouvre aussi la session sur ce serveur (sans bloquer si le réseau manque)
+  { const connecter0 = Y.connecter; Y.connecter = async (o) => { const r = await connecter0(o); if (r && r.compte) await relierInterneDiscret(o.email, o.mdp, r.nom); return r; }; }
   // activer / désactiver la sauvegarde en ligne sur ce poste
   Y.activerEnLigne = async (mdp, url) => {
     const s = S.session; if (!s || !s.compte) throw new Error("Créez d'abord un compte.");
@@ -392,6 +468,9 @@
   // ---------- compte créé hors ligne (ou en attente de confirmation) : création en ligne automatique ----------
   // Le mot de passe est gardé chiffré sur cet appareil (clé WebCrypto non exportable) uniquement jusqu'à la mise en ligne du compte.
   const cleCoffre = async () => { if (!(window.crypto && crypto.subtle)) return null; let k = await S.lireCle("coffre"); if (!k) { k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]); await S.ecrireCle("coffre", k); } return k; };
+  // petit coffre local (clé AES non exportable de ce poste) : mot de passe des copies automatiques protégées
+  Y.coffreGarder = async (nom, texte) => { const k = await cleCoffre(); if (!k) throw new Error("Ce navigateur ne permet pas de garder un secret chiffré."); if (texte == null) return S.ecrireCle("coffre_" + nom, null); const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(texte)); await S.ecrireCle("coffre_" + nom, { iv, ct }); };
+  Y.coffreLire = async (nom) => { try { const x = await S.lireCle("coffre_" + nom), k = x && await cleCoffre(); if (!k) return null; return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: x.iv }, k, x.ct)); } catch (e) { return null; } };
   const garderSecret = async (email, mdp) => {
     Y._mdp = Y._mdp || {}; Y._mdp[email] = mdp; const c = Y.comptes()[email]; if (c) c.attenteEnLigne = true;
     try { const k = await cleCoffre(); if (k) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(mdp)); await S.ecrireCle("attente_" + email, { iv, ct }); } } catch (e) {}
@@ -426,30 +505,34 @@
   Y.aActiver = () => { const s = S.session; const c = s && Y.comptes()[s.email]; return !!(c && c.synchro && !Y.actif()); };
   // met en ligne automatiquement les dossiers de ce compte quand la sauvegarde est activée
   Y.auto = async () => {
-    const D = S.cur; if (!D || !Y.actif() || !navigator.onLine) return; const m = S.app.dossiers[D.id] || {};
-    if (m.partage || m.autoRefus || !["Propriétaire", "Administrateur"].includes(APP.role())) return;
-    if (m.compte && m.compte !== cfg().email) return;
-    try { await Y.partager(); U.toast("Dossier sauvegardé en ligne : il est disponible sur vos autres postes."); APP.refresh(); } catch (e) { Y.erreur = e.message; APP.majSync(); }
+    const D = S.cur; if (!D || !Y.actifDonnees() || !navigator.onLine) return; const m = S.app.dossiers[D.id] || {};
+    if (Y.partageActif(m) || m.autoRefus || !["Propriétaire", "Administrateur"].includes(APP.role())) return;
+    if (m.compte && m.compte !== (Y.donneesServeur() ? IC().email : cfg().email)) return;
+    try { await Y.partager(); U.toast(Y.donneesServeur() ? "Dossier enregistré sur le serveur interne : il est disponible sur les autres postes de l'entreprise." : "Dossier sauvegardé en ligne : il est disponible sur vos autres postes."); APP.refresh(); } catch (e) { Y.erreur = e.message; APP.majSync(); }
   };
 
   // mise en ligne d'un dossier local : envoi d'un instantané complet
   Y.partager = async () => {
-    const D = S.cur; if (!Y.connecte()) throw new Error("Connectez-vous d'abord à votre compte en ligne.");
-    const me = cfg().email;
+    const D = S.cur; if (Y.donneesLocales()) throw new Error(Y.MSG_LOCAL);
+    const srv = Y.donneesServeur();
+    if (srv && !Y.optionServeur()) throw new Error(Y.MSG_OPTION);
+    if (srv && !Y.interneActif()) throw new Error("Connectez ce poste au serveur interne (Paramètres › Synchronisation).");
+    if (!srv && !Y.connecte()) throw new Error("Connectez-vous d'abord à votre compte en ligne.");
+    const me = srv ? IC().email : cfg().email;
     if (!Object.values(D.users).some(u => !u._del && u.email === me)) { const owner = Object.values(D.users).find(u => u.role === "Propriétaire" && !u._del); if (owner && owner.email === "local") S.del("users", owner.id); S.put("users", { id: me, email: me, nom: S.session.nom, role: "Propriétaire", actif: true }, { silent: true }); }
-    const j = await B().creerDossier({ id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, device: S.app.device.id });
-    if (D.pays === "BJ" && D.ifu) await Y.ifuReserver(D.id, D.ifu); // refus si l'IFU appartient déjà à une autre entreprise
+    const j = await Bd().creerDossier({ id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, device: S.app.device.id });
+    if (!srv && D.pays === "BJ" && D.ifu) await Y.ifuReserver(D.id, D.ifu); // refus si l'IFU appartient déjà à une autre entreprise
     const deja = S.oplog.length;
     const ops = [{ col: "meta", id: "meta", rec: Object.fromEntries([["id", "meta"], ["_u", Date.now()], ...S.META_KEYS.map(k => [k, D[k]])]), dev: S.app.device.id, dos: D.id }];
     for (const c of S.COLS) for (const id in D[c]) ops.push({ col: c, id, rec: D[c][id], dev: S.app.device.id, dos: D.id });
-    for (let i = 0; i < ops.length; i += 800) await B().sync({ dossier: D.id, cursor: 0, ops: ops.slice(i, i + 800), device: S.app.device.id, pushOnly: true });
+    for (let i = 0; i < ops.length; i += 800) await Bd().sync({ dossier: D.id, cursor: 0, ops: ops.slice(i, i + 800), device: S.app.device.id, pushOnly: true });
     if (S.cur === D) S.oplog.splice(0, deja); // les saisies faites pendant l'envoi restent à envoyer
-    Object.assign(S.app.dossiers[D.id], { partage: true, codePoste: j.codePoste, cursor: 0 }); await S.saveApp(); if (S.cur !== D) return; S.dirty = true; await S.flush();
+    Object.assign(S.app.dossiers[D.id], { partage: true, cible: srv ? "serveur" : "ligne", codePoste: j.codePoste, cursor: 0 }); await S.saveApp(); if (S.cur !== D) return; S.dirty = true; await S.flush();
     await Y.synchroniser(true);
   };
 
   Y.synchroniser = async (force) => {
-    const D = S.cur; if (!D || Y.enCours) return; const m = S.app.dossiers[D.id]; if (!m || !m.partage || !Y.actif()) return;
+    const D = S.cur; if (!D || Y.enCours || !Y.cible()) return; const m = S.app.dossiers[D.id]; if (!m || !Y.partageActif(m) || !Y.actifDonnees()) return;
     if (!navigator.onLine && !force) return;
     Y.enCours = true;
     // l'utilisateur peut changer d'entreprise pendant un échange : on s'arrête alors sans rien envoyer ni retirer. Les modifications
@@ -464,7 +547,7 @@
       if (S.oplog.some(o => o.dos && o.dos !== D.id)) { const J = await S.ecarterEtrangers(D.id, S.oplog.slice()); if (!memeDossier()) return; S.oplog = J; S.dirty = true; }
       do {
         const lot = S.oplog.slice(0, 500);
-        const j = await B().sync({ dossier: D.id, cursor: m.cursor || 0, ops: lot, device: S.app.device.id });
+        const j = await Bd().sync({ dossier: D.id, cursor: m.cursor || 0, ops: lot, device: S.app.device.id });
         if (!memeDossier()) return;
         if (j && j.refuses && window.UI) window.UI.toast(j.refuses + " modification(s) refusée(s) par le serveur : votre rôle (" + (j.role || "?") + ") ne permet pas de les enregistrer dans ce dossier.", "err");
         S.oplog.splice(0, lot.length);
@@ -508,7 +591,7 @@
   };
   Y.reparer = async (D) => {
     const D2 = { id: D.id, nom: D.nom, _u: 0 }; S.COLS.forEach(c => D2[c] = {});
-    let cursor = 0; do { const r = await B().sync({ dossier: D.id, cursor, ops: [], device: "__verification__" }); S.appliquerDistant(D2, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
+    let cursor = 0; do { const r = await Bd().sync({ dossier: D.id, cursor, ops: [], device: "__verification__" }); S.appliquerDistant(D2, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
     if (!D2.exoDebut) throw new Error("Dossier incomplet sur le serveur : réparation annulée.");
     if (S.cur !== D || S.oplog.length) return false; // une saisie a eu lieu pendant le rechargement : on réessaiera
     // saisies de ce poste que le serveur n'a pas acceptées (période verrouillée entre-temps, droits retirés…) : elles ne
@@ -518,7 +601,7 @@
     const m = S.app.dossiers[D.id]; S.dirty = true; await S.flush(); m.cursor = cursor; await S.saveApp(); return true;
   };
   Y.verifierCoherence = async (D, force) => {
-    const m = S.app.dossiers[D.id] || {}; if (S.cur !== D || !m.partage || S.oplog.length || !navigator.onLine) return null;
+    const m = S.app.dossiers[D.id] || {}; if (S.cur !== D || !Y.partageActif(m) || !Y.donneesEnLigne() || S.oplog.length || !navigator.onLine) return null; // contrôle d'empreinte : service en ligne seulement
     if (!force && m.derniereVerif && Date.now() - m.derniereVerif < 10 * 60000) return null;
     let srv; try { srv = await B().empreinte(D.id); } catch (e) { return null; } // serveur pas encore à jour (migration) : sans effet
     m.derniereVerif = Date.now();
@@ -530,15 +613,15 @@
   };
   Y.rejets = async (id) => (await S.rawGet("app", "rejets_" + id)) || [];
   Y.majRejets = async (id, L) => S.rawPut("app", "rejets_" + id, L);
-  Y.enLigneNonLocaux = async () => { if (!Y.actif() || !navigator.onLine) return []; try { return (await B().mesDossiers()).filter(x => !S.app.dossiers[x.id]); } catch (e) { return []; } };
+  Y.enLigneNonLocaux = async () => { if (!Y.actifDonnees() || !navigator.onLine) return []; try { return (await Bd().mesDossiers()).filter(x => !S.app.dossiers[x.id]); } catch (e) { return []; } };
   Y.telecharger = async (info) => {
     {
       const D = { id: info.id, nom: info.nom, _u: 0 }; S.COLS.forEach(c => D[c] = {});
-      const jj = await B().creerDossier({ id: info.id, rejoindre: true, device: S.app.device.id });
-      let cursor = 0; do { const r = await B().sync({ dossier: info.id, cursor, ops: [], device: "__nouveau__" }); S.appliquerDistant(D, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
+      const jj = await Bd().creerDossier({ id: info.id, rejoindre: true, device: S.app.device.id });
+      let cursor = 0; do { const r = await Bd().sync({ dossier: info.id, cursor, ops: [], device: "__nouveau__" }); S.appliquerDistant(D, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
       if (!D.exoDebut) throw new Error("Dossier incomplet sur le serveur.");
       await S.rawPut("dossiers", D.id, D); await S.rawPut("oplog", D.id, []);
-      S.app.dossiers[D.id] = { id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, devise: D.devise, exo: D.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: true, codePoste: jj.codePoste, cursor, ...(S.proprio() ? { compte: S.proprio() } : {}) };
+      S.app.dossiers[D.id] = { id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, devise: D.devise, exo: D.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: true, cible: Y.cible() || "ligne", codePoste: jj.codePoste, cursor, ...(S.proprio() ? { compte: S.proprio() } : {}) };
       await S.saveApp(); U.toast("Dossier « " + D.nom + " » récupéré."); APP._attentes.clear(); APP.ouvrirDossier(D.id);
     }
   };
@@ -560,6 +643,19 @@
       if (j && j.payload) { await garderLicence(j); return true; } } catch (e) { console.warn("Licence du compte", e.message); }
     return false;
   };
+  // licence vendue à l'installation par l'éditeur (« déjà payé ») : la clé USB signe la vente, le serveur crée la licence du compte connecté
+  Y.vendreInstallation = async (o) => {
+    const pont = window.nexaNatif && nexaNatif.acces; if (!pont || !pont.vente) throw new Error("La vente à l'installation se fait sur le PC du client, avec la clé USB de l'éditeur.");
+    if (!navigator.onLine) throw new Error("Connectez ce PC à Internet pour enregistrer la licence.");
+    if (!Y.cloud() || !cfg().token || !S.session || cfg().email !== S.session.email) throw new Error("Le compte du client n'est pas encore connecté en ligne : confirmez son adresse e-mail (code reçu par e-mail), puis recommencez dans Paramètres › Licence.");
+    let vente; try { vente = await pont.vente({ code: o.code, email: S.session.email, offre: o.offre, serveur: o.serveur === true, montant: o.montant, reference: o.reference }); }
+    catch (e) { throw new Error(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "")); }
+    if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir();
+    const j = await SupaB.fonction("licence", { action: "vente", vente }, true);
+    if (!j || j.refuse || !j.cle) throw new Error((j && j.motif) || "Vente refusée par le serveur.");
+    if (S.app.licence && S.app.licence.payload && S.app.licence.payload.email !== S.session.email) S.app.licence = null;
+    await Y.licenceDuCompte(); return j;
+  };
   // catalogue des prestations : droit du compte et modifications de l'administrateur (gardés pour le travail hors ligne)
   Y.catalogue = async () => {
     const appl = () => { const c = S.app.catalogue || {}; if (window.PRESTATIONS) PRESTATIONS.appliquer(S.session && c.email === S.session.email ? c.items || [] : []); };
@@ -578,28 +674,33 @@
   Y.revaliderLicence = async () => { const l = S.app.licence; if (!l) throw new Error("Aucune licence."); let j; try { j = await B().licence("verifier", { cle: l.payload.cle, poste: S.app.device.id }, S.app.licenceUrl || S.app.sync.url); } catch (e) { if (/révoquée|inconnu|expirée/i.test(e.message)) { S.app.licence = null; await S.saveApp(); if (window.APP) APP.refresh(); } throw e; } await garderLicence(j); };
 
   // analyse en ligne d'une pièce scannée (compte connecté requis)
-  Y.analyserPiece = async (b) => { if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", b, true); };
+  Y.analyserPiece = async (b) => { if (!Y.lectureEnLigne()) throw new Error(Y.MSG_LECTURE); if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", b, true); };
   // ----- pièces justificatives en ligne (stockage privé « justificatifs », <dossier>/<pièce>, sans suppression) -----
-  const enLigne = (dossier) => { const m = S.app.dossiers[dossier] || {}; return !!(m.partage && Y.cloud() && cfg() && cfg().token && navigator.onLine); };
+  // où vont les pièces jointes d'un dossier : service en ligne, serveur interne, ou nulle part (poste « local »)
+  const cibleJ = (dossier) => { const m = S.app.dossiers[dossier] || {}; if (!Y.partageActif(m) || !navigator.onLine) return ""; if (Y.donneesServeur()) return Y.interneActif() ? "serveur" : ""; return enLigne(dossier) ? "ligne" : ""; };
+  const enLigne = (dossier) => { const m = S.app.dossiers[dossier] || {}; return !!(m.partage && Y.donneesEnLigne() && Y.cloud() && cfg() && cfg().token && navigator.onLine); };
   const urlJ = (dossier, piece) => C.supabaseUrl + "/storage/v1/object/justificatifs/" + encodeURIComponent(dossier) + "/" + encodeURIComponent(piece);
   const jeton = async () => { if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return { apikey: C.supabaseKey, Authorization: "Bearer " + cfg().token }; };
   Y.envoyerJustif = async (dossier, piece, dataUrl) => {
-    if (!enLigne(dossier)) return false; const blob = await (await fetch(dataUrl)).blob();
+    const cj = cibleJ(dossier); if (!cj) return false;
+    if (cj === "serveur") { await InterneB.req("/api/justif/deposer", { dossier, piece, data: dataUrl }); return true; } const blob = await (await fetch(dataUrl)).blob();
     const r = await fetch(urlJ(dossier, piece), { method: "POST", headers: { ...(await jeton()), "Content-Type": blob.type || "application/octet-stream", "x-upsert": "false" }, body: blob });
     if (r.ok) return true; const t = await r.text().catch(() => ""); if (r.status === 409 || /exist/i.test(t)) return true; // déjà déposée (une pièce ne se remplace pas)
     throw new Error("Dépôt de la pièce justificative refusé (" + r.status + ").");
   };
   Y.lireJustif = async (dossier, piece) => {
-    if (!enLigne(dossier)) return null; const r = await fetch(C.supabaseUrl + "/storage/v1/object/authenticated/justificatifs/" + encodeURIComponent(dossier) + "/" + encodeURIComponent(piece), { headers: await jeton() });
+    const cj = cibleJ(dossier); if (!cj) return null;
+    if (cj === "serveur") { try { return (await InterneB.req("/api/justif/lire", { dossier, piece })).data || null; } catch (e) { return null; } } const r = await fetch(C.supabaseUrl + "/storage/v1/object/authenticated/justificatifs/" + encodeURIComponent(dossier) + "/" + encodeURIComponent(piece), { headers: await jeton() });
     if (!r.ok) return null; const b = await r.blob(); return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
   };
   Y.listeJustifs = async (dossier) => {
-    if (!enLigne(dossier)) return null; const r = await fetch(C.supabaseUrl + "/storage/v1/object/list/justificatifs", { method: "POST", headers: { ...(await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ prefix: dossier + "/", limit: 10000, offset: 0 }) });
+    const cj = cibleJ(dossier); if (!cj) return null;
+    if (cj === "serveur") { try { return (await InterneB.req("/api/justif/liste", { dossier })).pieces || []; } catch (e) { return null; } } const r = await fetch(C.supabaseUrl + "/storage/v1/object/list/justificatifs", { method: "POST", headers: { ...(await jeton()), "Content-Type": "application/json" }, body: JSON.stringify({ prefix: dossier + "/", limit: 10000, offset: 0 }) });
     if (!r.ok) return null; const j = await r.json().catch(() => []); return (Array.isArray(j) ? j : []).map(x => x.name).filter(Boolean);
   };
   // envoie les pièces jointes sur l'appareil qui ne sont pas encore en ligne, et apprend celles déposées depuis d'autres postes
   Y.synchroniserJustifs = async () => {
-    const D = S.cur; if (!D || !enLigne(D.id) || Y._justifsEnCours) return; Y._justifsEnCours = true;
+    const D = S.cur; if (!D || !cibleJ(D.id) || Y._justifsEnCours) return; Y._justifsEnCours = true;
     try { const idx = await S.indexJustifs(D.id); let n = 0;
       for (const [pid, e] of Object.entries(idx)) if (!e.enLigne) { const v = await S.lireCle("justif_" + pid); if (v && await Y.envoyerJustif(D.id, pid, v)) { e.enLigne = true; n++; } }
       const distants = await Y.listeJustifs(D.id); if (distants) for (const pid of distants) if (!idx[pid]) idx[pid] = { enLigne: true, distant: true };
@@ -608,10 +709,10 @@
   };
   // existence d'une facture normalisée e-MECeF auprès du service public de la DGI (code MECeF/DGI + NIM) ; null si pas de compte en ligne
   // suite d'une lecture rapide : consultation des textes et écriture de l'IA, sans renvoyer la photo
-  Y.consulterPiece = async (b) => { if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "consulter", ...b }, true); };
-  Y.preciserPiece = async (b) => { if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "preciser", ...b }, true); };
-  Y.verifierMecef = async (b) => { if (!navigator.onLine || !Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "verifier_mecef", ...b }, true); };
-  Y.peutAnalyser = () => !!(Y.cloud() && cfg().token && S.session && S.session.compte);
+  Y.consulterPiece = async (b) => { if (!Y.lectureEnLigne()) return null; if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "consulter", ...b }, true); };
+  Y.preciserPiece = async (b) => { if (!Y.lectureEnLigne()) throw new Error(Y.MSG_LECTURE); if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "preciser", ...b }, true); };
+  Y.verifierMecef = async (b) => { if (!Y.lectureEnLigne()) return null; if (!navigator.onLine || !Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "verifier_mecef", ...b }, true); };
+  Y.peutAnalyser = () => Y.lectureEnLigne() && !!(Y.cloud() && cfg().token && S.session && S.session.compte);
   // relais e-MECeF (API de la DGI du Bénin)
   Y.emecef = async (env, methode, chemin, corps, jeton) => {
     if (!navigator.onLine) { const x = new Error("Pas de connexion Internet."); x.horsLigne = true; throw x; }

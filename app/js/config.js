@@ -17,8 +17,13 @@ window.NEXA_CONFIG = {
   // contact affiché pour les licences et les devis (laisser vide pour masquer)
   contactEmail: "anath.hanou@gmail.com",
   contactTel: "+229 01 63 15 78 94",
-  // éditeur du logiciel (mentions légales, licences, reçus) : entreprise individuelle de HANOU Anath Esaï
-  editeur: { nom: "SoluMat PRO", forme: "Entreprise individuelle (HANOU Anath Esaï)", rccm: "RB/PKO/25 A 26136", ifu: "0202346974811", adresse: "Dokparou, 3e arrondissement, Parakou, Bénin" },
+  // éditeur du logiciel (mentions légales, licences, reçus) : HANOU Anath Esaï, à titre personnel
+  // liaisons avec la DGI du Bénin : renseignées seulement après l'accord et l'accès technique de la DGI (voir Paramètres › Liaison DGI)
+  dgi: { eservices: "", ebilan: "", ifu: "", textes: "" },
+  // accès sans licence (nexacompta.app/controle et /evaluation) : empreintes des codes remis à la DGI et aux experts-comptables
+  // (les codes eux-mêmes ne sont pas dans le logiciel) ; la valeur dit qui entre
+  controleCodes: { "91f7b21e55fec8c82c80095c2cdb7fd92cf8f88c01315c4174bac0f8e18249a6": "dgi", "d853733b63040a90f04a6fe564b4d715f92d769ea05abab6ecc65bfc15a64e16": "expert" },
+  editeur: { nom: "HANOU Anath Esaï", forme: "", rccm: "", ifu: "0202346974811", adresse: "Dokparou, 3e arrondissement, Parakou, Bénin" },
   // pages publiques (nexacompta.app, hébergé par Cloudflare Pages depuis le dépôt des téléchargements)
   confidentialite: "https://nexacompta.app/confidentialite.html",
   cgu: "https://nexacompta.app/cgu.html",

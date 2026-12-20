@@ -203,6 +203,7 @@
 
   // ---------- impression / PDF ----------
   U.imprimer = (titre, corps, opt = {}) => {
+    if (window.APP && APP.controle && APP.controle()) corps = `<p style="border:2px solid #b45309;color:#b45309;padding:6px 10px;font-weight:700;text-align:center">${U.esc(APP.libelleControle())} · document sans valeur</p>` + corps;
     const d = STORE.cur || {}; const essai = window.LICENCE && !LICENCE.estActive();
     const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${U.esc(titre)}</title><style>
       @page{size:A4 ${opt.paysage ? "landscape" : "portrait"};margin:14mm}body{font-family:"Segoe UI",Arial,sans-serif;font-size:11px;color:#111}h1{font-size:18px;margin:0}h2{font-size:14px;margin:14px 0 6px}

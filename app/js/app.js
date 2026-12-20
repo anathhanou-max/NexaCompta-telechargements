@@ -29,7 +29,7 @@
     ["ges", "Gestion", I.ges, [["stk", "Stock"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
-    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["cor", "Corbeille"]]],
+    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["dgi", "Liaison DGI"], ["cor", "Corbeille"]]],
     ["aid", "Assistance", "M12 21a9 9 0 1 0-8-4.9L3 21l4.9-1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4M12 16.2v.1", null],
   ];
   const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => s[0] !== "#" && MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
@@ -52,7 +52,7 @@
     "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
   };
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
-  APP.peut = page => { if (page === "aid" || page === "tel") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; return a === "*" || (a || []).includes(page); };
+  APP.peut = page => { if (page === "aid" || page === "tel" || page === "dgi") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; return a === "*" || (a || []).includes(page); };
   APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier"].includes(APP.role());
   APP.DUREE_ESSAI = 30; // ancien essai gratuit : seuls les comptes créés avant le 18/12/2026 le gardent jusqu'à son terme
   APP.FIN_ESSAIS = "2026-12-19"; // les comptes créés depuis le 18/12/2026 16 h (vérifié sur le serveur) ou à partir de cette date, aucun essai : une licence est nécessaire
@@ -68,6 +68,7 @@
   // ---------- licence ----------
   const L = window.LICENCE = {};
   L.etat = () => {
+    if (APP.controle && APP.controle()) return { type: "active", texte: APP.libelleControle() + " · sans licence", offre: "Expert" };
     if (APP.estAdmin()) return { type: "active", texte: "Accès administrateur du logiciel · illimité", offre: "Administrateur du logiciel" };
     // NexaCompta ne s'utilise qu'avec un compte (e-mail + mot de passe) ; l'essai gratuit y est attaché
     const s = S.session || S.app.session;
@@ -89,10 +90,12 @@
   // module Projets : pendant l'essai, ou avec une licence Projets ou Cabinet
   // trois offres : tout le logiciel, seuls le nombre d'entités et d'appareils changent (prix hors taxes)
   L.OFFRES = {
-    Essentiel: { prix: 100000, entites: 1, appareils: 1, pages: [], resume: "1 entité, 1 appareil · tout le logiciel" },
-    Entreprise: { prix: 360000, entites: 5, appareils: 3, pages: [], resume: "5 entités, 3 appareils · tout le logiciel" },
-    Expert: { prix: 700000, entites: Infinity, appareils: 10, pages: [], resume: "Entités illimitées, 10 appareils · tout le logiciel" },
+    Essentiel: { prix: 100000, serveur: 70000, entites: 1, appareils: 1, pages: [], resume: "1 entité, 1 appareil · tout le logiciel" },
+    Entreprise: { prix: 360000, serveur: 160000, entites: 5, appareils: 3, pages: [], resume: "5 entités, 3 appareils · tout le logiciel" },
+    Expert: { prix: 700000, serveur: 500000, entites: Infinity, appareils: 10, pages: [], resume: "Entités illimitées, 10 appareils · tout le logiciel" },
   };
+  // option « Serveur interne » : achetée avec la licence ou ouverte par l'éditeur (signée avec la licence)
+  L.optionServeur = () => !!(S.app.licence && S.app.licence.payload && S.app.licence.payload.serveur === true) && ["active", "revalider"].includes(L.etat().type);
   L.offre = () => { const e = L.etat(); return ["active", "revalider"].includes(e.type) ? e.offre : null; };
   // limites : celles de l'offre, remplacées par celles que l'éditeur a fixées pour le compte (signées avec la licence)
   L.limites = () => { const base = L.OFFRES[L.offre()] || null; const p = (S.app.licence && S.app.licence.payload) || {}; if (!base && p.entites == null && p.utilisateurs == null) return base;
@@ -131,7 +134,26 @@
   // ---------- NexaCompta s'utilise installé (Windows, Android) ----------
   // La version publiée en ligne ne sert plus qu'aux mises à jour des logiciels installés : un navigateur vidé ou une fenêtre privée
   // comptait comme un nouvel appareil. Les données déjà saisies dans un navigateur restent récupérables (connexion, puis sauvegarde).
-  APP.webFerme = () => /^https?:$/.test(location.protocol) && !(window.NATIF && NATIF.installee()) && !window.nexaNatif && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+  // accès de contrôle de la DGI : la version en ligne (nexacompta.app/app/?controle=1, ou nexacompta.app/controle), sans licence,
+  // données fictives gardées dans le navigateur, rien n'est envoyé ; tout document imprimé porte la mention « Accès de contrôle »
+  APP.controle = () => /[?&]controle=1(&|$)/.test(location.search) && /^\/app\//.test(location.pathname) && /^(nexacompta\.app|www\.nexacompta\.app|localhost|127\.0\.0\.1)$/.test(location.hostname);
+  APP.PUBLICS = { dgi: { nom: "Contrôle DGI", email: "controle-dgi@nexacompta.app", libelle: "Accès de contrôle de la DGI" }, expert: { nom: "Évaluation", email: "evaluation@nexacompta.app", libelle: "Accès d'évaluation (experts-comptables)" } };
+  APP.publicControle = () => { const s = S.session || S.app.session; return s && APP.PUBLICS[s.controle] ? s.controle : "dgi"; };
+  APP.libelleControle = () => APP.PUBLICS[APP.publicControle()].libelle;
+  APP.ecranControle = (erreur) => {
+    document.body.className = "login-mode";
+    U.$("#root").innerHTML = `<div class="login"><div class="lgl">${APP.marque(true, APP.slogan)}<h2>Accès de contrôle et d'évaluation</h2><p>Réservé à la Direction Générale des Impôts du Bénin et aux experts-comptables invités, pour examiner NexaCompta sans licence.</p>
+      <ul class="sm mut" style="margin:0 0 12px 18px;padding:0"><li>Les données saisies restent dans ce navigateur et ne sont envoyées nulle part.</li><li>Utilisez l'entreprise de démonstration ou créez une entreprise fictive.</li><li>Tout document imprimé porte la mention de cet accès et « document sans valeur ».</li></ul>
+      <form data-p="ctl"><div class="fg">${U.field({ k: "code", l: "Code d'accès reçu avec le dossier", w: "full", ph: "XXXX-XXXX-XXXX" })}</div>${U.btn("Entrer", "pri wide", "ctl")}<div class="merr" id="cerr">${U.esc(erreur || "")}</div></form></div>
+      <div class="lgr"><h3>NexaCompta · contrôle et évaluation</h3><ul><li>Comptabilité SYSCOHADA, contrôles et intangibilité</li><li>Déclarations et annexes au format de la DGI</li><li>Facture normalisée e-MECeF (environnement de test)</li><li>Liasse dans le modèle officiel</li></ul><div class="badge2">Paramètres › Liaison DGI : l'état de chaque liaison</div></div></div>`;
+    const entrer = async () => { const v = U.formVals(U.$("#root")); const t = "nexacompta-controle|" + String(v.code || "").trim().toUpperCase();
+      const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("");
+      const qui = ((window.NEXA_CONFIG || {}).controleCodes || {})[h]; if (!APP.PUBLICS[qui]) return APP.ecranControle("Code d'accès incorrect.");
+      S.app.donnees = "local"; S.app.lectureEnLigne = false; S.session = { email: APP.PUBLICS[qui].email, nom: APP.PUBLICS[qui].nom, compte: true, mode: "local", controle: qui }; document.documentElement.dataset.public = qui; S.app.session = S.session; S.app.controleOuvert = new Date().toISOString(); await S.saveApp(); APP.ecranDossiers(); };
+    U.$("#root").onclick = e => { if (e.target.closest("[data-act=ctl]")) { e.preventDefault(); entrer(); } };
+    U.$("#root").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); entrer(); } };
+  };
+  APP.webFerme = () => !APP.controle() && /^https?:$/.test(location.protocol) && !(window.NATIF && NATIF.installee()) && !window.nexaNatif && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
     || !!(window.NEXA_CONFIG || {}).publie && !window.nexaNatif && !(window.NATIF && NATIF.installee()); // fichiers publiés : jamais utilisables hors d'une installation, même copiés sur un disque
   const boutonsInstaller = () => `<div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0"><a class="b pri" href="https://wa.me/2290163157894?text=Bonjour%2C%20je%20veux%20faire%20installer%20NexaCompta." target="_blank" rel="noopener">Demander une installation (WhatsApp)</a></div>`;
   const cadreWeb = corps => { document.body.className = "login-mode"; U.$("#root").innerHTML = `<div class="login"><div class="lgl">${APP.marque(true, APP.slogan)}${corps}</div><div class="lgr"><h3>Installé sur votre appareil</h3><ul><li>Vos données restent sur votre ordinateur ou votre téléphone</li><li>Vous travaillez avec ou sans Internet</li><li>Les mises à jour s'installent toutes seules</li><li>Chaque appareil est compté dans votre licence</li></ul></div></div>`; };
@@ -160,6 +182,9 @@
     window.__t0 = performance.now();
     await S.init();
     if (APP.webFerme()) { document.addEventListener("submit", e => e.preventDefault()); S.session = S.app.session || null; return APP.ecranInstaller(); }
+    if (APP.controle()) { document.documentElement.classList.add("mode-controle"); document.addEventListener("submit", e => e.preventDefault()); window.addEventListener("hashchange", () => APP.route());
+      const s = S.app.session; if (!(s && APP.PUBLICS[s.controle])) return APP.ecranControle(); S.session = s; S.app.donnees = "local"; document.documentElement.dataset.public = s.controle;
+      if (S.app.dernierDossier && S.app.dossiers[S.app.dernierDossier]) { try { await APP.ouvrirDossier(S.app.dernierDossier, true); return; } catch (e) {} } return APP.ecranDossiers(); }
     await L.controler().catch(e => console.warn("Contrôle de la licence", e.message));
     await ACCES.demarrer();
     if (window.ESSAI) {
@@ -207,15 +232,18 @@
         ${U.btn("Se connecter", "pri wide", "in")}<div class="merr" id="lerr"></div>
         <p class="mut sm">${navigator.onLine ? "Connecté à Internet : vos dossiers en ligne seront synchronisés." : "Hors connexion : vous pouvez vous connecter avec un compte déjà utilisé sur ce poste."}</p></form>
       <form data-p="new" autocomplete="on"><div class="fg">${U.field({ k: "nom", l: "Nom et prénom", w: "full", ph: "ex. HANOU Anath Esaï" })}${U.field({ k: "email", l: "E-mail", w: "full" })}${U.field({ k: "mdp", l: "Mot de passe (6 caractères minimum)", t: "pwd", w: "half" })}${U.field({ k: "mdp2", l: "Confirmer", t: "pwd", w: "half" })}${srv}</div>
-        <label class="lchk"><input type="checkbox" name="enLigne" checked><span><b>Activer la sauvegarde en ligne</b><small>Vos dossiers sont sauvegardés et disponibles sur vos autres postes. Sans Internet, tout fonctionne et l'envoi se fait au retour de la connexion.</small></span></label>
+        ${APP.choixEmplacement()}
         <p class="mut sm">En créant un compte, vous acceptez les <a href="${U.esc((window.NEXA_CONFIG || {}).cgu || "#")}" target="_blank" rel="noopener">conditions d'utilisation</a> et la <a href="${U.esc((window.NEXA_CONFIG || {}).confidentialite || "#")}" target="_blank" rel="noopener">politique de confidentialité</a>.</p>
         ${U.btn("Créer mon compte", "pri wide", "new")}<div class="merr" id="nerr"></div></form>
       <p class="mut sm lsans">Un compte (e-mail et mot de passe) et une licence à vie (Essentiel, Entreprise ou Expert) sont nécessaires pour utiliser NexaCompta. Le compte est créé lors de l'installation, par l'éditeur, avec sa clé USB.</p></div>
-      <div class="lgr"><h3>Une seule application, avec ou sans Internet</h3><ul><li>Saisie, états, factures et paie même sans connexion</li><li>Le même compte sur tous vos postes</li><li>Sauvegarde en ligne automatique dès que le réseau est là</li><li>23 pays · SYSCOHADA, PCG, IFRS, US/CA GAAP, CGNC</li></ul><div class="badge2">Vos données restent sur votre appareil et vous appartiennent</div></div></div>`;
+      <div class="lgr"><h3>Une seule application, avec ou sans Internet</h3><ul><li>Saisie, états, factures et paie même sans connexion</li><li>Le même compte sur tous vos postes</li><li>Vos données uniquement sur votre poste, ou sauvegardées en ligne : vous choisissez</li><li>23 pays · SYSCOHADA, PCG, IFRS, US/CA GAAP, CGNC</li></ul><div class="badge2">Vos données restent sur votre appareil et vous appartiennent</div></div></div>`;
     ACCES.cleEditeur().then(ok => { const t = U.$("#tabnew"); if (t && ok) t.style.display = ""; });
     const root = U.$("#root");
     const voir = t => { U.$$(".ltabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t)); U.$$("[data-p]").forEach(p => p.hidden = p.dataset.p !== t); };
     voir(onglet);
+    // la lecture en ligne des photos ne se règle que pour un poste « données uniquement sur ce poste »
+    const majLect = () => { const f = root.querySelector('form[data-p="new"]'); const l = f && f.querySelector("[data-lect]"); if (!l) return; const ch = (f.querySelector('input[name="donnees"]:checked') || {}).value; const loc = ch !== "ligne"; l.hidden = !loc; if (!loc) l.querySelector("input").checked = false; const u = f.querySelector("[data-srvurl]"); if (u) u.hidden = ch !== "serveur"; };
+    root.addEventListener("change", e => { if (e.target.name === "donnees") majLect(); }); majLect();
     const entrer = async (sess) => {
       if (sess.compte && sess.email !== "local") await ESSAI.compte(sess.email);
       else await ESSAI.local();
@@ -263,7 +291,14 @@
         if (b.dataset.act === "new") {
           if (!v.nom) throw new Error("Indiquez votre nom.");
           if (v.mdp !== v.mdp2) throw new Error("Les deux mots de passe sont différents.");
-          await entrer(await SYNC.creerCompte({ nom: v.nom, email: v.email, mdp: v.mdp, enLigne: !!v.enLigne, url: (v.url || "").replace(/\/$/, "") }));
+          if (!SYNC.EMPLACEMENTS[v.donnees]) throw new Error("Choisissez où garder les données de ce poste.");
+          // le compte est toujours créé en ligne (licence, double authentification) ; seul l'emplacement de la comptabilité change
+          if (v.donnees === "serveur") await SYNC.testerInterne(v.urlInterne); // adresse vérifiée avant de créer le compte
+          const r = await SYNC.creerCompte({ nom: v.nom, email: v.email, mdp: v.mdp, enLigne: true, url: (v.url || "").replace(/\/$/, "") });
+          await SYNC.choisirEmplacement(v.donnees, { lecture: !!v.lecture, url: v.urlInterne });
+          if (v.donnees === "serveur") { try { await SYNC.relierInterne(v.email, v.mdp, v.nom); } catch (e) { r.info = [r.info, "Serveur interne : " + e.message].filter(Boolean).join(" "); } }
+          await entrer(r);
+          setTimeout(() => { if (L.bloquant()) APP.licenceInstallation().catch(e => U.toast(e.message, "err")); }, 600); // compte sans licence : l'éditeur la règle tout de suite
         }
       } catch (ex) { err.textContent = ex.message; occupe(b, false); }
     };
@@ -301,7 +336,7 @@
       ${etat.type !== "active" ? `<div class="banner ${etat.type === "essai" ? "info" : "warn"}">${U.esc(etat.texte)}${etat.type !== "essai" ? " — " : " · "}<a href="#" data-act="licence">Acheter une licence</a></div>` : ""}
       ${SYNC.aActiver() ? APP.bandeauEnLigne() : ""}
       ${!S.persistant ? `<div class="banner warn">Le stockage local est indisponible dans ce navigateur : vos données seront perdues à la fermeture. Utilisez Chrome, Edge ou Firefox récents.</div>` : ""}
-      <div class="grid3">${folders.length ? folders.map(d => { const statut = demandes[d.id] && demandes[d.id].statut; const action = d.partage ? (statut === "en_attente" ? `<span class="mut sm">Demande envoyée · en attente d'approbation</span>` : statut === "approuvee" ? `<span class="mut sm">Suppression approuvée · synchronisation requise</span>` : `<button class="b dan sm" data-demande-del="${U.esc(d.id)}">Demander la suppression</button>`) : d.contientDonnees ? `<button class="b ghost sm" data-protect="${U.esc(d.id)}">Suppression protégée</button>` : `<button class="b ghost sm" data-del="${U.esc(d.id)}">Supprimer</button>`; return `<div class="card dc" data-id="${U.esc(d.id)}"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}</small></div></div><div class="dcm"><span>Exercice en cours ${U.esc(d.exo)}</span>${d.partage ? U.pill("Synchronisé") : U.pill("Local")}</div><div class="dcf">${action}${U.btn("Exercices", "sec sm", "", `data-ent="${U.esc(d.id)}"`)}${U.btn("Ouvrir l'exercice en cours", "pri sm", "", `data-open="${U.esc(d.id)}"`)}</div></div>`; }).join("") : `<div class="card empty-big" id="vide">Aucune entité sur cet appareil pour l'instant. Créez votre première entité ou chargez le dossier de démonstration.</div>`}</div><div id="enligne"></div></div>`;
+      <div class="grid3">${folders.length ? folders.map(d => { const statut = demandes[d.id] && demandes[d.id].statut; const action = d.partage && (d.cible || "ligne") === "ligne" ? (statut === "en_attente" ? `<span class="mut sm">Demande envoyée · en attente d'approbation</span>` : statut === "approuvee" ? `<span class="mut sm">Suppression approuvée · synchronisation requise</span>` : `<button class="b dan sm" data-demande-del="${U.esc(d.id)}">Demander la suppression</button>`) : d.contientDonnees ? `<button class="b ghost sm" data-protect="${U.esc(d.id)}">Suppression protégée</button>` : `<button class="b ghost sm" data-del="${U.esc(d.id)}">Supprimer</button>`; return `<div class="card dc" data-id="${U.esc(d.id)}"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}</small></div></div><div class="dcm"><span>Exercice en cours ${U.esc(d.exo)}</span>${d.partage ? U.pill(d.cible === "serveur" ? "Serveur interne" : "Synchronisé") : U.pill("Local")}</div><div class="dcf">${action}${U.btn("Exercices", "sec sm", "", `data-ent="${U.esc(d.id)}"`)}${U.btn("Ouvrir l'exercice en cours", "pri sm", "", `data-open="${U.esc(d.id)}"`)}</div></div>`; }).join("") : `<div class="card empty-big" id="vide">Aucune entité sur cet appareil pour l'instant. Créez votre première entité ou chargez le dossier de démonstration.</div>`}</div><div id="enligne"></div></div>`;
     SYNC.enLigneNonLocaux().then(R => { const h = U.$("#enligne"); if (!h || !R.length) return; APP._distants = R; h.innerHTML = `<h3 style="margin:26px 0 10px">Vos dossiers en ligne, pas encore sur ce poste</h3><div class="grid3">${R.map(d => `<div class="card dc"><div class="dch"><div class="dav">${U.esc((d.nom || "?").slice(0, 2).toUpperCase())}</div><div><b>${U.esc(d.nom)}</b><small>${U.esc(d.pays || "")} · ${U.esc(d.ref || "")} · ${U.esc(d.role || "")}</small></div></div><div class="dcm"><span>Sauvegardé en ligne</span>${U.pill("En ligne")}</div><div class="dcf"><span></span>${U.btn("Télécharger et ouvrir", "pri sm", "", `data-dl="${U.esc(d.id)}"`)}</div></div>`).join("")}</div>`; });
     const root = U.$("#root");
     root.onclick = async e => {
@@ -359,10 +394,13 @@
       let cx = null; try { cx = (await SYNC.admin("connexions")).connexions || []; } catch (e) { console.warn("Connexions", e.message); }
       let inst = null; try { inst = await SYNC.admin("installations"); } catch (e) { console.warn("Installations", e.message); }
       fils = []; try { fils = (await SYNC.admin("assistance")).liste || []; } catch (e) { console.warn("Assistance", e.message); }
+      let ventes = []; try { ventes = (await SYNC.admin("ventes_installation")).ventes || []; } catch (e) { console.warn("Ventes", e.message); }
+      const carteVentes = `<div class="card"><div class="ch">Ventes à l'installation (${ventes.length})</div><p class="mut sm">Licences « déjà payé à l'éditeur », signées par une clé USB. Total reçu : <b>${E.fmt(ventes.reduce((t, x) => t + (+x.montant || 0), 0))} F CFA</b>.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Le</th><th>Compte</th><th>Offre</th><th class="r">Montant reçu</th><th>Référence</th><th>Clé USB</th><th>Licence</th></tr></thead><tbody>${ventes.map(x => `<tr><td>${U.esc(new Date(x.le).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }))}</td><td>${U.esc(x.email)}</td><td>${U.esc(x.offre)}${x.serveur ? " + serveur interne" : ""}</td><td class="r">${E.fmt(x.montant)}</td><td>${U.esc(x.reference || "—")}</td><td>${U.esc(x.nom_cle || x.cle_installation || "")}</td><td class="mono">${U.esc(x.cle || "")}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune vente à l'installation.</td></tr>`}</tbody></table></div></div>`;
       const attente = fils.filter(x => x.etat === "humain").length, LE = { ia: "Réponse IA", humain: "À traiter", repondu: "Répondu", regle: "Réglé" };
       content.innerHTML = (fils.length ? `<div class="card"><div class="ch">Assistance (${attente} à traiter)</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>Reçu le</th><th>Compte</th><th>Dernier message</th><th>État</th><th></th></tr></thead><tbody>${fils.slice(0, 30).map(x => { const m = x.messages.filter(y => y.de === "client").pop() || {}; return `<tr style="${x.etat === "humain" ? "" : "opacity:.6"}"><td>${new Date(x.maj_le).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td>${U.esc(x.email)}</td><td style="white-space:normal;min-width:240px">${U.esc(String(m.t || "").slice(0, 160))}</td><td>${U.pill(LE[x.etat])}</td><td class="r"><button class="b ${x.etat === "humain" ? "pri" : "sec"} sm" data-fil="${+x.id}">${x.etat === "humain" ? "Répondre" : "Ouvrir"}</button></td></tr>`; }).join("")}</tbody></table></div></div>` : "") + (cx && cx.length ? `<div class="card"><div class="ch">Connexions suspectes des 30 derniers jours (${cx.length})</div><p class="mut sm">Le titulaire du compte est averti dans le logiciel. « Signalée » : il a répondu que ce n'était pas lui ; proposez-lui un nouveau mot de passe et la double authentification.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Compte</th><th>Le</th><th>Appareil</th><th>Adresse IP</th><th>Motif</th><th>État</th></tr></thead><tbody>${cx.map(c => `<tr><td>${U.esc(c.email)}</td><td>${U.esc(new Date(c.debut).toLocaleString("fr-FR"))}</td><td>${U.esc(c.appareil)}</td><td class="mono">${U.esc(c.ip || "—")}</td><td>${U.esc((c.raisons || []).join(" · "))}</td><td>${U.pill(c.etat === "signalee" ? "Signalée" : "À vérifier")}</td></tr>`).join("")}</tbody></table></div></div>` : "") + `<div class="card"><div class="fg" style="align-items:end">${U.field({ k: "q", l: "Rechercher un compte ou un dossier (e-mail, nom)", v: nav.q, w: "half" })}<div class="actions" style="grid-column:span 2">${U.btn("Rechercher", "pri", "chercher")}${U.btn("← Page précédente", "sec", "precedente")}<span class="mut sm" style="align-self:center">Page ${nav.page + 1} / ${pages} · ${totU} compte(s), ${totD} dossier(s)</span>${U.btn("Page suivante →", "sec", "suivante")}</div></div></div>
-        <div class="card"><div class="ch">Utilisateurs (${totU})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}<br>${lim(u)}</td><td class="r"><details class="kebab"><summary class="b sec sm" title="Actions" aria-label="Actions du compte">⋮</summary><div class="kmenu"><button class="b pri sm" data-limites="${U.esc(u.email)}">Appareils, utilisateurs, entités</button> <button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button> <button class="b sec sm" data-prest="${U.esc(u.email)}" data-ok="${(LIM[u.email] || {}).prestations ? "0" : "1"}">${(LIM[u.email] || {}).prestations ? "Retirer le catalogue des prestations" : "Ouvrir le catalogue des prestations"}</button> <button class="b pri sm" data-lic="${U.esc(u.email)}">Créer une licence</button>${(window.NEXA_CONFIG.adminEmails || []).includes(String(u.email).toLowerCase()) ? "" : ` <button class="b dan sm" data-suppr-user="${U.esc(u.email)}" data-nb="${+u.dossiers || 0}">Supprimer le compte</button>`}</div></details></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
+        <div class="card"><div class="ch">Utilisateurs (${totU})</div><div style="overflow-x:auto"><table class="t"><thead><tr><th>E-mail</th><th>Nom affiché</th><th>Créé le</th><th>Dernière connexion</th><th>E-mail confirmé</th><th>Accès</th><th>Dossiers</th><th>Actions</th></tr></thead><tbody>${users.map(u => `<tr><td>${U.esc(u.email)}</td><td>${U.esc(u.nom || "—")}</td><td>${U.esc(String(u.cree_le || "").slice(0, 10))}</td><td>${U.esc(String(u.derniere_connexion || "—").replace("T", " ").slice(0, 16))}</td><td>${u.email_confirme ? "Oui" : "Non"}</td><td>${u.bloque ? "Suspendu" : "Actif"}</td><td class="r">${u.dossiers}<br>${lim(u)}</td><td class="r"><details class="kebab"><summary class="b sec sm" title="Actions" aria-label="Actions du compte">⋮</summary><div class="kmenu"><button class="b pri sm" data-limites="${U.esc(u.email)}">Appareils, utilisateurs, entités</button> <button class="b sec sm" data-edit-user="${U.esc(u.email)}">Modifier le nom</button> <button class="b sec sm" data-ban="${U.esc(u.email)}" data-bloque="${u.bloque ? "1" : "0"}">${u.bloque ? "Réactiver" : "Suspendre"}</button> <button class="b sec sm" data-reset="${U.esc(u.email)}">Envoyer un lien de réinitialisation</button> <button class="b sec sm" data-prest="${U.esc(u.email)}" data-ok="${(LIM[u.email] || {}).prestations ? "0" : "1"}">${(LIM[u.email] || {}).prestations ? "Retirer le catalogue des prestations" : "Ouvrir le catalogue des prestations"}</button> <button class="b sec sm" data-srv="${U.esc(u.email)}" data-ok="${(LIM[u.email] || {}).serveur ? "0" : "1"}">${(LIM[u.email] || {}).serveur ? "Retirer l'option serveur interne" : "Ouvrir l'option serveur interne"}</button> <button class="b pri sm" data-lic="${U.esc(u.email)}">Créer une licence</button>${(window.NEXA_CONFIG.adminEmails || []).includes(String(u.email).toLowerCase()) ? "" : ` <button class="b dan sm" data-suppr-user="${U.esc(u.email)}" data-nb="${+u.dossiers || 0}">Supprimer le compte</button>`}</div></details></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun utilisateur.</td></tr>`}</tbody></table></div><p class="mut sm">Les mots de passe ne sont ni consultables ni sauvegardés. Le titulaire reçoit un lien sécurisé pour en définir un nouveau. L'accès admin ne peut pas être suspendu depuis cet écran.</p></div>
         ${ACCES.carteAdmin(inst)}
+        ${carteVentes}
         <div class="card"><div class="ch">Licences (${licences.length})</div><p class="mut sm">Une licence créée ici s'active toute seule sur chaque appareil où l'utilisateur se connecte avec cet e-mail (ou avec la clé, sur un poste sans compte).</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Clé</th><th>Titulaire</th><th>Offre</th><th class="r">Appareils</th><th>Fin</th><th>État</th><th></th></tr></thead><tbody>${licences.map(l => `<tr><td class="mono">${U.esc(l.cle)}</td><td>${U.esc(l.email)}</td><td>${U.esc(l.offre)}</td><td class="r">${l.appareils}/${l.postes}</td><td>${l.exp ? U.esc(E.fdate(l.exp)) : "Illimitée"}</td><td>${l.revoquee ? U.pill("Révoquée") : l.exp && l.exp < E.today() ? U.pill("Expiré") : U.pill("Actif")}</td><td class="r">${(l.liste || []).length ? `<button class="b sec sm" data-licapp="${U.esc(l.cle)}">Voir les appareils</button> ` : ""}${l.revoquee ? `<button class="b sec sm" data-licop="retablir" data-cle="${U.esc(l.cle)}">Rétablir</button>` : `<button class="b sec sm" data-licop="liberer" data-cle="${U.esc(l.cle)}">Libérer les appareils</button> <button class="b dan sm" data-licop="revoquer" data-cle="${U.esc(l.cle)}">Révoquer</button>`}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune licence.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Demandes de suppression (${demandes.filter(d => d.statut === "en_attente").length} en attente)</div><p class="mut sm">L'approbation sauvegarde le dossier, puis le supprime du serveur. Les appareils synchronisés effaceront leur copie lors de leur prochaine connexion.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Demandeur</th><th>Demandée le</th><th>État</th><th>Décision</th></tr></thead><tbody>${demandes.map(d => { const statut = { en_attente: "En attente", approuvee: "Approuvée", refusee: "Refusée" }[d.statut] || d.statut; return `<tr><td>${U.esc(d.nom_dossier || d.dossier_id)}</td><td>${U.esc(d.owner_email)}</td><td>${U.esc(d.demandeur_email)}</td><td>${U.esc(String(d.demande_le || "").replace("T", " ").slice(0, 16))}</td><td>${U.esc(statut)}</td><td class="r">${d.statut === "en_attente" ? `<button class="b dan sm" data-suppression-decision="refuser" data-id="${U.esc(d.id)}">Refuser</button> <button class="b dan solid sm" data-suppression-decision="approuver" data-id="${U.esc(d.id)}">Approuver et supprimer</button>` : "—"}</td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">Aucune demande.</td></tr>`}</tbody></table></div></div>
         <div class="card"><div class="ch">Dossiers supprimés conservés (${backups.filter(b => b.motif === "suppression").length})</div><p class="mut sm">Chaque dossier supprimé à la demande d'un utilisateur est conservé ici sans limite de durée, avec toutes ses écritures. « Restaurer » le remet en ligne pour son propriétaire, et il revient sur ses appareils.</p><div style="overflow-x:auto"><table class="t"><thead><tr><th>Dossier</th><th>Propriétaire</th><th>Supprimé le</th><th class="r">Opérations</th><th>État</th><th></th></tr></thead><tbody>${backups.filter(b => b.motif === "suppression").map(b => `<tr><td>${U.esc(b.nom || b.dossier_id)}</td><td>${U.esc(b.owner_email)}</td><td>${U.esc(String(b.created_at || "").replace("T", " ").slice(0, 16))}</td><td class="r">${b.operations ?? ""}</td><td>${b.existe ? U.pill("Restauré") : U.pill("Supprimé")}</td><td class="r"><button class="b sec sm" data-restore="${U.esc(b.id)}">Restaurer</button></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Aucun dossier supprimé.</td></tr>`}</tbody></table></div></div>
@@ -375,6 +413,10 @@
       if (b && b.dataset.act === "retour") return APP.ecranDossiers();
       if (b && ["chercher", "precedente", "suivante"].includes(b.dataset.act)) { const q = (content.querySelector("[name=q]") || {}).value || ""; if (b.dataset.act === "chercher") { nav.q = q.trim(); nav.page = 0; } else nav.page = Math.max(0, nav.page + (b.dataset.act === "suivante" ? 1 : -1)); return afficher(); }
       if (await ACCES.clicAdmin(e, afficher)) return;
+      const srvB = e.target.closest("[data-srv]");
+      if (srvB) { const em = srvB.dataset.srv, ok = srvB.dataset.ok === "1";
+        if (!(await U.confirm(ok ? "Ouvrir l'option « Serveur interne » au compte " + em + " ? Ses postes pourront synchroniser la comptabilité sur le serveur installé dans ses locaux (prise en compte à la prochaine vérification de la licence)." : "Retirer l'option « Serveur interne » au compte " + em + " ? Ses postes réglés sur le serveur interne arrêteront de s'y synchroniser ; leurs données restent sur chaque poste et sur son serveur.", ok ? "Ouvrir" : "Retirer", !ok))) return;
+        await SYNC.admin("option_serveur", { email: em, ok }); U.toast(ok ? "Option serveur interne ouverte pour " + em + "." : "Option serveur interne retirée pour " + em + "."); await afficher(); return; }
       const prB = e.target.closest("[data-prest]");
       if (prB) { const em = prB.dataset.prest, ok = prB.dataset.ok === "1";
         if (!(await U.confirm(ok ? "Ouvrir le catalogue des prestations au compte " + em + " ? Il le verra dans Paramètres à sa prochaine connexion." : "Retirer le catalogue des prestations au compte " + em + " ?"))) return;
@@ -527,6 +569,45 @@
     window.PAGES.par.lic(U.$("#licpc"));
   };
 
+  // ---------- licence du client à l'installation (clé USB de l'éditeur) ----------
+  // trois façons : payer tout de suite par FedaPay, « déjà payé à l'éditeur » (vente signée par la clé), ou plus tard (le client achète lui-même)
+  APP.licenceInstallation = async () => {
+    const s = S.session; if (!s || !s.compte || !(await ACCES.cleEditeur())) return;
+    const O = L.OFFRES; let lanc = false; try { lanc = !!((await SYNC.lancement()) || {}).active; } catch (e) {}
+    const ttc = (o, srv) => Math.round(((O[o].prix * (lanc ? 0.7 : 1)) + (srv ? O[o].serveur : 0)) * 1.18);
+    let fait = null, choix = null;
+    await U.modal({ title: "Licence du client", sub: "Compte " + s.email + " · clé de l'éditeur branchée", w: 600, confirmClose: false,
+      fields: [{ k: "offre", l: "Offre", t: "sel", o: Object.keys(O).map(o => ({ v: o, t: o + " · " + E.fmt(O[o].prix * (lanc ? 0.7 : 1)) + " F HT" + (lanc ? " (lancement −30 %)" : "") })), v: "Entreprise", w: "half" },
+        { k: "serveur", l: "Avec l'option serveur interne", t: "chk", v: S.app.donnees === "serveur", w: "half" },
+        { k: "paie", l: "Paiement", t: "sel", o: [{ v: "deja", t: "Déjà payé à l'éditeur (espèces, Mobile Money)" }, { v: "fedapay", t: "Payer maintenant par FedaPay" }, { v: "plus", t: "Plus tard : le client achètera lui-même" }], v: "deja", w: "full" },
+        { k: "montant", l: "Montant reçu (F CFA TTC)", t: "num", v: ttc("Entreprise", S.app.donnees === "serveur"), w: "half" },
+        { k: "reference", l: "Référence du paiement (reçu, n° Mobile Money)", w: "half" },
+        { k: "code", l: "Code secret de votre clé USB", t: "pwd", w: "full" }],
+      ok: "Valider",
+      onOpen: md => { const f = k => md.querySelector(`[name=${k}]`), bloc = k => f(k).closest(".f");
+        const maj = () => { const deja = f("paie").value === "deja"; ["montant", "reference", "code"].forEach(k => bloc(k).hidden = !deja); if (deja && !md._montantTouche) f("montant").value = ttc(f("offre").value, f("serveur").checked); };
+        f("montant").addEventListener("input", () => md._montantTouche = true); md.addEventListener("change", maj); maj(); },
+      onSave: async v => { choix = v;
+        if (v.paie !== "deja") return true;
+        if (!String(v.code || "").trim()) return "Saisissez le code secret de votre clé USB.";
+        if (!String(v.reference || "").trim()) return "Indiquez la référence du paiement reçu.";
+        try { fait = await SYNC.vendreInstallation({ code: v.code, offre: v.offre, serveur: !!v.serveur, montant: E.num(v.montant), reference: v.reference }); return true; } catch (e) { return e.message; } } });
+    if (!choix) return;
+    if (choix.paie === "deja" && fait) { U.toast("Licence " + choix.offre + (choix.serveur ? " + serveur interne" : "") + " activée pour " + s.email + "."); return APP.ecranDossiers(); }
+    if (choix.paie === "fedapay") return window.PAGES.par.acheter(null, choix.offre, { email: s.email, serveur: !!choix.serveur });
+    U.toast("Le client pourra acheter sa licence dans Paramètres › Licence.", "info");
+  };
+
+  // ---------- emplacement des données (installation) ----------
+  APP.choixEmplacement = (actuel) => { const a = actuel || "local"; const opt = (v, titre, texte) => `<label class="lchk"><input type="radio" name="donnees" value="${v}" ${a === v ? "checked" : ""}><span><b>${titre}</b><small>${texte}</small></span></label>`;
+    return `<p class="lq"><b>Où garder la comptabilité de ce poste ?</b></p>` +
+      opt("local", "Données uniquement sur ce poste", "La comptabilité reste sur cet ordinateur et n'est envoyée sur aucun serveur. Faites vos sauvegardes sur une clé USB ou un disque. Le compte sert seulement à la licence et à la sécurité.") +
+      opt("ligne", "Sauvegarde en ligne NexaCompta", "Les dossiers sont copiés en ligne et disponibles sur vos autres postes. Sans Internet, tout fonctionne et l'envoi se fait au retour de la connexion.") +
+      opt("serveur", "Serveur interne de l'entreprise (option de la licence)", "Les postes de l'entreprise se synchronisent sur un serveur installé dans vos locaux : la comptabilité ne passe pas par Internet.") +
+      `<div class="lsub" data-srvurl hidden>${U.field({ k: "urlInterne", l: "Adresse du serveur interne", ph: "http://192.168.1.10:8080", w: "full" })}</div>` +
+      `<label class="lchk lsub" data-lect><input type="checkbox" name="lecture"><span><b>Autoriser la lecture en ligne des photos par le scanner</b><small>Sans sauvegarde en ligne : la photo d'une pièce est envoyée au service de lecture quand vous scannez. Sans cette autorisation, le scanner lit le QR code et le texte sur le poste, et vous complétez la saisie.</small></span></label>`;
+  };
+
   // ---------- compte et sauvegarde en ligne ----------
   APP.activerSauvegarde = async () => {
     let ok = false;
@@ -537,8 +618,8 @@
   };
   APP.creerCompteDepuisLocal = async () => {
     let r = null;
-    await U.modal({ title: "Créer un compte", sub: "Vos dossiers de ce poste seront rattachés à ce compte", w: 560, fields: [{ k: "nom", l: "Nom et prénom", v: S.session.nom || "", req: 1, w: "full" }, { k: "email", l: "E-mail", req: 1, w: "full" }, { k: "mdp", l: "Mot de passe (6 caractères minimum)", t: "pwd", req: 1, w: "half" }, { k: "mdp2", l: "Confirmer", t: "pwd", req: 1, w: "half" }, { k: "enLigne", l: "Activer la sauvegarde en ligne (vos dossiers sur tous vos postes)", t: "chk", v: true, w: "full" }], ok: "Créer mon compte",
-      onSave: async v => { if (v.mdp !== v.mdp2) return "Les deux mots de passe sont différents."; try { r = await SYNC.creerCompte(v); return true; } catch (e) { return e.message; } } });
+    await U.modal({ title: "Créer un compte", sub: "Vos dossiers de ce poste seront rattachés à ce compte", w: 560, fields: [{ k: "nom", l: "Nom et prénom", v: S.session.nom || "", req: 1, w: "full" }, { k: "email", l: "E-mail", req: 1, w: "full" }, { k: "mdp", l: "Mot de passe (6 caractères minimum)", t: "pwd", req: 1, w: "half" }, { k: "mdp2", l: "Confirmer", t: "pwd", req: 1, w: "half" }, { k: "donnees", l: "Où garder la comptabilité de ce poste ?", t: "sel", o: Object.entries(SYNC.EMPLACEMENTS).filter(([v]) => v !== "serveur").map(([v, t]) => ({ v, t })), v: "local", w: "full" }], ok: "Créer mon compte",
+      onSave: async v => { if (v.mdp !== v.mdp2) return "Les deux mots de passe sont différents."; try { r = await SYNC.creerCompte({ ...v, enLigne: true }); await SYNC.choisirEmplacement(v.donnees); return true; } catch (e) { return e.message; } } });
     if (!r) return;
     // les dossiers de l'espace « sans compte » de ce poste deviennent ceux du nouveau compte (c'est la même personne qui les a créés)
     for (const m of Object.values(S.app.dossiers)) if (!m.compte) m.compte = r.email;
@@ -684,8 +765,10 @@
   APP.majSync = () => {
     const el = U.$("#hdSync"); if (!el || !S.cur) return;
     const m = S.app.dossiers[S.cur.id] || {}; const n = SYNC.enAttente();
-    if (!m.partage) { el.className = "sync loc"; el.innerHTML = `<i></i>Local · ${S.app.derniereSauvegarde ? "sauvegardé" : "non synchronisé"}`; return; }
+    if (SYNC.donneesLocales()) { el.className = "sync loc"; el.title = SYNC.EMPLACEMENTS.local; el.innerHTML = `<i></i>Sur ce poste · ${S.app.derniereSauvegarde ? "sauvegardé" : "local"}`; return; }
+    if (!SYNC.partageActif(m)) { el.className = "sync loc"; el.innerHTML = `<i></i>Local · ${S.app.derniereSauvegarde ? "sauvegardé" : "non synchronisé"}`; return; }
     if (!navigator.onLine) { el.className = "sync off"; el.innerHTML = `<i></i>Hors ligne · ${n} en attente`; return; }
+    if (SYNC.donneesServeur()) { el.className = "sync " + (SYNC.erreur ? "off" : "ok"); el.title = SYNC.EMPLACEMENTS.serveur; el.innerHTML = `<i></i>${SYNC.erreur ? "Serveur interne injoignable" : n ? n + " en attente" : "Serveur interne · à jour"}`; return; }
     el.className = "sync " + (SYNC.erreur ? "off" : "ok"); el.innerHTML = `<i></i>${SYNC.erreur ? "Erreur de synchro" : n ? n + " en attente" : "Synchronisé" + (m.derniereSynchro ? " à " + new Date(m.derniereSynchro).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "")}`;
   };
 

@@ -10,7 +10,7 @@
   X.surTelephone = () => !!(window.NATIF && NATIF.estNatif());
   X.surPC = () => !!window.nexaNatif;
   // création de compte réservée à l'éditeur, au moment de l'installation : une clé USB d'installation valide doit être branchée
-  X.cleEditeur = async () => { const p = pont(); if (!p || !p.usb) return false; try { return (await p.usb()).some(u => u.installation === "ok"); } catch (e) { return false; } };
+  X.cleEditeur = async () => { const p = pont(); if (!p || !p.usb) return (X._cle = false); try { return (X._cle = (await p.usb()).some(u => u.installation === "ok")); } catch (e) { return (X._cle = false); } };
   X.MSG_COMPTE = "La création d'un compte se fait uniquement lors de l'installation, par l'éditeur de NexaCompta, avec sa clé USB. Contactez-nous sur WhatsApp au +229 01 63 15 78 94.";
   const contact = () => { const c = window.NEXA_CONFIG || {}; return [c.contactTel, c.contactEmail].filter(Boolean).join(" · "); };
 

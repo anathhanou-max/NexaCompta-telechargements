@@ -920,6 +920,7 @@
     const integrerOcr = txt => { if (!txt) return; const lu = SC.analyserTexte(txt); for (const k in lu) if (a[k] == null || a[k] === "") a[k] = lu[k]; a.texte = txt.slice(0, 4000); if (!a.luComplet) a.luComplet = txt.length > 80; traces.push("texte de la photo lu sur l'appareil"); };
     // analyse en ligne (lecture complète de la pièce) si le service est disponible
     if (fichier && !navigator.onLine) { traces.push("hors connexion : photo non analysée en ligne"); a.erreurLecture = "Pas de connexion Internet : la photo n'a pas été lue en ligne."; }
+    else if (fichier && window.SYNC && SYNC.lectureEnLigne && !SYNC.lectureEnLigne()) { traces.push("lecture en ligne non activée : données uniquement sur ce poste"); a.erreurLecture = SYNC.MSG_LECTURE; }
     else if (fichier && window.SYNC && SYNC.peutAnalyser && !SYNC.peutAnalyser()) { traces.push("compte non connecté au service en ligne"); a.erreurLecture = "Votre compte n'est pas connecté au service en ligne : déconnectez-vous puis reconnectez-vous pour faire lire les photos."; }
     else if (fichier && navigator.onLine && window.SYNC && SYNC.analyserPiece) {
       try { const base64 = estPdf ? await lireBase64(fichier) : image.dataUrl.split(",")[1];
@@ -1142,7 +1143,7 @@
         i.onchange = () => { const F = [...i.files]; if (!F.length) return; st.fichier = (Array.isArray(st.fichier) ? st.fichier : [st.fichier]).concat(F); st.nomFichier = st.fichier.length + " pages"; st.analyse = null; host.querySelector("#scanres").innerHTML = "";
           vue.insertAdjacentHTML("beforeend", `<p class="mut sm">${st.fichier.length} pages : ${U.esc(st.fichier.map(f => f.name).join(", "))} — elles seront lues ensemble.</p>`); }; i.click(); return; }
       if (a === "relire") { if (!st.fichier) throw new Error("Prenez une photo ou choisissez un fichier."); return lancer(true); }
-      if (a === "analyser") {
+      if (a === "analyser") { st.crees = [];
         if (st.lot && !st.fichier) return analyserLot();
         if (!st.fichier && !indic().ttc) throw new Error("Prenez une photo ou choisissez un fichier (ou indiquez au moins le montant TTC).");
         return lancer();
@@ -1261,10 +1262,13 @@
       if (act === "creer") {
         const { pc, rg, pr } = await SC.creerEcriture(D, a, st.prop, { apercu: st.apercu, nom: st.nomFichier }); st.prop = pr;
         U.toast("Brouillon " + pc.num + " créé" + (rg ? " (et régularisation " + rg.num + ")" : "") + ". Contrôlez-le puis validez-le.");
-        st.edition = false;
+        st.edition = false; st.crees = (st.crees || []).concat(pc.num);
         if ((a.autresPieces || []).length) { const suite = await SC.autrePiece(D, a, 0); suite.autresPieces = a.autresPieces.slice(1); st.analyse = suite; U.toast("Brouillon " + pc.num + " créé. Pièce suivante de la même photo."); return SC.resultat(h, D); }
         if (st.lot && st.lotIndex != null) { const it = st.lot[st.lotIndex]; if (it) { it.statut = "cree"; it.num = pc.num; } return st.lotSuivant ? st.lotSuivant(true) : null; }
-        SC._etat = {}; location.hash = "#/sai/" + pc.id;
+        // plusieurs pièces sur la même photo : chaque brouillon est à valider ; on les montre tous, pas seulement le dernier
+        const crees = st.crees || []; SC._etat = {};
+        if (crees.length > 1) { U.alert("Brouillons créés", `<p>Cette photo contenait <b>${crees.length} pièces</b> : ${crees.length} brouillons ont été créés (${crees.map(U.esc).join(", ")}).</p><p>Chacun est à contrôler puis valider dans Comptabilité › Brouillons. Valider l'un ne valide pas les autres.</p>`); location.hash = "#/bro"; }
+        else location.hash = "#/sai/" + pc.id;
       }
     });
   };

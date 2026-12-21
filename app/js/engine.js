@@ -171,7 +171,7 @@
     else if (p.date < d.exoDebut || p.date > d.exoFin) { if (!(p.jrn === "AN" && p.date === d.exoDebut)) err.push("La date doit être dans l'exercice ouvert (" + E.fdate(d.exoDebut) + " – " + E.fdate(d.exoFin) + ")."); }
     if (E.verrou(d) && p.date <= E.verrou(d)) err.push("Période verrouillée au " + E.fdate(E.verrou(d)) + ".");
     { const ci = (p.lignes || []).filter(l => l.compte && E.compteInterdit(d, l.compte)).map(l => l.compte); if (ci.length) err.push("Compte(s) interdit(s) pour votre accès : " + [...new Set(ci)].join(", ") + "."); }
-    if (p.jrn === "AN") { if (p.date !== d.exoDebut) err.push("Les à-nouveaux se passent au premier jour de l'exercice (" + E.fdate(d.exoDebut) + ")."); for (const l of p.lignes || []) if ((E.num(l.d) || E.num(l.c)) && E.estGestion(l.compte)) { err.push("Compte " + l.compte + " : un compte de gestion (classes 6, 7, 8) ne se reporte pas à nouveau."); break; } }
+    if (p.jrn === "AN") { if (p.date !== d.exoDebut) err.push("Les à-nouveaux se passent au premier jour de l'exercice (" + E.fdate(d.exoDebut) + ")."); for (const l of p.lignes || []) if ((E.num(l.d) || E.num(l.c)) && E.estGestion(l.compte, d)) { err.push("Compte " + l.compte + " : un compte de gestion (classes 6, 7, 8) ne se reporte pas à nouveau."); break; } }
     if (d.journaux && Object.keys(d.journaux).length) { const j = E.journal(d, p.jrn); if (!j) err.push("Journal « " + (p.jrn || "") + " » inexistant."); else if (j.actif === false) err.push("Journal « " + p.jrn + " » désactivé."); }
     const ls = p.lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c));
     if (ls.length < 2) err.push("Une pièce doit avoir au moins deux lignes.");
@@ -229,7 +229,9 @@
   };
 
   // ---------- grand livre / balance ----------
-  E.estGestion = c => { const k = E.classe(c); return k === "6" || k === "7" || k === "8"; };
+  // référentiels ajoutés par js/secteurs.js (CIMA, SFD…) : classes de gestion et sens propres à leur plan
+  const REF_X = {};
+  E.estGestion = (c, d) => { const x = d && REF_X[d.ref]; if (x && x.gestion) return x.gestion(String(c || "")); const k = E.classe(c); return k === "6" || k === "7" || k === "8"; };
   // ---------- lettrage automatique ----------
   // Propose des groupes de lignes non lettrées qui se soldent, compte de tiers par compte de tiers et tiers par tiers :
   //  1. même référence (n° de facture repris dans le libellé du règlement, n° de pièce) ;
@@ -273,8 +275,8 @@
     for (const l of L) {
       if (!ok(l.compte) || l.date > d2) continue;
       const v = l.d - l.c;
-      if (l.date < d1) { if (!E.estGestion(l.compte) || l.date >= d.exoDebut) si += v; continue; }
-      if (E.estGestion(l.compte) && l.date < d.exoDebut) continue;
+      if (l.date < d1) { if (!E.estGestion(l.compte, d) || l.date >= d.exoDebut) si += v; continue; }
+      if (E.estGestion(l.compte, d) && l.date < d.exoDebut) continue;
       sol = (out.length ? sol : si) + v; td += l.d; tc += l.c; out.push({ ...l, solde: sol });
     }
     return { lignes: out, soldeInitial: si, td, tc, soldeFinal: si + td - tc };
@@ -283,7 +285,7 @@
     const map = {};
     for (const l of E.lignesPour(d, d2)) {
       if (l.date > d2) continue;
-      const g = E.estGestion(l.compte);
+      const g = E.estGestion(l.compte, d);
       if (g && l.date < d.exoDebut) continue;
       const c = opt.niveau ? l.compte.slice(0, opt.niveau) : l.compte;
       const r = map[c] || (map[c] = { compte: c, ouv: 0, d: 0, c: 0 });
@@ -304,7 +306,7 @@
     for (const l of E.lignesPour(d, d2)) {
       if (l.date > d2) continue;
       const v = l.d - l.c;
-      if (E.estGestion(l.compte)) { if (l.date >= d.exoDebut) { res += v; soldes[l.compte] = (soldes[l.compte] || 0) + v; } }
+      if (E.estGestion(l.compte, d)) { if (l.date >= d.exoDebut) { res += v; soldes[l.compte] = (soldes[l.compte] || 0) + v; } }
       else soldes[l.compte] = (soldes[l.compte] || 0) + v;
     }
     const comptes = Object.keys(soldes);
@@ -336,20 +338,20 @@
   const FAM_PCG = { ...FAM_SY, services: ["61", "62"], perso: ["64"], dot: ["68"], rep: ["78"], vnc: ["657", "675"], ces: ["757", "775"], tvaV: ["4457"], tvaA: ["4456"], cp: ["10", "11", "12", "13", "14"] };
   const FAM_CGNC = { ca: ["711", "712"], achats: ["611", "612"], services: ["613", "614"], perso: ["617"], dot: ["619", "639", "659"], rep: ["719", "739", "759"], vnc: ["651"], ces: ["751"], tvaV: ["4455"], tvaA: ["3455"],
     stock: ["31"], clients: ["342"], fourn: ["441"], tiers: ["34", "35", "44", "45"], depr: ["39"], cp: ["11", "13"], treso: ["51", "55", "59"] };
-  E.familles = d => ["SYSCOHADA", "SYCEBNL", "SMT"].includes(d.ref || "SYSCOHADA") ? FAM_SY : d.ref === "CGNC" ? FAM_CGNC : FAM_PCG;
+  E.familles = d => REF_X[d.ref] && REF_X[d.ref].familles ? REF_X[d.ref].familles : ["SYSCOHADA", "SYCEBNL", "SMT"].includes(d.ref || "SYSCOHADA") ? FAM_SY : d.ref === "CGNC" ? FAM_CGNC : FAM_PCG;
   // produit ou charge, activités hors exploitation (classe 8 du SYSCOHADA) comprises : même résultat que les états financiers
-  E.natureGestion = c => { c = String(c); return c[0] === "7" || /^8[2468]/.test(c) ? "P" : c[0] === "6" || /^8[135790]/.test(c) ? "C" : ""; };
+  E.natureGestion = (c, d) => { c = String(c); const x = d && REF_X[d.ref]; if (x && x.nature) return x.nature(c); return c[0] === "7" || /^8[2468]/.test(c) ? "P" : c[0] === "6" || /^8[135790]/.test(c) ? "C" : ""; };
   E.indicateurs = (d, d1, d2) => {
     const K = E.familles(d); const dans = (c, L) => L.some(p => c.startsWith(p));
     const per = E.lignesPour(d, d2).filter(l => l.date >= d1 && l.date <= d2 && l.jrn !== "AN");
     const mvt = L => per.filter(l => dans(l.compte, L)).reduce((s, l) => s + l.d - l.c, 0);
-    let prod = 0, ch = 0, hao = false; for (const l of per) { const n = E.natureGestion(l.compte); if (!n) continue; if (l.compte[0] === "8") hao = true; if (n === "P") prod += l.c - l.d; else ch += l.d - l.c; }
+    let prod = 0, ch = 0, hao = false; for (const l of per) { const n = E.natureGestion(l.compte, d); if (!n) continue; if (l.compte[0] === "8") hao = true; if (n === "P") prod += l.c - l.d; else ch += l.d - l.c; }
     const res = prod - ch, ca = -mvt(K.ca), achats = mvt(K.achats), services = mvt(K.services);
     const dot = mvt(K.dot), caf = res + dot + mvt(K.rep) + mvt(K.vnc) + mvt(K.ces); // dotations et valeurs comptables cédées ajoutées ; reprises et prix de cession (créditeurs) retranchés
     const bal = E.balance(d, d.exoDebut < d1 ? d.exoDebut : d1, d2); const sB = (pref, sens) => bal.filter(r => dans(r.compte, pref)).reduce((s, r) => s + (sens === "D" ? r.sd : sens === "C" ? r.sc : r.sd - r.sc), 0);
     const treso = sB(K.treso), tresoActif = sB(K.treso, "D"), tresoPassif = sB(K.treso, "C");
     const stock = sB(K.stock), clients = sB(K.clients, "D"), fourn = sB(K.fourn, "C");
-    const resExo = -bal.filter(r => E.estGestion(r.compte)).reduce((s, r) => s + r.sd - r.sc, 0); const cp = -sB(K.cp) + resExo;
+    const resExo = -bal.filter(r => E.estGestion(r.compte, d)).reduce((s, r) => s + r.sd - r.sc, 0); const cp = -sB(K.cp) + resExo;
     const depr = K.depr.filter(p => p !== "39" || !K.stock.includes("3")); const actifCirc = stock + sB(K.tiers, "D") + sB(depr), dettesCT = sB(K.tiers, "C") + tresoPassif;
     // délais : rapportés aux jours d'activité du dossier (un dossier commencé en octobre n'a pas 350 jours de ventes), TTC sur TTC
     const op = per.length ? per.reduce((m, l) => l.date < m ? l.date : m, per[0].date).slice(0, 7) + "-01" : d1; const aAN = E.lignesPour(d, d2).some(l => l.jrn === "AN" && l.date >= d.exoDebut);
@@ -370,7 +372,7 @@
   E.mensuel = (d, d2, n = 12) => {
     const y = +d2.slice(0, 4), m = +d2.slice(5, 7); const lab = [], p = [], c = [], keys = [];
     for (let i = n - 1; i >= 0; i--) { let mm = m - i, yy = y; while (mm < 1) { mm += 12; yy--; } keys.push(yy + "-" + String(mm).padStart(2, "0")); lab.push(["Janv.","Févr.","Mars","Avr.","Mai","Juin","Juil.","Août","Sept.","Oct.","Nov.","Déc."][mm - 1]); p.push(0); c.push(0); }
-    for (const l of E.lignes(d)) { const k = keys.indexOf(l.date.slice(0, 7)); if (k < 0) continue; const g = E.natureGestion(l.compte); if (g === "P") p[k] += l.c - l.d; else if (g === "C") c[k] += l.d - l.c; }
+    for (const l of E.lignes(d)) { const k = keys.indexOf(l.date.slice(0, 7)); if (k < 0) continue; const g = E.natureGestion(l.compte, d); if (g === "P") p[k] += l.c - l.d; else if (g === "C") c[k] += l.d - l.c; }
     return { lab, p, c };
   };
 
@@ -402,7 +404,8 @@
   E.decDevise = dev => E.DEVISES_SANS_DEC.includes(dev) ? 0 : 2;
   // comptes de change selon le référentiel (pris dans le plan du dossier quand ils existent)
   E.comptesChange = d => {
-    const R = { SYSCOHADA: ["676", "776", "478", "479", "6971", "194", "7971"], SYCEBNL: ["676", "776", "478", "479", "6971", "194", "7971"], PCG: ["656", "756", "476", "477", "6865", "1515", "7865"], PCGMG: ["656", "756", "476", "477", "6865", "1515", "7865"], CGNC: ["633", "733", "370", "470", "", "", ""], CAGAAP: ["666", "766", "476", "477", "", "", ""], USGAAP: ["666", "766", "476", "477", "", "", ""], IFRS: ["666", "766", "476", "477", "", "", ""] }[d.ref] || ["676", "776", "478", "479", "", "", ""];
+    let R = { SYSCOHADA: ["676", "776", "478", "479", "6971", "194", "7971"], SYCEBNL: ["676", "776", "478", "479", "6971", "194", "7971"], PCG: ["656", "756", "476", "477", "6865", "1515", "7865"], PCGMG: ["656", "756", "476", "477", "6865", "1515", "7865"], CGNC: ["633", "733", "370", "470", "", "", ""], CAGAAP: ["666", "766", "476", "477", "", "", ""], USGAAP: ["666", "766", "476", "477", "", "", ""], IFRS: ["666", "766", "476", "477", "", "", ""] }[d.ref] || ["676", "776", "478", "479", "", "", ""];
+    if (REF_X[d.ref] && REF_X[d.ref].change) R = REF_X[d.ref].change;
     const ex = c => { if (!c) return ""; if (!d.plan || d.plan[c]) return c; const p = Object.keys(d.plan).filter(k => k.startsWith(c) || c.startsWith(k)).sort((a, b) => b.length - a.length)[0]; return p || ""; };
     const [perte, gain, ecaActif, ecaPassif, dotation, provision, reprise] = R.map(ex);
     return { perte: E.liaison(d, 27) || perte || "676", gain: E.liaison(d, 28) || gain || "776",
@@ -1042,6 +1045,18 @@
   };
   CPT_AFF.PCGMG = CPT_AFF.PCG;
   const CPT_AFF_ANGLO = { resB: ["120", "12"], resP: ["129", "12"], ranC: ["110", "11"], ranD: ["119", "11"], legale: ["106"], statut: ["106"], facult: ["106"], divid: ["457", "455", "46"], impot: ["447", "44"], capital: ["101", "10"] };
+  // enregistre un référentiel complet (plan dans SEED.plans, états dans SEED.etats) : comptes de liaison, lettrage,
+  // affectation du résultat, familles des indicateurs, comptes de change et classes de gestion
+  E.ajouterReferentiel = (ref, o) => {
+    if (o.liaison) LIAISON[ref] = o.liaison.slice();
+    if (o.lettrage) LETTR[ref] = o.lettrage;
+    if (o.affectation) CPT_AFF[ref] = o.affectation;
+    if (o.operations) for (const type in o.operations) if (LIAISONS_OPERATION[type]) LIAISONS_OPERATION[type].comptes[ref] = o.operations[type];
+    REF_X[ref] = { ...o, base: o.base || ref };
+    return ref;
+  };
+  E.referentielsAjoutes = () => Object.keys(REF_X);
+  E.refInfo = ref => REF_X[ref] || null;
   E.comptesAffectation = (d) => {
     const m = CPT_AFF[d.ref] || CPT_AFF_ANGLO; const o = {};
     const liaison = { resB: 29, resP: 30, ranC: 31, ranD: 32, legale: 33, statut: 34, facult: 35, divid: 36, impot: 37 };
@@ -1056,9 +1071,9 @@
   // d'affectation » (1301 bénéfice / 1309 perte en SYSCOHADA) jusqu'à la décision d'affectation de l'assemblée.
   E.reportANouveau = (d, opt = {}) => {
     const detail = opt.detail || "piece"; const fin = opt.fin || d.exoFin, deb = opt.debut || d.exoDebut;
-    const L = E.lignesPour(d, fin).filter(l => l.date <= fin && !(E.estGestion(l.compte) && l.date < deb));
+    const L = E.lignesPour(d, fin).filter(l => l.date <= fin && !(E.estGestion(l.compte, d) && l.date < deb));
     let res = 0; const parCompte = {};
-    for (const l of L) { if (E.estGestion(l.compte)) { res += l.d - l.c; continue; } (parCompte[l.compte] = parCompte[l.compte] || []).push(l); }
+    for (const l of L) { if (E.estGestion(l.compte, d)) { res += l.d - l.c; continue; } (parCompte[l.compte] = parCompte[l.compte] || []).push(l); }
     const lignes = []; const lib0 = "À-nouveau";
     const push = (compte, tiers, s, lib, ref) => { s = E.round(s, 2); if (Math.abs(s) < 0.005) return; lignes.push({ compte, tiers: tiers || "", d: s > 0 ? s : 0, c: s < 0 ? -s : 0, lib, ...(ref ? { ref } : {}) }); };
     for (const compte of Object.keys(parCompte).sort()) {
@@ -1092,7 +1107,7 @@
   // contrôle d'une pièce d'à-nouveaux saisie à la main
   E.verifierAN = (d, lignes) => {
     const err = []; const ls = lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c));
-    ls.forEach((l, i) => { if (E.estGestion(l.compte)) err.push("Ligne " + (i + 1) + " : le compte " + l.compte + " est un compte de gestion (classes 6, 7, 8) : il ne se reporte pas, il est soldé dans le résultat (compte 13)."); if (E.num(l.d) && E.num(l.c)) err.push("Ligne " + (i + 1) + " : débit et crédit à la fois."); });
+    ls.forEach((l, i) => { if (E.estGestion(l.compte, d)) err.push("Ligne " + (i + 1) + " : le compte " + l.compte + " est un compte de gestion (classes 6, 7, 8) : il ne se reporte pas, il est soldé dans le résultat (compte 13)."); if (E.num(l.d) && E.num(l.c)) err.push("Ligne " + (i + 1) + " : débit et crédit à la fois."); });
     const td = E.round(ls.reduce((t, l) => t + E.num(l.d), 0), 2), tc = E.round(ls.reduce((t, l) => t + E.num(l.c), 0), 2);
     if (Math.abs(td - tc) >= 0.01) err.push("Les à-nouveaux ne sont pas équilibrés : débit " + E.fmt(td, 2) + " ≠ crédit " + E.fmt(tc, 2) + " (écart " + E.fmt(td - tc, 2) + "). Le bilan d'ouverture doit être équilibré : vérifiez le résultat (130) et les capitaux propres.");
     return err;

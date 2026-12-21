@@ -2,7 +2,7 @@
 (function () {
   const E = window.ENGINE;
   const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
-  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso", "recurrences", "comptesNature"];
+  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso", "recurrences", "comptesNature", "secteur", "formeCode", "forme", "typeEntite"];
   const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
@@ -73,7 +73,7 @@
   S.nouveauDossier = async (p) => {
     const seed = window.SEED;
     const paysRow = seed.pays.find(r => r[0] === p.pays) || seed.pays[0];
-    const ref = p.ref || paysRow[3];
+    const ref = window.SECTEURS ? window.SECTEURS.referentiel(p, paysRow[3]) : (p.ref || paysRow[3]);
     const d = { id: E.uid(), nom: p.nom, sigle: p.sigle || "", pays: paysRow[0], ref, devise: p.devise || paysRow[2], exoDebut: p.exoDebut, exoFin: p.exoFin, ifu: p.ifu || "", rccm: "", adresse: p.adresse || "", tel: p.tel || "", email: p.email || "", cloture: "", liaison: E.liaisonDefaut(ref), liaisonsOperation: E.liaisonsOperationDefaut(ref), liaisonIndividuels: true, bareme: E.baremeDefaut(paysRow[0]), notesFacture: "", mode: "entreprise", seq: {}, soldesReleve: {}, exercicesClos: [], _u: Date.now() };
     d.decimales = E.dec(d);
     COLS.forEach(c => d[c] = {});
@@ -81,6 +81,8 @@
     for (const t of seed.taxes.filter(t => t[0] === d.pays)) { const id = t[1]; d.taxes[id] = { id, code: t[1], lib: t[2], taux: t[3], type: t[4], sens: t[5], compte: E.equiv ? E.equiv(ref, t[6]) : t[6], statut: "Actif", verif: t[7], source: t[8] }; }
     const owner = p.owner || { email: S.app.sync.email || "local", nom: p.ownerNom || "Propriétaire" };
     for (const j of E.journauxDefaut(d)) d.journaux[j.id] = { ...j, _u: Date.now() };
+    // type d'entreprise (secteur, forme juridique) : comptes de détail, journaux, sections, taxes et réglages fiscaux
+    if (window.SECTEURS && (p.secteur || p.forme)) window.SECTEURS.preparer(d, p);
     d.users[owner.email] = { id: owner.email, email: owner.email, nom: owner.nom, role: "Propriétaire", actif: true };
     S.app.dossiers[d.id] = { id: d.id, nom: d.nom, pays: d.pays, ref: d.ref, devise: d.devise, exo: d.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: false, ...(S.proprio() ? { compte: S.proprio() } : {}) };
     await put("dossiers", d.id, d); await put("oplog", d.id, []); await S.saveApp();

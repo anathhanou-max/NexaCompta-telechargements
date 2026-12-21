@@ -18,7 +18,10 @@
   const recId = D => "L" + D.exoFin.slice(0, 4);
   // codes de forme juridique : les versions avant 3.6 utilisaient une table différente de celle de la DGI (02 = SARL, 08 = SAS…)
   const FJ_ANCIEN = { "00": "00", "01": "01", "02": "03", "03": "04", "04": "05", "05": "06", "06": "07", "07": "08", "08": "02", "09": "09" };
-  const rec = D => { const r = (D.liasses || {})[recId(D)]; if (!r || r._del) return { id: recId(D), ov: {}, tx: {}, fjDGI: true };
+  // forme juridique non saisie dans la liasse : celle du dossier (page Société, js/secteurs.js)
+  const fjDossier = (D, r) => { const f = window.SECTEURS && window.SECTEURS.forme(D.formeCode); if (!f || (r.tx && r.tx["r2.fj"] != null && r.tx["r2.fj"] !== "")) return r; return { ...r, tx: { ...(r.tx || {}), "r2.fj": f.fj } }; };
+  const rec = D => fjDossier(D, rec0(D));
+  const rec0 = D => { const r = (D.liasses || {})[recId(D)]; if (!r || r._del) return { id: recId(D), ov: {}, tx: {}, fjDGI: true };
     if (!r.fjDGI) { const t = { ...(r.tx || {}) }; if (t["r2.fj"] != null && t["r2.fj"] !== "") t["r2.fj"] = FJ_ANCIEN[String(t["r2.fj"]).padStart(2, "0")] || t["r2.fj"]; return { ...r, tx: t, fjDGI: true }; }
     return r; };
   const sauver = (D, r) => { if (A.lectureSeule()) throw new Error("Accès en lecture seule."); S.put("liasses", { ...r, id: recId(D) }, { silent: true }); };

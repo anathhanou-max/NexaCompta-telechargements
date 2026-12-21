@@ -31,7 +31,7 @@
   // ---------- TVA ----------
   // comptes de TVA selon le plan du dossier (SYSCOHADA 443/445/4441/4449, PCG 44571/4456x/44551/44567, CGNC 4455/3455…)
   F.cptTVA = d => {
-    const ref = d.ref || "SYSCOHADA";
+    const ref = d.ref || "SYSCOHADA"; const X = E.refInfo && E.refInfo(ref); if (X && X.tva) return X.tva;
     // SYCEBNL : comptes de TVA à 3 chiffres (443 facturée, 445 récupérable, 444 due ou crédit) ; chiffre d'affaires taxable : ventes et revenus 705 à 708
     if (ref === "SYCEBNL") return { coll: /^443/, ded: /^445/, immo: /^4451/, ca: /^70[5-8]/, payer: "444", credit: "444", retenue: "4478", lColl: "443", lImmo: "445" };
     if (ref === "SYSCOHADA") return { coll: /^443/, ded: /^445/, immo: /^4451/, ca: /^70/, payer: "4441", credit: "4449", retenue: "4458", lColl: "443", lImmo: "4451" };

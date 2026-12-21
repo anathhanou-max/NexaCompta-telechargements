@@ -132,10 +132,12 @@
       : `<label>${U.esc(f.l)}${f.req ? ' <em>*</em>' : ""}</label>`;
     return `<div class="f ${w}">${heading}${inner}${f.h ? `<small>${U.esc(f.h)}</small>` : ""}</div>`;
   };
-  U.optionsHtml = (options, selected) => options.map(o => {
+  // { groupe: "…" } ouvre un groupe d'options (<optgroup>) jusqu'au suivant
+  U.optionsHtml = (options, selected) => { let ouvert = false; const h = options.map(o => {
+    if (o && typeof o === "object" && o.groupe) { const g = (ouvert ? "</optgroup>" : "") + `<optgroup label="${U.esc(o.groupe)}">`; ouvert = true; return g; }
     const value = typeof o === "object" ? o.v : o, label = typeof o === "object" ? o.t : o;
     return `<option value="${U.esc(value)}" ${String(value) === String(selected) ? "selected" : ""}>${U.esc(label)}</option>`;
-  }).join("");
+  }).join(""); return h + (ouvert ? "</optgroup>" : ""); };
   U.formVals = root => {
     const o = {};
     root.querySelectorAll("input[name],select[name],textarea[name]").forEach(el => {

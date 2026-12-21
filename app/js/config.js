@@ -23,7 +23,7 @@ window.NEXA_CONFIG = {
   // accès sans licence (nexacompta.app/controle et /evaluation) : empreintes des codes remis à la DGI et aux experts-comptables
   // (les codes eux-mêmes ne sont pas dans le logiciel) ; la valeur dit qui entre
   controleCodes: { "91f7b21e55fec8c82c80095c2cdb7fd92cf8f88c01315c4174bac0f8e18249a6": "dgi", "d853733b63040a90f04a6fe564b4d715f92d769ea05abab6ecc65bfc15a64e16": "expert" },
-  editeur: { nom: "HANOU Anath Esaï", forme: "", rccm: "", ifu: "0202346974811", adresse: "Dokparou, 3e arrondissement, Parakou, Bénin" },
+  editeur: { nom: "HANOU Anath Esaï", forme: "", rccm: "", ifu: "0202346974811", adresse: "Sèdégbé, Cotonou, Bénin" },
   // pages publiques (nexacompta.app, hébergé par Cloudflare Pages depuis le dépôt des téléchargements)
   confidentialite: "https://nexacompta.app/confidentialite.html",
   cgu: "https://nexacompta.app/cgu.html",

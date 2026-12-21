@@ -151,8 +151,9 @@
     const D = d(); const pays = window.SEED.pays.map(p => ({ v: p[0], t: p[1] })).sort((a, b) => a.t.localeCompare(b.t, "fr"));
     pc.innerHTML = `<div class="card form"><div class="ch">Société</div><div class="fg">${[{ k: "nom", l: "Raison sociale", v: D.nom, req: 1 }, { k: "sigle", l: "Sigle", v: D.sigle }, { k: "ifu", l: U.paysInfo(D.pays)[5] + " (identifiant fiscal)", v: D.ifu }, { k: "rccm", l: "RCCM / registre", v: D.rccm }, { k: "adresse", l: "Adresse", v: D.adresse, w: "full" }, { k: "tel", l: "Téléphone", v: D.tel }, { k: "email", l: "E-mail", v: D.email }, { k: "pays", l: "Pays (fiscalité)", t: "sel", o: pays, v: D.pays, ro: true }, { k: "ref", l: "Référentiel", v: D.ref, ro: true }, { k: "devise", l: "Devise de tenue", v: D.devise, ro: true }, { k: "decimales", l: "Décimales des montants", t: "sel", o: ["0", "2"], v: String(E.dec(D)) }, { k: "activite", l: "Activité de l'entreprise : ce qu'elle vend ou fait, ses marques, son organisation (lu par le scanner pour comprendre chaque pièce)", t: "area", v: D.activite, w: "full" }, { k: "notesFacture", l: "Mentions imprimées par défaut sur les factures", t: "area", v: D.notesFacture, w: "full" }].map(U.field).join("")}</div>
       <div class="ch">Exercice</div><div class="fg">${U.field({ k: "exoDebut", l: "Début", t: "date", v: D.exoDebut, ro: !!S.vals("pieces").length })}${U.field({ k: "exoFin", l: "Fin", t: "date", v: D.exoFin })}</div><p class="mut sm">Le pays, le référentiel et la devise sont fixés à la création du dossier. Pour changer d'exercice, utilisez la page Clôture.</p>
-      <div class="actions"><span class="grow"></span>${U.btn("Enregistrer", "pri", "save")}</div></div>`;
-    pc.querySelector("[data-act=save]").onclick = () => A.action(async () => { const v = U.formVals(pc); if (!v.nom) throw new Error("Raison sociale obligatoire."); v.ifu = String(v.ifu || "").replace(/\s+/g, ""); { const fi = SYNC.ifuFormat(D.pays, v.ifu); if (fi) throw new Error(fi); }
+      <div class="actions"><span class="grow"></span>${U.btn("Enregistrer", "pri", "save")}</div></div>${P.typeEntrepriseHtml(D)}`;
+    P.typeEntrepriseLier(pc, D);
+    pc.querySelector("[data-act=save]").onclick = () => A.action(async () => { const v = U.formVals(pc.querySelector(".card.form")); if (!v.nom) throw new Error("Raison sociale obligatoire."); v.ifu = String(v.ifu || "").replace(/\s+/g, ""); { const fi = SYNC.ifuFormat(D.pays, v.ifu); if (fi) throw new Error(fi); }
       if (D.pays === "BJ" && v.ifu !== (D.ifu || "")) { if ((S.app.dossiers[D.id] || {}).partage) await SYNC.ifuReserver(D.id, v.ifu); else if (!(await SYNC.ifuLibre(v.ifu, D.id))) throw new Error("Cet IFU est déjà utilisé par une autre entreprise dans NexaCompta. Un IFU n'appartient qu'à une seule entreprise."); } if (v.exoFin <= v.exoDebut) throw new Error("Fin d'exercice invalide."); S.setMeta({ nom: v.nom, sigle: v.sigle, ifu: v.ifu, rccm: v.rccm, adresse: v.adresse, tel: v.tel, email: v.email, decimales: +v.decimales, notesFacture: v.notesFacture, activite: String(v.activite || "").slice(0, 600), exoDebut: v.exoDebut || D.exoDebut, exoFin: v.exoFin }); U.toast("Paramètres enregistrés."); A.majEntete(); });
   },
   lia(pc) {
@@ -236,7 +237,7 @@
       <div class="card form"><div class="ch">Activer une licence</div><p class="mut">Saisissez l'e-mail utilisé lors de l'achat et la clé reçue. L'activation se fait une fois en ligne ; ensuite le logiciel fonctionne hors ligne et revalide la licence quand il est connecté.</p><div class="fg">${SYNC.cloud() ? "" : U.field({ k: "url", l: "Serveur de licences", v: S.app.licenceUrl || SYNC.urlDefaut(), w: "full", ph: "https://…" })}${U.field({ k: "email", l: "E-mail de l'achat", v: S.app.sync.email || "", w: "full" })}${U.field({ k: "cle", l: "Clé de licence", ph: "NEXA-XXXX-XXXX-XXXX", w: "full" })}</div><div class="actions"><span class="grow"></span>${lic ? U.btn("Revalider maintenant", "sec", "reval") : ""}${U.btn("Activer", "pri", "act")}</div><div class="merr" id="lerr"></div><div class="ch" style="margin-top:14px">Mes appareils</div><div id="mesapp"><p class="mut sm">Chargement…</p></div></div></div>`;
     P.mesAppareils(pc.querySelector("#mesapp"));
     // clé de l'éditeur branchée sur un poste sans licence : la licence du client se règle d'ici (déjà payé, FedaPay ou plus tard)
-    if (window.ACCES && !LICENCE.estActive()) {
+    if (window.ACCES && !LICENCE.estActive() && !(window.MAJ && MAJ.play())) { // jamais dans la version Google Play (aucun autre moyen de paiement)
       const bandeau = () => { if (pc.querySelector("#venteinst")) return; const d = document.createElement("div"); d.id = "venteinst"; d.className = "banner info"; d.style.marginBottom = "12px"; d.innerHTML = `<b>Clé de l'éditeur branchée.</b> Réglez la licence de ce client : déjà payé, FedaPay ou plus tard. ${U.btn("Licence du client", "pri sm", "venteinst")}`; pc.prepend(d); d.onclick = e => { if (e.target.closest("[data-act=venteinst]")) APP.licenceInstallation().catch(x => U.toast(x.message, "err")); }; };
       if (ACCES._cle) bandeau(); ACCES.cleEditeur().then(ok => { if (ok && pc.isConnected) bandeau(); });
     }
@@ -315,6 +316,32 @@
   P.par.licence = () => { if (S.cur) location.hash = "#/par/lic"; else A.ecranLicence(); };
   // contact licences (js/config.js)
   const CT = () => window.NEXA_CONFIG || {};
+  // ---------- type d'entreprise : secteur d'activité et forme juridique (js/secteurs.js) ----------
+  P.typeEntrepriseHtml = D => {
+    const SE = window.SECTEURS; if (!SE) return ""; const o = SE.options(); const lec = A.lectureSeule && A.lectureSeule();
+    return `<div class="card form" id="typeEnt"><div class="ch">Type d'entreprise</div><div class="fg">
+      ${U.field({ k: "secteur", l: "Type d'activité", t: "sel", o: [{ v: "", t: "— Non précisé —" }, ...o.secteurs], v: D.secteur || "", w: "half", ro: lec })}
+      ${U.field({ k: "forme", l: "Forme juridique", t: "sel", o: [{ v: "", t: D.forme && !D.formeCode ? D.forme : "— Non précisée —" }, ...o.formes], v: D.formeCode || "", w: "half", ro: lec })}</div>
+      <div class="secteur-box" id="secRes">${SE.resume(D.secteur, D.formeCode, D.ref, D.pays) || `<p class="mut sm" style="margin:0">Choisissez l'activité et la forme juridique : NexaCompta ajoute les comptes de détail, les journaux et les sections utiles, et propose les réglages fiscaux de l'activité.</p>`}</div>
+      <p class="mut sm">Le référentiel du dossier (${U.esc(SE.libRef(D.ref))}) ne change pas : rien n'est supprimé, seuls les comptes, journaux et sections manquants sont ajoutés. Les réglages fiscaux restent modifiables dans Fiscalité.</p>
+      ${lec ? "" : `<div class="actions"><span class="grow"></span>${U.btn("Appliquer au dossier", "pri", "secapp")}</div>`}</div>`;
+  };
+  P.typeEntrepriseLier = (pc, D) => {
+    const SE = window.SECTEURS; const card = pc.querySelector("#typeEnt"); if (!SE || !card) return;
+    const maj = () => { const v = U.formVals(card); const h = SE.resume(v.secteur, v.forme, D.ref, D.pays); card.querySelector("#secRes").innerHTML = h || `<p class="mut sm" style="margin:0">Aucun type choisi.</p>`; };
+    card.addEventListener("change", maj);
+    const b = card.querySelector("[data-act=secapp]"); if (!b) return;
+    b.onclick = () => A.action(async () => {
+      const v = U.formVals(card); if (!v.secteur && !v.forme) throw new Error("Choisissez le type d'activité ou la forme juridique.");
+      const s = SE.secteur(v.secteur);
+      if (s && !["SYSCOHADA", "SMT"].includes(s.ref) && s.ref !== D.ref && !(s.ref === "SYCEBNL" && D.ref === "SYCEBNL"))
+        if (!(await U.confirm(`Cette activité se tient normalement avec le ${SE.libRef(s.ref)}, et ce dossier est en ${SE.libRef(D.ref)}. Le référentiel d'un dossier ne change pas : pour l'autre plan, créez un nouveau dossier. Enregistrer quand même l'activité ici ?`, "Enregistrer"))) return;
+      const a = SE.ajouts(D, v.secteur, v.forme);
+      const liste = [a.comptes.length && a.comptes.length + " compte(s)", a.journaux.length && a.journaux.length + " journal(aux)", a.sections.length && a.sections.length + " section(s) analytique(s)", a.taxes.length && a.taxes.length + " taxe(s)", Object.keys(a.fiscal).length && "les réglages fiscaux de l'activité"].filter(Boolean);
+      if (liste.length && !(await U.confirm("Seront ajoutés au dossier : " + liste.join(", ") + ". Rien n'est supprimé. Continuer ?", "Appliquer"))) return;
+      SE.appliquer(S, D, v.secteur, v.forme); U.majDatalists(); U.toast(liste.length ? "Type d'entreprise appliqué : " + liste.join(", ") + "." : "Type d'entreprise enregistré."); A.route();
+    });
+  };
   P.editeurLigne = () => { const e = CT().editeur; return e && e.nom ? `<p class="mut sm" style="margin-top:6px">Édité par ${U.esc(e.nom)}${e.forme ? " · " + U.esc(e.forme) : ""}${e.rccm ? " · RCCM " + U.esc(e.rccm) : ""}${e.ifu ? " · IFU " + U.esc(e.ifu) : ""}${e.adresse ? " · " + U.esc(e.adresse) : ""}</p>` : ""; };
   P.contactBloc = () => { const c = CT(); if (!c.contactEmail && !c.contactTel) return ""; const tel = (c.contactTel || "").replace(/[^\d+]/g, ""); return `<div class="contact"><div class="ch">${MAJ.play() ? "Besoin d'aide ?" : "Une question sur votre licence ?"}</div><div class="ctl">${c.contactEmail ? `<a href="mailto:${U.esc(c.contactEmail)}?subject=${encodeURIComponent("Licence NexaCompta")}">${U.ico("M4 6h16v12H4zM4 7l8 6 8-6", 16)}<span>${U.esc(c.contactEmail)}</span></a>` : ""}${c.contactTel ? `<a href="tel:${U.esc(tel)}">${U.ico("M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", 16)}<span>${U.esc(c.contactTel)}</span></a><a href="https://wa.me/${tel.replace(/\D/g, "")}?text=${encodeURIComponent(MAJ.play() ? "Bonjour, j'ai besoin d'aide sur NexaCompta." : "Bonjour, je souhaite des informations sur la licence NexaCompta.")}" target="_blank" rel="noopener">${U.ico("M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z", 16)}<span>WhatsApp</span></a>` : ""}</div>${c.confidentialite ? `<p class="mut sm" style="margin-top:8px"><a href="${U.esc(c.confidentialite)}" target="_blank" rel="noopener">Politique de confidentialité</a></p>` : ""}</div>`; };
 

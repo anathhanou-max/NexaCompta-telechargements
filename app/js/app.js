@@ -660,8 +660,16 @@
     const pays = window.SEED.pays.map(p => ({ v: p[0], t: p[1] + " (" + p[3] + ", " + p[2] + ")" })).sort((a, b) => a.t.localeCompare(b.t, "fr"));
     const y = new Date().getFullYear();
     let cree = null;
-    await U.modal({ title: "Nouveau dossier", sub: "Le plan comptable, les taxes et les états du pays sont chargés automatiquement", w: 680,
-      fields: [{ k: "nom", l: "Raison sociale", req: 1, w: "full" }, { k: "pays", l: "Pays", t: "sel", o: pays, v: "BJ" }, { k: "ref", l: "Référentiel comptable", t: "sel", o: [{ v: "", t: "Celui du pays" }, ...Object.keys(window.SEED.plans).map(r => ({ v: r, t: r === "SYCEBNL" ? "SYCEBNL (association, fondation, ONG, projet de développement)" : r }))] }, { k: "exoDebut", l: "Début d'exercice", t: "date", v: y + "-01-01" }, { k: "exoFin", l: "Fin d'exercice", t: "date", v: y + "-12-31" }, { k: "ifu", l: "IFU / identifiant fiscal (Bénin : 13 chiffres, obligatoire)", w: "half", ph: "13 chiffres" }, { k: "tel", l: "Téléphone" }, { k: "adresse", l: "Adresse", w: "full" }],
+    const SE = window.SECTEURS; const opt = SE ? SE.options() : { secteurs: [], formes: [] };
+    const libRef = r => r === "SYCEBNL" ? "SYCEBNL (association, fondation, ONG, projet de développement)" : SE && ["CIMA", "SFD"].includes(r) ? SE.libRef(r) : r;
+    await U.modal({ title: "Nouveau dossier", sub: "Le plan comptable, les taxes et les états du pays sont chargés automatiquement, adaptés au type d'entreprise", w: 760,
+      fields: [{ k: "nom", l: "Raison sociale", req: 1, w: "full" },
+        ...(SE ? [{ k: "secteur", l: "Type d'activité", t: "sel", o: [{ v: "", t: "— Choisir l'activité —" }, ...opt.secteurs], v: "", w: "half" }, { k: "forme", l: "Forme juridique", t: "sel", o: [{ v: "", t: "— Choisir la forme —" }, ...opt.formes], v: "", w: "half" }] : []),
+        { k: "pays", l: "Pays", t: "sel", o: pays, v: "BJ" }, { k: "ref", l: "Référentiel comptable", t: "sel", o: [{ v: "", t: SE ? "Selon l'activité et le pays (conseillé)" : "Celui du pays" }, ...Object.keys(window.SEED.plans).map(r => ({ v: r, t: libRef(r) }))] }, { k: "exoDebut", l: "Début d'exercice", t: "date", v: y + "-01-01" }, { k: "exoFin", l: "Fin d'exercice", t: "date", v: y + "-12-31" }, { k: "ifu", l: "IFU / identifiant fiscal (Bénin : 13 chiffres, obligatoire)", w: "half", ph: "13 chiffres" }, { k: "tel", l: "Téléphone" }, { k: "adresse", l: "Adresse", w: "full" }],
+      after: SE ? `<div class="card secteur-box" id="secRes" hidden></div>` : "",
+      onChange: (n, val, md) => { if (!SE) return; const v = U.formVals(md); const box = md.querySelector("#secRes"); if (!box) return;
+        const ref = SE.referentiel({ ref: v.ref, secteur: v.secteur, forme: v.forme }, (window.SEED.pays.find(p => p[0] === v.pays) || [])[3]);
+        const h = SE.resume(v.secteur, v.forme, ref, v.pays); box.hidden = !h; box.innerHTML = h; },
       ok: "Créer le dossier",
       onSave: async v => { v.ifu = String(v.ifu || "").replace(/\s+/g, ""); const fi = SYNC.ifuFormat(v.pays, v.ifu); if (fi) return fi; if (v.pays === "BJ") { try { if (!(await SYNC.ifuLibre(v.ifu))) return "Cet IFU est déjà utilisé par une autre entreprise dans NexaCompta. Un IFU n'appartient qu'à une seule entreprise."; } catch (e) { return "Vérification de l'IFU impossible : " + e.message; } } if (v.exoFin <= v.exoDebut) return "La fin d'exercice doit être après le début."; if (E.days(v.exoDebut, v.exoFin) > 550) return "Un exercice ne peut pas dépasser 18 mois."; cree = await S.nouveauDossier({ ...v, ownerNom: S.session.nom, owner: { email: S.session.email, nom: S.session.nom } }); if (S.session.compte) { S.app.dossiers[cree.id].compte = S.session.email; await S.saveApp(); } return true; } });
     return cree;

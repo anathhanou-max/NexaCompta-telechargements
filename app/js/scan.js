@@ -157,6 +157,8 @@
   SC.PAIEMENTS = [["credit", "À crédit (fournisseur / client)"], ["caisse", "Payé en espèces"], ["banque", "Payé par banque"], ["mobile", "Payé par Mobile Money"]];
 
   // SYCEBNL (associations, fondations, projets de développement) : codification SYSCOHADA, avec les comptes qui changent de sens remplacés (E.EQUIV_SYCEBNL)
+  // activité décrite par l'entreprise ; à défaut, son type d'activité et sa forme juridique (page Société)
+  SC.activiteIA = D => { if (D.activite) return D.activite; const SE = window.SECTEURS; const s = SE && SE.secteur(D.secteur); return [s && s.l, D.forme].filter(Boolean).join(" · "); };
   const famille = D => ["PCG", "PCGMG"].includes(D.ref) ? "p" : ["SYSCOHADA", "SYCEBNL"].includes(D.ref) || !D.ref ? "o" : "x";
   // premier compte du plan (ou sous-compte d'un compte du plan) parmi les candidats
   const choisir = (D, cands0) => { const cands = D.ref === "SYCEBNL" && E.equiv ? (cands0 || []).map(c => E.equiv("SYCEBNL", c)) : cands0; for (const c of cands || []) if (E.compte(D, c)) return c; for (const c of cands || []) if (E.parentConnu(D, c)) return c; return null; };
@@ -889,7 +891,7 @@
     const image = imgs.length ? await assembler(imgs) : null;
     if (!navigator.onLine) { traces.push("hors connexion : pages non analysées en ligne"); a.erreurLecture = "Pas de connexion Internet : les pages n'ont pas été lues en ligne."; }
     else if (window.SYNC && SYNC.analyserPiece && (!SYNC.peutAnalyser || SYNC.peutAnalyser())) {
-      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), natures: 2, habitudes: SC.habitudes(D), precision: indices.precision || "" };
+      try { const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: SC.activiteIA(D), articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), natures: 2, habitudes: SC.habitudes(D), precision: indices.precision || "" };
         const t0 = Date.now(); const j = await SC.lireEnLigne(D, { type: pages[0].type, data: pages[0].data, pages, rapide: true, ...ctx }, { relire: !!indices.relire }); if (j && j.memoire) traces.push("lecture déjà faite pour ces pages : même résultat"); a.dureeLecture = Date.now() - t0;
         if (j && j.analyse) { const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k]; a = { ...a, ...sv }; a.luComplet = true; a._lecture = j.lecture || j.analyse; traces.push("pages lues par NexaCompta en ligne");
           if (j.consultation && j.consultation.differee && SYNC.consulterPiece) a._consulter = { ...ctx, lecture: j.lecture || j.analyse }; }
@@ -926,7 +928,7 @@
       try { const base64 = estPdf ? await lireBase64(fichier) : image.dataUrl.split(",")[1];
         // lecture rapide (moins de 5 secondes visées) : l'écriture est proposée tout de suite par les règles NexaCompta ; la consultation des textes
         // (SYSCOHADA, CGI, SYCEBNL, fiches, inventaire) et l'écriture de l'IA arrivent ensuite, sans bloquer (SC.consulterEnFond)
-        const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), natures: 2, habitudes: SC.habitudes(D), precision: indices.precision || "" };
+        const ctx = { pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", indices: { ...indices, relire: undefined }, plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: SC.activiteIA(D), articlesVendus: Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).map(x => x.nom).filter(Boolean).slice(0, 80).join(" ; "), natures: 2, habitudes: SC.habitudes(D), precision: indices.precision || "" };
         // QR code e-MECeF lu sur l'appareil : la vérification auprès de la DGI part en même temps que la lecture
         if (a.codeMecef && a.nim && D.pays === "BJ") { const q = { codeMecef: a.codeMecef, nim: a.nim, qrIfu: a.qrIfu }; a._verifPrecoce = { code: codeNet(a.codeMecef), p: SC.verifierExistence(D, q).then(() => q.mecefVerif) }; }
         const t0 = Date.now(); const j = await SC.lireEnLigne(D, { type: estPdf ? "application/pdf" : "image/jpeg", data: base64, rapide: true, ...ctx }, { relire: !!indices.relire }); if (j && j.memoire) traces.push("lecture déjà faite pour cette photo : même résultat"); a.dureeLecture = Date.now() - t0;
@@ -1245,7 +1247,7 @@
       if (act === "forcer") { a.comptabilisable = true; return dessiner(); }
       if (act === "preciser") { const v = (h.querySelector("[name=precisionIA]") || {}).value || ""; if (!v.trim()) throw new Error("Écrivez votre précision (ex. « honoraires de la promotrice, payés au mois »).");
         if (!navigator.onLine || !window.SYNC || !SYNC.preciserPiece) throw new Error("Connexion au service en ligne nécessaire.");
-        U.toast("NexaCompta reprend l'écriture avec votre précision…", "info"); const j = await SYNC.preciserPiece({ lecture: a._lecture, precision: v, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: D.activite || "", natures: 2, habitudes: SC.habitudes(D) });
+        U.toast("NexaCompta reprend l'écriture avec votre précision…", "info"); const j = await SYNC.preciserPiece({ lecture: a._lecture, precision: v, pays: D.pays, ref: D.ref, devise: D.devise, ifuDossier: D.ifu || "", nomDossier: D.nom || "", plan: SC.planPourIA(D), liaisons: SC.liaisonsPourIA(D), activite: SC.activiteIA(D), natures: 2, habitudes: SC.habitudes(D) });
         if (!j || !j.analyse) throw new Error("Le service en ligne n'a pas répondu.");
         const sv = SC.depuisServeur(j.analyse); for (const k in sv) if (sv[k] == null || sv[k] === "") delete sv[k];
         let b = { ...sv, lu: true, luComplet: true, image: a.image, _lecture: j.lecture || a._lecture, consultation: j.consultation || null, precision: v, paiement: a.paiement, derogations: a.derogations, autresPieces: a.autresPieces };

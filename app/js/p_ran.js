@@ -120,8 +120,8 @@
   const importer = async (D) => {
     const f = await U.lireFichier(".csv,.txt,.tsv"); if (!f) return;
     const bal = window.LIASSE.lireBalance(f.texte);
-    const ls = bal.lignes.filter(l => !E.estGestion(l.compte) && (l.d || l.c));
-    const res = bal.lignes.filter(l => E.estGestion(l.compte)).reduce((t, l) => t + l.d - l.c, 0);
+    const ls = bal.lignes.filter(l => !E.estGestion(l.compte, D) && (l.d || l.c));
+    const res = bal.lignes.filter(l => E.estGestion(l.compte, D)).reduce((t, l) => t + l.d - l.c, 0);
     if (!ls.length) throw new Error("Aucun solde de compte de bilan trouvé dans ce fichier.");
     const ca = E.comptesAffectation(D);
     const L = ls.map(l => ({ compte: l.compte, lib: "À-nouveau " + (l.lib || ""), d: l.d, c: l.c }));

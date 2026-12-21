@@ -11,7 +11,7 @@
   NAT.PCGMG = NAT.PCG;
   const natures = (D, sens) => sens === "dep"
     ? E.liaisonsOperation(D, "achats").map(x => [x.nom, x.compte, x.id])
-    : (NAT[D.ref]?.rec || []).map(([nom, compte], i) => [nom, compte, "rec-" + i]);
+    : (NAT[D.ref]?.rec || (E.refInfo && E.refInfo(D.ref) || {}).recettes || []).map(([nom, compte], i) => [nom, compte, "rec-" + i]);
 
   P.qs = { render(host) {
     const D = d(); P._qs = P._qs || { sens: "dep" }; const st = P._qs;
@@ -51,7 +51,7 @@
       if (b.dataset.qsCreate === "tiers" && value) q("[name=tiers]").value = value;
       info();
     }));
-    q("[name=cpt]").oninput = info; info(); setTimeout(() => q(".qmt").focus(), 50);
+    q("[name=cpt]").oninput = info; info(); setTimeout(() => { const m = q(".qmt"); m && m.isConnected && m.focus(); }, 50);
     host.querySelectorAll("tr[data-id]").forEach(tr => tr.onclick = () => location.hash = "#/sai/" + tr.dataset.id);
     q("[data-act=ok]").onclick = () => A.action(async () => {
       const mt = E.round(E.num(q("[name=mt]").value), E.dec(D)); if (!(mt > 0)) { q(".qmt").focus(); throw new Error("Indiquez le montant."); }

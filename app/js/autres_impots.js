@@ -12,14 +12,14 @@
 
   // comptes selon le plan du dossier
   const CPT = d => {
-    const ref = d.ref || "SYSCOHADA";
+    const ref = d.ref || "SYSCOHADA"; const X = E.refInfo && E.refInfo(ref); if (X && X.impots) return X.impots;
     if (ref === "SYCEBNL") return { patente: "6412", foncier: "6411", vehicule: "6418", autre: "6418", is: "6418", detteIS: "4428", dette: "4421", local: "4422" };
     if (ref === "SYSCOHADA") return { patente: "6412", foncier: "6411", vehicule: "6463", autre: "6418", is: "891", detteIS: "441", dette: "4421", local: "4422" };
     if (ref === "CGNC") return { patente: "6161", foncier: "6161", vehicule: "6167", autre: "6167", is: "6701", detteIS: "4453", dette: "4458", local: "4458" };
     return { patente: "63511", foncier: "63512", vehicule: "63514", autre: "6358", is: "695", detteIS: "444", dette: "447", local: "447" };
   };
   // regex des comptes : chiffre d'affaires, impôt sur le résultat
-  const RX = d => { const ref = d.ref || "SYSCOHADA"; return ref === "SYCEBNL" ? { ca: /^70[5-8]/, is: /^$/ } : ref === "SYSCOHADA" ? { ca: /^70/, is: /^89/ } : ref === "CGNC" ? { ca: /^71[12]/, is: /^67/ } : { ca: /^70/, is: /^69[5-9]/ }; };
+  const RX = d => { const ref = d.ref || "SYSCOHADA"; const X = E.refInfo && E.refInfo(ref); if (X && X.rx) return X.rx; return ref === "SYCEBNL" ? { ca: /^70[5-8]/, is: /^$/ } : ref === "SYSCOHADA" ? { ca: /^70/, is: /^89/ } : ref === "CGNC" ? { ca: /^71[12]/, is: /^67/ } : { ca: /^70/, is: /^69[5-9]/ }; };
   const an = d => +String(d.exoDebut || E.today()).slice(0, 4);
   const date = (y, m, j) => y + "-" + String(m).padStart(2, "0") + "-" + String(j).padStart(2, "0");
 
@@ -30,7 +30,7 @@
   AI.caN = d => arr(chiffreAffaires(d, d.exoDebut, d.exoFin), E.dec(d));
   AI.caN1 = d => { const [a, b] = exoPrec(d); return arr(chiffreAffaires(d, a, b), E.dec(d)); };
   // résultat comptable de l'exercice avant impôt sur le résultat
-  AI.resultatAvantImpot = d => { const r = RX(d); let s = 0; for (const l of E.lignesPour(d, d.exoFin)) if (l.date >= d.exoDebut && l.date <= d.exoFin && l.jrn !== "AN" && E.estGestion(l.compte) && !r.is.test(l.compte)) s += l.c - l.d; return arr(s, E.dec(d)); };
+  AI.resultatAvantImpot = d => { const r = RX(d); let s = 0; for (const l of E.lignesPour(d, d.exoFin)) if (l.date >= d.exoDebut && l.date <= d.exoFin && l.jrn !== "AN" && E.estGestion(l.compte, d) && !r.is.test(l.compte)) s += l.c - l.d; return arr(s, E.dec(d)); };
   AI.impotN1 = d => { const [a, b] = exoPrec(d); const r = RX(d); return arr(E.lignes(d).filter(l => l.date >= a && l.date <= b && r.is.test(l.compte)).reduce((s, l) => s + l.d - l.c, 0), E.dec(d)); };
 
   // ---------- Bénin ----------

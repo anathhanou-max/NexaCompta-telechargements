@@ -163,7 +163,7 @@
       U.toast((statut === "valide" ? "Pièce validée : " : "Brouillon enregistré : ") + r.num + (r.dateValeur ? " (période close : enregistrée au " + U.d(r.date) + ", date de valeur " + U.d(r.dateValeur) + ")" : ""));
       if (a === "savenew") { location.hash = "#/sai"; if (!id) A.route(); } else location.hash = statut === "valide" ? "#/ecr" : "#/bro";
     });
-    const first = host.querySelector("[data-f=compte]"); if (first && !ro) setTimeout(() => (old ? first : host.querySelector("[name=lib]")).focus(), 50);
+    const first = host.querySelector("[data-f=compte]"); if (first && !ro) setTimeout(() => { const t = old ? first : host.querySelector("[name=lib]"); t && t.isConnected && t.focus(); }, 50);
   } };
 
   // ================= BROUILLONS =================

@@ -301,3 +301,6 @@ header{padding-top:env(safe-area-inset-top)}
 
 .mode-controle[data-public=expert] body::after{content:"Accès d'évaluation · données fictives dans ce navigateur, rien n'est envoyé"}
 .mode-controle body::after{content:"Accès de contrôle DGI · données fictives dans ce navigateur, rien n'est envoyé";position:fixed;left:0;right:0;bottom:0;background:#fde68a;color:#7c2d12;text-align:center;font:600 12px/1.6 system-ui,sans-serif;padding:3px 8px;z-index:9999;pointer-events:none}
+/* type d'entreprise : conséquences du secteur et de la forme juridique (nouveau dossier, page Société) */
+.secteur-box{margin-top:12px;padding:12px 14px;background:#f8fafc;border:1px solid #dbe3ec;border-radius:10px}
+.secteur-res{margin:0;padding-left:18px;font-size:13px;line-height:1.5;color:#334155}.secteur-res li{margin:3px 0}

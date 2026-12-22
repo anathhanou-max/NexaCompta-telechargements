@@ -1,7 +1,8 @@
 /* NexaCompta — dossier de démonstration (données fictives) */
 (function () {
   const E = window.ENGINE, S = window.STORE;
-  window.DEMO = { async creer() { window.UI.silence = true; try { return await this._creer(); } finally { window.UI.silence = false; } },
+  // la démonstration représente une comptabilité déjà tenue : ses opérations sont validées (seul le brouillon de provision reste à valider)
+  window.DEMO = { async creer() { window.UI.silence = true; const st = S.STATUT_AUTO; S.STATUT_AUTO = "valide"; try { return await this._creer(); } finally { S.STATUT_AUTO = st; window.UI.silence = false; } },
   async _creer() {
     const y = new Date().getFullYear();
     const d = await S.nouveauDossier({ nom: "DÉMO SARL", pays: "BJ", exoDebut: (y - 1) + "-01-01", exoFin: (y - 1) + "-12-31", ifu: "3202600000001", adresse: "Haie Vive, Cotonou", tel: "+229 01 00 00 00 00", ownerNom: S.session.nom, owner: { email: S.session.email, nom: S.session.nom } }); S.app.dossiers[d.id].autoRefus = true;

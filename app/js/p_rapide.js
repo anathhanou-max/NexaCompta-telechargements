@@ -67,8 +67,8 @@
       const ref = q("[name=ref]").value.trim(); if (!ref && A.peutValider()) { q("[name=ref]").focus(); throw new Error("Indiquez le n° de la pièce justificative (reçu, facture, ticket) : chaque écriture doit la citer (AUDCIF art. 17)."); }
       const p = { ref, jrn: E.journalTreso(D, treso), date, lib: lib + (tiers && !tCode ? " · " + tiers : tCode ? " · " + D.tiers[tCode].nom : ""), lignes, origine: { type: "Saisie rapide" } };
       const err = E.verifierPiece(D, p); if (err.length) throw new Error(err[0]);
-      S.assurerComptes([c, treso]); const pc = S.enregistrerPiece(p, A.peutValider() ? "valide" : "brouillon");
-      U.toast((st.sens === "dep" ? "Dépense" : "Recette") + " de " + U.m(mt) + " enregistrée (pièce " + pc.num + ")."); P.qs.render(host);
+      S.assurerComptes([c, treso]); const pc = S.enregistrerPiece(p, S.STATUT_AUTO);
+      U.toast((st.sens === "dep" ? "Dépense" : "Recette") + " de " + U.m(mt) + " enregistrée en brouillon (pièce " + pc.num + ") : validez-la dans Comptabilité › Brouillons."); P.qs.render(host);
     });
   } };
   P.qsDate = D => { const t = E.today(); return t > D.exoFin ? D.exoFin : t < D.exoDebut ? D.exoDebut : t; };

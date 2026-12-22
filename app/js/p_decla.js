@@ -5,7 +5,7 @@
   const d = () => S.cur;
   const st = P._dec || (P._dec = { mois: "", onglet: "TVA" });
   let TYPES = [["TVA", "TVA"], ["AIB", "AIB"], ["SAL", "ITS · ORTB · VPS"], ["CNSS", "CNSS"]];
-  const majTypes = D => { const L = F.libelles(D); TYPES = [["TVA", L.TVA], ...(L.AIB ? [["AIB", L.AIB]] : []), ["SAL", L.SAL], ["CNSS", L.CNSS], ...((D.pays || "BJ") === "BJ" ? [["IRF", "Loyers (IRF)"]] : [])]; return L; };
+  const majTypes = D => { const L = F.libelles(D); TYPES = [...((D.fiscal || {}).assujettiTVA === false ? [] : [["TVA", L.TVA]]), ...(L.AIB ? [["AIB", L.AIB]] : []), ["SAL", L.SAL], ["CNSS", L.CNSS], ...((D.pays || "BJ") === "BJ" ? [["IRF", "Loyers (IRF)"]] : [])]; return L; };
   const recDe = (D, type, m) => { const r = (D.declarations || {})[type + "-" + m]; return r && !r._del ? r : null; };
   const pieceOk = (D, id) => id && D.pieces[id] && !D.pieces[id]._del;
   // calendrier : mois de l'exercice, précédés des trois derniers mois de l'exercice clos qui ne sont pas encore payés
@@ -29,7 +29,7 @@
 
   P.dec = { render(host) {
     const D = d(); const LIB = majTypes(D); const ms = moisCal(D); const PR = F.profil(D);
-    if (!TYPES.some(t => t[0] === st.onglet)) st.onglet = "TVA";
+    if (!TYPES.some(t => t[0] === st.onglet)) st.onglet = TYPES[0][0];
     if (!st.mois || !ms.includes(st.mois)) st.mois = moisDefaut(D);
     const m = st.mois, type = st.onglet; const c = calc(D, type, m); const r = recDe(D, type, m); const [stt, cl, ech] = statut(D, type, m);
     const cal = `<div class="card tcard"><table class="t deccal"><thead><tr><th>Déclaration</th>${ms.map(x => `<th class="c${x === m ? " on" : ""}" data-m="${x}" style="cursor:pointer">${F.libMois(x).slice(0, 4).replace(/\.$/, "")}<br><small>${x.slice(0, 4)}</small></th>`).join("")}</tr></thead><tbody>

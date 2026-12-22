@@ -117,9 +117,12 @@
     echeances: (d, t, v) => { const n = Math.max(1, Math.min(12, Math.round(num(v.nb) || 1))); const q = arr(t / n, E.dec(d)); const out = []; let dt = v.ech || date(an(d), 4, 30);
       for (let i = 0; i < n; i++) { out.push({ date: dt, montant: i < n - 1 ? q : arr(t - q * (n - 1), E.dec(d)), lib: n > 1 ? "Versement " + (i + 1) + "/" + n : "Paiement" }); const [y, m, j] = dt.split("-").map(Number); const nm = m === 12 ? [y + 1, 1] : [y, m + 1]; dt = date(nm[0], nm[1], Math.min(j, 28)); } return out; } };
 
-  AI.liste = d => [...({ BJ, DJ }[d.pays] || []), { ...IS, art: d.pays === "BJ" ? "CGI art. 1 à 51 (IS 30 %, minimum de perception art. 64)" : d.pays === "DJ" ? "CGI de Djibouti : IBP 25 %, IMF 1 % (min. 120 000 DJF), art. 57-61" : "" }];
+  // entreprise à la TPS (Bénin) : la TPS est libératoire de l'IBA, de la patente et de la licence (CGI art. 178) ; elle se calcule dans Résultat fiscal et TPS
+  const TPS_HORS = ["PATENTE", "LICENCE", "ACOMPTE_IS", "IS"];
+  AI.liste = d => AI.listeComplete(d).filter(x => !(d.pays === "BJ" && /TPS/i.test((d.fiscal || {}).regime || "") && TPS_HORS.includes(x.code)));
+  AI.listeComplete = d => [...({ BJ, DJ }[d.pays] || []), { ...IS, art: d.pays === "BJ" ? "CGI art. 1 à 51 (IS 30 %, minimum de perception art. 64)" : d.pays === "DJ" ? "CGI de Djibouti : IBP 25 %, IMF 1 % (min. 120 000 DJF), art. 57-61" : "" }];
   AI.libre = LIBRE;
-  AI.def = (d, code) => code === "LIBRE" ? LIBRE : AI.liste(d).find(x => x.code === code);
+  AI.def = (d, code) => code === "LIBRE" ? LIBRE : AI.listeComplete(d).find(x => x.code === code);
   AI.comptes = CPT;
   AI.droitFixeBJ = droitFixeBJ; AI.droitFixeImportBJ = droitFixeImportBJ; AI.tauxCommune = tauxCommune;
   // calcule un impôt : montant, détail, échéances et comptes

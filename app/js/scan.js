@@ -134,7 +134,7 @@
   SC.aibRetenue = (D, a, parts) => {
     const r = x => E.round(E.num(x), E.dec(D)); const hors = m => ({ montant: 0, taux: 0, base: 0, motif: m });
     if (D.pays !== "BJ" || a.sens === "vente") return hors("");
-    if (((D.fiscal || {}).aibRetenue) === false) return hors("Retenue d'AIB désactivée dans Paramètres › Fiscalité (entreprise hors régime réel).");
+    if (((D.fiscal || {}).aibRetenue) === false) return hors(/TPS/i.test((D.fiscal || {}).regime || "") ? "Pas de retenue d'AIB : la retenue est à la charge des payeurs soumis à l'IS ou à l'IBA (CGI art. 130-3 et 134-2) ; une entreprise à la TPS est exonérée d'IBA (art. 58-6) et n'en fait pas partie. L'AIB qu'elle supporte se déduit de sa TPS (art. 133-5)." : "Retenue d'AIB désactivée dans Paramètres › Fiscalité (entreprise hors régime réel, CGI art. 130-3).");
     if (a.typeDocument === "recu_avance") return hors("");
     if (a.aibDejaPaye) return hors("AIB déjà payé en ligne par le prestataire avec la facture normalisée : aucune retenue.");
     if (E.num(a.aib || 0) > 0) return hors("AIB facturé par le fournisseur sur la facture (acompte payé à lui, imputable sur l'impôt de l'entreprise) : pas de retenue en plus.");
@@ -481,7 +481,14 @@
     if (o.aib > 0) { plus(tvas, E.liaison(D, 20), o.aib); plus(dette, princ(), o.aib); }
     // loyer : retenue de 12 % du loyer brut par le locataire, reversée aux impôts (Bénin)
     // CGI 2026 art. 106 : retenue de 12 % du loyer brut par le locataire, 10 % si le bailleur relève de l'IBA ou de l'IS ; reversée le 10 du mois suivant
-    let ret = 0; if (D.pays === "BJ" && loyer && a.retenueLoyer !== false) { const ifuB = chiffres((a.vendeur || {}).ifu || a.tiersIfu); const pro = a.bailleurImpose != null ? a.bailleurImpose : /^3\d{12}$/.test(ifuB); const tx = pro ? 10 : 12;
+    // art. 106-2 : le locataire personne physique (entreprise individuelle) est exempté, sauf s'il loue par l'intermédiaire d'une entité soumise
+    // à l'impôt sur les bénéfices (IBA ou IS) ; une agence qui facture au groupe E (TPS) n'y est pas soumise
+    const locPP = /(^|[^A-Z])(EI|ENTREPRENANT)([^A-Z]|$)|individuel|personne physique/i.test(D.forme || "");
+    const ifuV = chiffres((a.vendeur || {}).ifu || a.tiersIfu); const venteTPS = (a.ventilation || []).some(v => v.groupe === "E");
+    const intermediaireImpose = a.bailleurImpose != null ? a.bailleurImpose : /^3\d{12}$/.test(ifuV) || ((a.ventilation || []).length > 0 && !venteTPS);
+    const exempte = D.pays === "BJ" && loyer && a.retenueLoyer == null && locPP && !intermediaireImpose;
+    if (exempte) al.push("Pas de retenue sur le loyer : locataire personne physique (CGI art. 106-2), loyer versé à un bailleur ou une agence non soumis à l'impôt sur les bénéfices" + (venteTPS ? " (facture au groupe E, TPS)" : "") + ".");
+    let ret = 0; if (D.pays === "BJ" && loyer && a.retenueLoyer !== false && !exempte) { const ifuB = ifuV; const pro = a.bailleurImpose != null ? a.bailleurImpose : /^3\d{12}$/.test(ifuB); const tx = pro ? 10 : 12;
       ret = r(loyer * tx / 100); al.push("Retenue de " + tx + " % sur le loyer brut (" + E.fmt(ret) + ", CGI art. 106" + (pro ? " : bailleur soumis à l'IBA ou à l'IS" : " : bailleur particulier") + ") à reverser le 10 du mois suivant ; le bailleur reçoit le net."); }
     // AIB retenu par l'entreprise sur le fournisseur (souvent noté à la main sur la facture) : dette envers l'État, le fournisseur reçoit le net
     const calc = SC.aibRetenue(D, a, parts); const saisi = a.aibRetenu != null && a.aibRetenu !== "";
@@ -662,6 +669,10 @@
       const f = { id: "scan", type: "V", nature: a.typeDocument === "avoir" ? "AV" : "FAC", num: a.numero || "scan", date: a.date, tiers: tiersTrouve, tvaDef: 0, aib: pctAibCli || (ht ? E.round(aib / ht * 100, 4) : 0),
         lignes: parts.map(p => ({ des: lib + (p.des ? " · " + p.des : ""), qte: 1, pu: p.base, tva: p.tva && p.base ? E.round(p.tva / p.base * 100, 2) : 0, remise: 0, compte: (a.export && SC.compteVenteExport(D, p.cat)) || SC.compteVenteCat(D, p.cat) })) };
       if (a.export) al.push("Vente à l'exportation (hors Région) : compte de ventes hors Région et TVA au taux zéro (groupe C), à justifier par la déclaration d'exportation.");
+      // taxe de séjour (Bénin) : due par le client d'un hôtel ou d'une résidence meublée, incorporée à la facture et collectée par l'établissement (CGI art. 291 à 293)
+      if (D.pays === "BJ" && a.typeDocument !== "avoir") { const txt = [lib, ...((a.lignesDetail || []).map(l => l.des))].join(" "); const nuit = /nuit|nuitée|séjour|chambre/i.test(txt) || ["hotel"].includes(D.secteur) && /h[ôo]tel|location/i.test(txt);
+        if (nuit && !/taxe de s[ée]jour/i.test(txt)) { const nb = (a.lignesDetail || []).filter(l => /nuit|chambre|appartement|séjour/i.test(l.des || "")).reduce((x, l) => x + (E.num(l.qte) || 1), 0) || 1; const pu = (a.lignesDetail || []).find(l => /nuit|chambre|appartement|séjour/i.test(l.des || "")); const prix = pu ? E.num(pu.pu) || E.num(pu.montant) : 0; const t = prix > 100000 ? 2500 : prix > 20000 ? 1500 : 500;
+          al.push("Taxe de séjour absente de la facture : le client d'une résidence meublée ou d'un hôtel la doit, " + E.fmt(t) + " F par nuit à ce tarif, incorporée à la facture et collectée par l'établissement (CGI art. 291 à 293) ; " + nb + " nuit(s) : " + E.fmt(t * nb) + " F à régulariser et à reverser."); } }
       const e = E.facEcriture(D, f); jrn = e.jrn; L = e.lignes.map(l => ({ ...l }));
       const cCli = E.tiersCompte(D, tiersTrouve, E.liaison(D, 1));
       if (f.nature !== "AV") {
@@ -1083,6 +1094,8 @@
         <div class="actions"><span class="grow"></span>${U.btn("Relire la pièce", "", "relire")}${U.btn("Analyser la pièce", "pri", "analyser")}</div><p class="mut sm">Une même photo donne toujours la même lecture. « Relire » demande une nouvelle lecture si la première est fausse.</p><p class="mut sm" id="scanst"></p></div></div>
       <div id="scanres" style="margin-top:14px"></div>`;
     const vue = host.querySelector("#scanvue"); const etat = host.querySelector("#scanst");
+    // pièce agrandie : un clic sur la photo l'affiche en grand pour la lire et la comparer à l'écriture proposée
+    vue.addEventListener("click", e => { const im = e.target.closest("img"); if (!im) return; U.modal({ title: "Pièce scannée" + (st.nomFichier ? " · " + st.nomFichier : ""), w: 760, html: `<img src="${im.src}" alt="Pièce scannée" style="width:100%;display:block;border-radius:6px">`, btns: [["Fermer", "sec", "cancel"]] }); });
     const prendre = (f) => { if (!f) return; st.lot = null; st.lotIndex = null; st.fichier = f; host.querySelector("#scanpage").style.display = ""; st.nomFichier = f.name; st.analyse = null; if (/^image\//.test(f.type)) { st.apercu = null; vue.innerHTML = `<p class="mut sm">Préparation de la photo…</p>`; SC.preparer(f).then(im => { if (st.fichier !== f) return; st.apercu = im.dataUrl; vue.innerHTML = `<img src="${st.apercu}" alt="Pièce scannée">`; }).catch(() => { if (st.fichier === f) vue.innerHTML = `<p class="err">Image illisible : reprenez la photo ou choisissez un fichier JPEG, PNG ou PDF.</p>`; }); } else { st.apercu = null; vue.innerHTML = `<p>${U.esc(f.name)}</p>`; } host.querySelector("#scanres").innerHTML = ""; };
     const choisirFichier = (capture) => { const i = document.createElement("input"); i.type = "file"; i.accept = capture ? "image/*" : "image/*,application/pdf"; if (capture) i.setAttribute("capture", "environment"); else i.multiple = true;
       i.onchange = () => { const F = [...i.files]; if (!F.length) return; if (F.length === 1) return prendre(F[0]);

@@ -19,8 +19,53 @@
   const profil = D => (window.FISCAL_PAYS && window.FISCAL_PAYS.profil(D.pays)) || {};
   const solde = (D, prefixes, exc = []) => { let s = 0; for (const r of E.balance(D, D.exoDebut, D.exoFin)) if (prefixes.some(p => r.compte.startsWith(p)) && !exc.some(p => r.compte.startsWith(p))) s += r.sd - r.sc; return s; };
   const recIS = D => { const r = (D.liasses || {})["IS" + an(D)]; return r && !r._del ? r : null; };
+  // ================= TPS (Bénin, CGI art. 178 à 185 et 183) : impôt synthétique des petites entreprises, à la place de l'IS ou de l'IBA =================
+  const estTPS = D => D.pays === "BJ" && /TPS/i.test((D.fiscal || {}).regime || "");
+  const pageTPS = { render(host) {
+    const D = d(); const RG = window.REGLES ? REGLES.val("CGI-TPS-183") : null; const P0 = { taux: 5, minimum: 10000, ortb: 4000, ...(RG || {}) };
+    const r0 = recIS(D) || {}; const compteTPS = E.liaison(D, 25), compteDette = E.liaison(D, 26), compteORTB = "6418";
+    const pc = r0.piece && D.pieces[r0.piece] && !D.pieces[r0.piece]._del ? D.pieces[r0.piece] : null;
+    const horsEcran = (pref) => solde(D, [pref]) - (pc ? pc.lignes.reduce((x, l) => x + (l.compte.startsWith(pref) ? (+l.d || 0) - (+l.c || 0) : 0), 0) : 0);
+    // recettes de l'exercice : chiffre d'affaires (classe 70) ; entreprise non assujettie à la TVA, les ventes sont comptées TTC
+    const recettes = Math.round(-solde(D, ["70"]));
+    const cAib = E.liaison(D, 20); const acomptes = Math.max(0, Math.round(horsEcran(compteDette) - (String(cAib).startsWith(compteDette) ? horsEcran(cAib) : 0)));
+    const aib = Math.max(0, Math.round(horsEcran(cAib)));
+    const resAvant = -solde(D, ["6", "7", "8"], ["89"]);
+    const st = { taux: r0.taux ?? P0.taux, minimum: r0.minimum ?? P0.minimum, ortb: r0.ortb ?? P0.ortb };
+    // AIB supporté : déductible du solde de la part de la TPS revenant à l'État, soit 50 % (CGI art. 133-5 et 190)
+    const calc = () => { const tps = Math.max(Math.round(recettes * st.taux / 100), st.minimum); const du = tps + st.ortb; const aibImp = Math.min(aib, Math.max(0, Math.round((tps - acomptes) * 0.5))); const credits = acomptes + aibImp; return { tps, du, aibImp, credits, reste: du - credits }; };
+    const dessiner = () => { const c = calc();
+      host.innerHTML = A.entete("Résultat fiscal et TPS", "Exercice " + an(D) + " · taxe professionnelle synthétique (CGI art. 183) : " + st.taux + " % des recettes, au moins " + U.m(st.minimum) + " F, plus " + U.m(st.ortb) + " F de redevance ORTB", "") +
+        `<div class="g2e"><div class="card form" id="tpsf"><div class="ch">Base de la TPS</div>
+        <div class="banner" style="margin-bottom:10px">Entreprise à la TPS : un impôt unique sur les recettes remplace l'impôt sur le bénéfice (IBA), la patente, la licence et le versement patronal sur salaires (CGI art. 178). Ses ventes sont exonérées de TVA sous le seuil d'assujettissement (art. 228 et 229-1). Exonérée d'IBA (art. 58-6), elle n'est pas tenue de retenir l'AIB sur ses fournisseurs (art. 130-3 et 134-2) ; l'AIB qu'elle supporte se déduit de la part de la TPS revenant à l'État (art. 133-5).</div>
+        <dl><dt>Recettes de l'exercice (comptes 70)</dt><dd><b>${U.m(recettes)}</b></dd><dt>Résultat comptable avant impôt</dt><dd>${U.m(resAvant)}</dd></dl>
+        <div class="fg" style="margin-top:12px">${U.field({ k: "taux", l: "Taux de la TPS (%)", v: st.taux, w: "q" })}${U.field({ k: "minimum", l: "Minimum de TPS (F)", v: st.minimum, w: "q" })}${U.field({ k: "ortb", l: "Redevance ORTB (F)", v: st.ortb, w: "q" })}</div>
+        <div class="btl" style="margin-top:12px">${U.btn("Recalculer", "sec", "calc")}${A.peutValider() ? U.btn(pc ? "Mettre à jour l'écriture de TPS" : "Comptabiliser la TPS", "pri", "post") : ""}</div></div>
+        <div class="card"><div class="ch">TPS de l'exercice</div><dl>
+          <dt>TPS : ${U.esc(String(st.taux))} % des recettes</dt><dd>${U.m(Math.round(recettes * st.taux / 100))}</dd><dt>Minimum</dt><dd>${U.m(st.minimum)}</dd>
+          <dt>TPS due</dt><dd><b>${U.m(c.tps)}</b></dd><dt>Redevance ORTB</dt><dd>${U.m(st.ortb)}</dd><dt>Total dû</dt><dd><b>${U.m(c.du)}</b></dd>
+          <dt>Acomptes versés (10 février, 10 juin)</dt><dd>${U.m(acomptes)}</dd><dt>AIB supporté${aib ? " (" + U.m(aib) + ")" : ""} imputé sur la part de l'État (art. 133-5)</dt><dd>${U.m(c.aibImp)}</dd>
+          <dt>${c.reste >= 0 ? "Solde à payer au 30 avril" : "Excédent d'acomptes"}</dt><dd><b>${U.m(Math.abs(c.reste))}</b></dd>
+          <dt>Résultat net après TPS</dt><dd><b>${U.m(resAvant - c.du)}</b></dd></dl>
+          ${pc ? `<p class="sm">Écriture de TPS : pièce ${U.esc(pc.num)} du ${U.d(pc.date)}.</p>` : `<p class="mut sm">L'écriture passée au ${U.d(D.exoFin)} : débit ${U.esc(compteTPS)} (TPS) et ${compteORTB} (ORTB) / crédit ${U.esc(compteDette)} « État, impôt à payer ».</p>`}
+          <p class="mut sm">Deux acomptes calculés sur la TPS de l'année précédente, dans les dix premiers jours de février et de juin ; déclaration et solde au 30 avril, avec les états financiers ; les AIB supportés s'imputent sur la part de l'État (CGI art. 133-5, 184, 185 et 190).</p></div></div>`; };
+    const lire = () => { const f = host.querySelector("#tpsf"); for (const k of ["taux", "minimum", "ortb"]) { const x = E.num(f.querySelector(`[name=${k}]`).value); if (!(x >= 0)) throw new Error("Valeur invalide."); st[k] = x; } if (st.taux > 100) throw new Error("Taux invalide."); };
+    dessiner();
+    host.onclick = e => A.action(async () => {
+      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; lire();
+      if (a === "calc") return dessiner();
+      if (a === "post") { if (A.lectureSeule()) throw new Error("Accès en lecture seule."); const c = calc();
+        if (!(await U.confirm(`Comptabiliser la TPS ${an(D)} : ${U.m(c.tps)} de TPS et ${U.m(st.ortb)} d'ORTB, soit ${U.m(c.du)}, au ${U.d(D.exoFin)} ?`, "Comptabiliser"))) return;
+        if (pc) S.del("pieces", pc.id); S.assurerComptes([compteTPS, compteDette, compteORTB]);
+        const lignes = [{ compte: compteTPS, lib: "TPS " + an(D) + " (CGI art. 183)", d: c.tps, c: 0 }, ...(st.ortb ? [{ compte: compteORTB, lib: "Redevance ORTB " + an(D), d: st.ortb, c: 0 }] : []), { compte: compteDette, lib: "TPS et ORTB " + an(D), d: 0, c: c.du }];
+        const imp = c.aibImp; if (imp > 0) lignes.push({ compte: compteDette, lib: "Imputation de l'AIB supporté sur la TPS " + an(D), d: imp, c: 0 }, { compte: cAib, lib: "Imputation de l'AIB supporté sur la TPS " + an(D), d: 0, c: imp });
+        const ecr = { jrn: E.jrnDefaut(D, "od"), date: D.exoFin, lib: "Taxe professionnelle synthétique " + an(D), lignes, origine: { type: "IS", num: an(D) } }; const err = E.verifierPiece(D, ecr); if (err.length) throw new Error(err[0]);
+        const p = S.enregistrerPiece({ ...ecr, origine: ecr.origine || { type: "TPS", num: an(D) } }, S.STATUT_AUTO); S.put("liasses", { ...(recIS(D) || {}), id: "IS" + an(D), ...st, tps: true, piece: p.id, du: c.du }, { silent: true }); U.toast("Écriture de TPS enregistrée en brouillon : " + p.num + ". Validez-la dans Comptabilité › Brouillons."); return pageTPS.render(host); }
+    });
+  } };
+
   P.isc = { render(host) {
-    const D = d(); const pr = profil(D); const r0 = recIS(D) || {};
+    const D = d(); if (estTPS(D)) return pageTPS.render(host); const pr = profil(D); const r0 = recIS(D) || {};
     // résultat comptable avant impôt : produits - charges des classes 6, 7 et 8, hors impôt sur le résultat (89)
     const resAvant = -solde(D, ["6", "7", "8"], ["89"]);
     const compteIS = E.liaison(D, 25), compteISAPayer = E.liaison(D, 26);
@@ -83,8 +128,8 @@
         let pid = ""; if (mt !== 0) { S.assurerComptes([compteIS, compteISAPayer]);
           const imp = Math.max(0, Math.min(aibCredit, Math.round(c.du))); const lAib = imp > 0 ? [{ compte: compteISAPayer, lib: "Imputation de l'AIB sur l'IS " + an(D) + " (CGI art. 133)", d: imp, c: 0 }, { compte: E.liaison(D, 20), lib: "Imputation de l'AIB sur l'IS " + an(D) + " (CGI art. 133)", d: 0, c: imp }] : [];
           S.assurerComptes(lAib.map(l => l.compte));
-          const p = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: D.exoFin, lib: "Impôt sur les sociétés " + an(D), lignes: [{ compte: compteIS, lib: "IS " + an(D), d: mt > 0 ? mt : 0, c: mt < 0 ? -mt : 0 }, { compte: compteISAPayer, lib: "IS " + an(D), d: mt < 0 ? -mt : 0, c: mt > 0 ? mt : 0 }, ...lAib], origine: { type: "IS", num: an(D) } }, "valide"); pid = p.id; }
-        sauver({ piece: pid, du: c.du }); U.toast("Écriture d'IS enregistrée."); return P.isc.render(host); }
+          const p = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: D.exoFin, lib: "Impôt sur les sociétés " + an(D), lignes: [{ compte: compteIS, lib: "IS " + an(D), d: mt > 0 ? mt : 0, c: mt < 0 ? -mt : 0 }, { compte: compteISAPayer, lib: "IS " + an(D), d: mt < 0 ? -mt : 0, c: mt > 0 ? mt : 0 }, ...lAib], origine: { type: "IS", num: an(D) } }, S.STATUT_AUTO); pid = p.id; }
+        sauver({ piece: pid, du: c.du }); U.toast("Écriture d'IS enregistrée en brouillon : validez-la dans Comptabilité › Brouillons."); return P.isc.render(host); }
     });
   } };
 

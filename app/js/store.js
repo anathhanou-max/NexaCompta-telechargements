@@ -1,9 +1,9 @@
 /* NexaCompta — stockage local (IndexedDB), journal des modifications, numérotation */
 (function () {
   const E = window.ENGINE;
-  const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets"];
+  const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets", "patients", "praticiens", "tarifs", "lits", "rdv", "visites", "beneficiaires", "activites", "membres", "dons", "missions", "classes", "eleves", "notes", "absences", "comptesmb", "operations", "credits", "collectes", "fiches", "opsmetier"];
   const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso", "recurrences", "comptesNature", "secteur", "formeCode", "forme", "typeEntite"];
-  const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets"];
+  const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets", "patients", "praticiens", "tarifs", "lits", "rdv", "visites", "beneficiaires", "activites", "membres", "dons", "missions", "classes", "eleves", "notes", "absences", "comptesmb", "operations", "credits", "collectes", "fiches", "opsmetier"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
 
@@ -346,11 +346,15 @@
     if (p.statut === "valide" && (!definitif(p.num) || (old && old.jrn !== p.jrn))) { p.num = S.prochainNumero("P" + p.jrn, p.jrn + "-"); p.numLe = Date.now(); }
     else if (p.statut !== "valide" && !p.num) { p.num = S.prochainNumero("BR", "BR-"); p.numLe = Date.now(); }
     if (p.statut === "valide" && !p.valideLe) { p.valideLe = new Date().toISOString(); p.validePar = user(); }
-    p.lignes = p.lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c)).map(l => ({ compte: String(l.compte || "").trim(), tiers: l.tiers || "", lib: l.lib || "", d: E.round(E.num(l.d), 6), c: E.round(E.num(l.c), 6), lettre: l.lettre || "", ...(l.proj ? { proj: l.proj, lb: l.lb || "" } : {}), ...(l.ana ? { ana: String(l.ana).trim().toUpperCase() } : {}) }));
+    p.lignes = p.lignes.filter(l => l.compte || E.num(l.d) || E.num(l.c)).map(l => ({ compte: String(l.compte || "").trim(), tiers: l.tiers || "", lib: l.lib || "", d: E.round(E.num(l.d), 6), c: E.round(E.num(l.c), 6), lettre: l.lettre || "", ...(l.proj ? { proj: l.proj, lb: l.lb || "" } : {}), ...(l.proj && l.act ? { act: String(l.act) } : {}), ...(l.ana ? { ana: String(l.ana).trim().toUpperCase() } : {}) }));
     if (p.statut === "valide") p.empreinte = E.empreintePiece(p).slice(0, 32);
     const r = S.put("pieces", p); if (p.statut === "valide" && (!old || old.statut !== "valide")) S.audit("Validation", "pieces", r); return r;
   };
-  S.posterAuto = (ecr, origine) => (S.assurerComptes(ecr.lignes.map(l => l.compte)), S.enregistrerPiece({ jrn: ecr.jrn, date: ecr.date, lib: ecr.lib, lignes: ecr.lignes, origine, ref: origine && origine.num, ...(ecr.dateValeur ? { dateValeur: ecr.dateValeur } : {}) }, "valide"));
+  // toute écriture produite par une opération (facture, règlement, paie, espace métier, déclaration…) naît en brouillon :
+  // le comptable la contrôle puis la valide (Comptabilité › Brouillons) ; validée, elle entre dans les journaux, la balance,
+  // les états financiers et les déclarations. Les à-nouveaux et les contre-passations de la clôture restent validés par la clôture.
+  S.STATUT_AUTO = "brouillon";
+  S.posterAuto = (ecr, origine) => (S.assurerComptes(ecr.lignes.map(l => l.compte)), S.enregistrerPiece({ jrn: ecr.jrn, date: ecr.date, lib: ecr.lib, lignes: ecr.lignes, origine, ref: origine && origine.num, ...(ecr.dateValeur ? { dateValeur: ecr.dateValeur } : {}) }, S.STATUT_AUTO));
 
   // ---------- sauvegarde / restauration ----------
   S.exporter = (D = S.cur) => JSON.stringify({ format: "nexacompta", version: 1, exporteLe: new Date().toISOString(), essai: S.app.premierLancement, dossier: D }, null, 0);

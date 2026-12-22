@@ -16,16 +16,30 @@
   M.ERREUR_PROD = "Production e-MECeF fermée : NexaCompta n'a pas encore reçu l'homologation de la DGI comme système de facturation (CGI art. 482). Émettez vos factures normalisées sur e-MECeF (sygmef.impots.bj) en attendant ; l'environnement de test reste disponible.";
   M.enAttente = f => !!(f && f.mecefEtat === "en_attente");
 
-  // groupe de taxation e-MCF : A exonéré, B taxable 18 %, C exportation, E régime TPS
-  M.groupe = (D, f, l) => { const t = l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva); if ((D.fiscal || {}).regime === "TPS") return "E"; if (t > 0) return "B"; const ti = D.tiers[f.tiers] || {}; return ti.pays && ti.pays !== "BJ" ? "C" : "A"; };
-  // corps de la requête : prix unitaires TTC (règle e-MCF), remises incluses
+  // groupe de taxation e-MCF (guide de facturation normalisée de la DGI) : A exonéré, B taxable 18 %, C exportation,
+  // D régime d'exception (TVA 18 % facturée, prise en charge en tout ou partie par l'État pour le bénéficiaire), E régime TPS
+  // à l'exportation : produit taxable exporté (C) ou produit exonéré par nature (A : article dont la TVA est fixée à 0 %, ou ligne marquée exonérée)
+  M.groupe = (D, f, l) => { const t = l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva); if ((D.fiscal || {}).regime === "TPS" || M.testTPS(D, f)) return "E"; if (t > 0) return f.regimeException ? "D" : "B"; const ti = D.tiers[f.tiers] || {};
+    if (!(ti.pays && ti.pays !== "BJ")) return "A"; const a = l.article && D.articles[l.article]; return l.exonere || (a && a.tva !== "" && a.tva != null && E.num(a.tva) === 0) ? "A" : "C"; };
+  // cas de test 14, 15, 19 et 20 de l'auto-déclaration (articles au régime TPS) : uniquement sur l'environnement de test, pour les factures préparées par NexaCompta
+  M.testTPS = (D, f) => !!(f && f.casTestDGI && f.casTestTPS);
+  // ligne de taxe spécifique ou de taxe de séjour (compte 44 autre que la TVA, ex. 4428 taxe de séjour, CGI art. 291 à 293) :
+  // ce n'est pas un article ; son montant va dans « taxSpecific » de l'article qui la précède (montant total pour la ligne, manuel e-MECeF)
+  M.ligneTaxe = (D, f, l) => E.ligneTaxeEtat(D, f, l);
+  // corps de la requête : prix unitaires TTC (règle e-MCF) ; une remise est envoyée avec le prix d'origine et son libellé
   M.corps = (D, f, paiement) => {
     const ti = D.tiers[f.tiers] || {}; const dec = E.facDec(D, f); const av = f.nature === "AV";
-    const items = f.lignes.filter(l => E.num(l.qte) && (l.des || l.article)).map(l => {
-      const g = M.groupe(D, f, l); const t = g === "B" ? (l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva)) : 0;
-      const puHT = E.num(l.pu) * (1 - E.num(l.remise) / 100);
-      return { name: String(l.des || (D.articles[l.article] || {}).des || "Article").slice(0, 120), price: E.round(puHT * (1 + t / 100), 0), quantity: E.round(E.num(l.qte), 3), taxGroup: g };
-    });
+    const items = []; let tsSans = 0;
+    for (const l of f.lignes.filter(l => E.num(l.qte) && (l.des || l.article))) {
+      if (M.ligneTaxe(D, f, l)) { const m = E.round(E.num(l.pu) * E.num(l.qte) * (1 - E.num(l.remise) / 100), 0); if (items.length) items[items.length - 1].taxSpecific = (items[items.length - 1].taxSpecific || 0) + m; else tsSans += m; continue; }
+      const g = M.groupe(D, f, l); const t = ["B", "D"].includes(g) ? (l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva)) : 0;
+      const rem = E.num(l.remise); const puHT = E.num(l.pu) * (1 - rem / 100);
+      const it = { name: String(l.des || (D.articles[l.article] || {}).des || "Article").slice(0, 120), price: E.round(puHT * (1 + t / 100), 0), quantity: E.round(E.num(l.qte), 3), taxGroup: g };
+      if (rem > 0) { it.originalPrice = E.round(E.num(l.pu) * (1 + t / 100), 0); it.priceModification = "Remise " + rem + " %"; }
+      items.push(it);
+    }
+    if (tsSans && items.length) items[0].taxSpecific = (items[0].taxSpecific || 0) + tsSans;
+    if (!items.length) throw new Error("La facture doit contenir au moins un article d'un montant supérieur à zéro (e-MECeF).");
     const aib = Math.abs(E.num(f.aib)) === 1 ? "A" : Math.abs(E.num(f.aib)) === 5 ? "B" : undefined;
     const tot = E.facTotaux(D, f);
     const o = { ifu: String(D.ifu || "").replace(/\D/g, ""), type: (ti.pays && ti.pays !== "BJ" ? "E" : "F") + (av ? "A" : "V"), items,
@@ -57,7 +71,8 @@
     if (ecart > 1) { await appel(D, "PUT", "/invoice/" + dem.uid + "/cancel").catch(() => {}); throw new Error("Totaux différents entre NexaCompta (" + E.fmt(tot.net) + ") et la DGI (" + E.fmt(dem.total) + ") : vérifiez les prix, remises et taux. La demande a été annulée."); }
     const c = await appel(D, "PUT", "/invoice/" + dem.uid + "/confirm");
     const env = (await M.config(D)).env || "test";
-    const mecef = { code: c.codeMECeFDGI, nim: c.nim, compteurs: c.counters, dateHeure: c.dateTime, qr: c.qrCode, uid: dem.uid, env, total: dem.total, type: corps.type, reference: corps.reference || "" };
+    const totaux = {}; for (const k of ["ta", "tb", "tc", "td", "taa", "tab", "tac", "tad", "tae", "taf", "hab", "had", "vab", "vad", "aib", "ts", "total"]) if (dem[k] != null) totaux[k] = E.num(dem[k]);
+    const mecef = { code: c.codeMECeFDGI, nim: c.nim, compteurs: c.counters, dateHeure: c.dateTime, qr: c.qrCode, uid: dem.uid, env, total: dem.total, totaux, type: corps.type, reference: corps.reference || "" };
     // la réponse de la DGI est enregistrée dans l'entreprise qui a émis la facture, même si une autre est ouverte entre-temps
     window.APP._systeme = true; let w; try { w = S.corrigerDans(D.id, "factures", f.id, { mecef, mecefEtat: "normalisee", mecefErreur: "" }, { a: "Normalisation e-MECeF", lib: f.num + " · " + mecef.code }); } finally { window.APP._systeme = false; }
     return await w;
@@ -81,10 +96,53 @@
   // bloc imprimé sur la facture
   M.blocImpression = (f) => {
     if (M.normalisee(f)) { const m = f.mecef; let qr = ""; try { qr = window.QR ? QR.svg(m.qr || ("F;" + m.nim + ";" + m.code), 110) : ""; } catch (e) {}
-      return `<div class="box" style="display:flex;gap:14px;align-items:center;margin-top:14px">${qr}<div><b>Facture normalisée (e-MECeF)</b>${m.env === "test" ? " — <b>ENVIRONNEMENT DE TEST, SANS VALEUR FISCALE</b>" : ""}<br>Code MECeF/DGI : <b style="font-family:monospace">${U.esc(String(m.code).replace(/(.{4})(?=.)/g, "$1-"))}</b><br>MECeF NIM : ${U.esc(m.nim || "")}<br>Compteurs : ${U.esc(m.compteurs || "")}<br>Date et heure : ${U.esc(m.dateHeure || "")}${m.reference ? "<br>Facture d'origine : " + U.esc(m.reference) : ""}</div></div>`; }
+      return M.recapitulatif(m) + `<div class="box" style="display:flex;gap:14px;align-items:center;margin-top:14px">${qr}<div><b>Facture normalisée (e-MECeF)</b>${m.env === "test" ? " — <b>TEST FACTURE, SANS VALEUR FISCALE</b>" : ""}<br>Code MECeF/DGI : <b style="font-family:monospace">${U.esc(String(m.code).replace(/(.{4})(?=.)/g, "$1-"))}</b><br>MECeF NIM : ${U.esc(m.nim || "")}<br>MECeF Compteurs : ${U.esc(m.compteurs || "")}<br>MECeF Heure : ${U.esc(m.dateHeure || "")}${m.reference ? "<br>Facture d'origine (code MECeF/DGI) : " + U.esc(String(m.reference).replace(/(.{4})(?=.)/g, "$1-")) : ""}</div></div>`; }
     if (!M.actif() && S.cur && S.cur.pays === "BJ" && f.type === "V" && ["FAC", "AV"].includes(f.nature)) return `<p class="mut" style="margin-top:12px;font-size:11px">Document non normalisé. Au Bénin, la facture remise au client doit être une facture normalisée émise par une machine électronique certifiée de facturation ou e-MECeF (CGI art. 481 et 482).</p>`;
     if (M.actif() && f.type === "V" && f.nature !== "DV") return `<div class="box" style="margin-top:14px;border:2px solid #b91c1c;color:#b91c1c"><b>FACTURE NON NORMALISÉE</b> — ${M.enAttente(f) ? "en attente de normalisation auprès de la DGI" : "à normaliser (e-MECeF) avant remise au client"}.</div>`;
     return "";
+  };
+
+  // récapitulatif imprimé avec les montants calculés par l'e-MCF (la facture imprimée doit reprendre les montants du serveur de la DGI)
+  M.GROUPES = { A: "Exonéré", B: "Taxable", C: "Exportation de produits taxables", D: "TVA régime d'exception", E: "Régime fiscal TPS", F: "Réservé" };
+  M.recapitulatif = m => { const t = m.totaux; if (!t) return ""; const f = x => E.fmt(E.num(x), 0); const L = [];
+    for (const g of ["A", "B", "C", "D", "E", "F"]) { const tot = t["ta" + g.toLowerCase()]; if (!E.num(tot)) continue;
+      const hv = g === "B" ? [t.hab, t.vab] : g === "D" ? [t.had, t.vad] : null;
+      L.push(`<tr><td>Total ${M.GROUPES[g]} [${g}]${hv ? " · HT " + f(hv[0]) + " · TVA " + f(hv[1]) : ""}</td><td class="r">${f(tot)}</td></tr>`); }
+    if (E.num(t.ts)) L.push(`<tr><td>Taxe spécifique (TS)</td><td class="r">${f(t.ts)}</td></tr>`);
+    if (E.num(t.aib)) L.push(`<tr><td>AIB</td><td class="r">${f(t.aib)}</td></tr>`);
+    L.push(`<tr class="tot"><td>Total (e-MCF)</td><td class="r">${f(t.total)}</td></tr>`);
+    return `<div style="display:flex;justify-content:flex-end;margin-top:10px"><table style="width:420px"><tr><th colspan="2" style="text-align:left">Récapitulatif de la facture normalisée</th></tr>${L.join("")}</table></div>`; };
+
+  // les 20 factures de test de l'auto-déclaration de SFE (annexe 2 du document de la DGI), à normaliser une à une sur l'environnement de test
+  // puis à imprimer pour le dossier. Quantités et contenus repris du tableau de l'annexe 2.
+  M.CAS_TEST = [
+    [1, "FV", "", 0, [["EXO", 1]]], [2, "FV", "", 0, [["TAX", 1]]], [3, "FV", "", 0, [["TAX", 2], ["EXO", 3]]], [4, "FV", "", 0, [["TAX", 2.5], ["EXO", 3.25]]],
+    [5, "FV", "IFU", 0, [["TAX", 2], ["EXO", 3]]], [6, "FA", "IFU", 0, [["TAX", 2], ["EXO", 3]], 5], [7, "FV", "IFU", 0, [["TAX", 3], ["TS", 1]]],
+    [8, "FV", "", 5, [["TAX", 2], ["EXO", 3]]], [9, "FV", "IFU", 1, [["TAX", 2], ["EXO", 3]]], [10, "FV", "", 5, [["TAX", 2], ["TS", 1], ["EXO", 3]]],
+    [11, "FV", "IFU", 0, [["TAX", 2], ["SEJ", 2]]], [12, "FV", "", 0, [["MP", 2]], null, { regimeException: true }], [13, "FV", "", 0, [["MP", 2], ["TS", 1]], null, { regimeException: true }],
+    [14, "FV", "", 0, [["TPS", 2]], null, { casTestTPS: true }], [15, "FV", "", 0, [["TPS", 2], ["TS", 1]], null, { casTestTPS: true }],
+    [16, "EV", "EXP", 0, [["EXP", 2]]], [17, "EV", "EXP", 0, [["EXO", 2], ["EXP", 3]]], [18, "EA", "EXP", 0, [["EXP", 2]], 16],
+    [19, "EV", "EXP", 0, [["TPS", 2]], null, { casTestTPS: true }], [20, "EA", "EXP", 0, [["TPS", 2]], 19, { casTestTPS: true }]];
+  M.ARTICLES_TEST = { TAX: ["Article taxable (test)", 10000, 18], EXO: ["Article exonéré (test)", 5000, 0], EXP: ["Produit taxable exporté (test)", 20000, 18],
+    MP: ["Article régime d'exception (test)", 10000, 18], TPS: ["Article régime TPS (test)", 8000, 0], TS: ["Taxe spécifique (test)", 500, 0, "4428"], SEJ: ["Taxe de séjour (test)", 1500, 0, "4428"] };
+  M.preparerCasTest = async (D = S.cur) => {
+    if (D.pays !== "BJ") throw new Error("Les cas de test e-MECeF concernent un dossier du Bénin.");
+    if (((await M.config(D)).env || "test") !== "test") throw new Error("Les cas de test se font sur l'environnement de test de la DGI.");
+    if (!/^\d{13}$/.test(String(D.ifu || "").replace(/\D/g, ""))) throw new Error("IFU du dossier manquant ou invalide (13 chiffres) : Paramètres › Société.");
+    if (S.vals("factures").some(f => f.casTestDGI)) throw new Error("Les cas de test sont déjà préparés dans ce dossier.");
+    // clients : sans IFU, avec IFU (celui du dossier : l'e-MCF vérifie la validité de l'IFU du client), à l'étranger
+    const T = { "": ["CLT-TEST", "CLIENT DE PASSAGE (TEST)", "BJ", ""], IFU: ["CLT-TEST-IFU", "CLIENT AVEC IFU (TEST)", "BJ", String(D.ifu).replace(/\D/g, "")], EXP: ["CLT-TEST-EXP", "CLIENT A L'EXPORTATION (TEST)", "TG", ""] };
+    for (const [id, nom, pays, nif] of Object.values(T)) if (!D.tiers[id]) S.put("tiers", { id, type: "Client", compte: E.liaison(D, 1), delai: 0, nom, pays, nif, tel: "", email: "", adresse: pays === "TG" ? "Lomé" : "Cotonou" });
+    for (const [k, [des, pu, tva, cVente]] of Object.entries(M.ARTICLES_TEST)) { const id = "TST-" + k; if (!D.articles[id]) S.put("articles", { id, code: id, des, unite: "unité", cout: 0, prix: pu, seuil: 0, tva, cVente: cVente || "", cAchat: "", service: true }); }
+    const ids = {}; const jour = E.today();
+    for (const [n, type, cl, aib, L, ori, opt] of M.CAS_TEST) {
+      const exp = type[0] === "E", av = type[1] === "A";
+      const lignes = L.map(([k, q]) => { const [des, pu, tva] = M.ARTICLES_TEST[k]; return { article: "TST-" + k, des, qte: q, pu, remise: 0, tva: exp || (opt && opt.casTestTPS) ? "0" : String(tva) }; });
+      const f = S.put("factures", { type: "V", nature: av ? "AV" : "FAC", num: "TEST-" + String(n).padStart(2, "0"), date: jour, echeance: jour, tiers: T[cl][0], objet: "Cas de test n° " + n + " de l'auto-déclaration DGI (" + type + ")",
+        tvaDef: exp ? 0 : 18, aib, lignes, statut: "Brouillon", notes: "", casTestDGI: n, ...(opt || {}), ...(ori ? { origine: ids[ori] } : {}) });
+      ids[n] = f.id;
+    }
+    return Object.keys(ids).length;
   };
 
   // page de paramètres et de suivi
@@ -100,10 +158,13 @@
         ${U.field({ k: "jeton", l: "Jeton e-MCF (fourni par la DGI)", t: "pwd", v: "", w: "full", ro: !proprio, h: "Conservé uniquement sur cet appareil ; jamais synchronisé ni inclus dans les sauvegardes." })}</div>
         <div class="actions">${proprio ? U.btn("Enregistrer", "pri", "save") : ""}${U.btn("Tester la connexion", "sec", "test")}<span class="grow"></span></div><p class="mut sm" id="fnest"></p>
         ${M.homologation() ? `<p class="mut sm">Système homologué par la DGI : attestation ${U.esc(M.homologation())}.</p>` : `<div class="banner warn">Environnement de test seulement : NexaCompta attend son homologation par la DGI (CGI art. 482). Les factures de test n'ont aucune valeur fiscale. Pour vos factures réelles, utilisez e-MECeF (sygmef.impots.bj) et saisissez ensuite la facture dans NexaCompta.</div>`}
-        <p class="mut sm">IFU du dossier : <b>${U.esc(D.ifu || "non renseigné")}</b>. Règles appliquées : prix unitaires TTC, groupes de taxation A (exonéré), B (18 %), C (export), E (TPS) ; AIB 1 % (A) ou 5 % (B) ; un avoir (FA/EA) référence le code MECeF de la facture d'origine ; écart de totaux supérieur à 1 F CFA = demande annulée.</p></div>
+        <p class="mut sm">IFU du dossier : <b>${U.esc(D.ifu || "non renseigné")}</b>. Règles appliquées : prix unitaires TTC, groupes de taxation A (exonéré), B (18 %), C (export), D (régime d'exception), E (TPS) ; taxe spécifique et taxe de séjour ; AIB 1 % (A) ou 5 % (B) ; un avoir (FA/EA) référence le code MECeF de la facture d'origine ; écart de totaux supérieur à 1 F CFA = demande annulée.</p></div>
       <div class="card"><div class="ch">Suivi</div><dl><dt>Factures normalisées</dt><dd>${fac.filter(M.normalisee).length}</dd><dt>En attente (hors ligne)</dt><dd>${fac.filter(M.enAttente).length}</dd><dt>En erreur</dt><dd>${fac.filter(f => f.mecefEtat === "erreur").length}</dd><dt>Non normalisées (comptabilisées)</dt><dd>${fac.filter(f => !M.normalisee(f) && f.statut === "Comptabilisée").length}</dd></dl>
         <div class="actions" style="margin-top:10px">${U.btn("Normaliser les factures en attente", "sec", "reprendre")}${U.btn("Exporter l'archive (JSON)", "sec", "archive")}</div>
         <p class="mut sm">Archive : conservez les factures normalisées 10 ans (code général des impôts). L'export contient les données de chaque facture et les éléments de sécurité DGI.</p></div></div>
+      ${D.pays === "BJ" && !M.homologation() ? `<div class="card" style="margin-top:12px"><div class="ch">Auto-déclaration de SFE : les 20 cas de test de la DGI</div>
+        <p class="sm">NexaCompta prépare les 20 factures de l'annexe 2 (vente, avoir, export, groupes A à E, taxe spécifique, AIB 1 % et 5 %, taxe de séjour), numérotées TEST-01 à TEST-20. Faites-le dans un dossier réservé aux tests, avec l'IFU déclaré à la DGI et l'environnement de test. Normalisez-les dans l'ordre (l'avoir TEST-06 référence TEST-05, TEST-18 référence TEST-16, TEST-20 référence TEST-19), imprimez chacune en PDF, puis vérifiez-la sur developper.impots.bj/sygmef-test/verification.</p>
+        <div class="actions">${proprio && !fac.some(f => f.casTestDGI) ? U.btn("Préparer les 20 cas de test", "sec", "castest") : ""}${fac.some(f => f.casTestDGI) ? `<span class="mut sm">${fac.filter(f => f.casTestDGI && M.normalisee(f)).length} / 20 cas de test normalisés.</span>` : ""}</div></div>` : ""}
       <div class="card tcard" style="margin-top:12px"><table class="t"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th class="r">Net</th><th>État</th><th>Code MECeF</th></tr></thead><tbody>${fac.sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 200).map(f => `<tr class="lnk" data-f="${U.esc(f.id)}"><td class="mono">${U.esc(f.num)}</td><td>${U.d(f.date)}</td><td>${U.esc((D.tiers[f.tiers] || {}).nom || f.tiers || "")}</td><td class="r">${U.m(E.facTotaux(D, f).net)}</td><td>${M.normalisee(f) ? U.pill("Validée") : M.enAttente(f) ? U.pill("À valider") : f.mecefEtat === "erreur" ? `<span title="${U.esc(f.mecefErreur || "")}">${U.pill("Écart")}</span>` : U.pill("Brouillon")}</td><td class="mono sm">${U.esc(f.mecef ? f.mecef.code : f.mecefErreur || "")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Aucune facture de vente.</td></tr>`}</tbody></table></div>`;
     M.config(D).then(c => { const v = host.querySelector("[name=env]"); if (v && c.env) v.value = c.env; const j = host.querySelector("[name=jeton]"); if (j && c.jeton) j.placeholder = "•••••••• (enregistré)"; });
     host.onclick = e => A.action(async () => {
@@ -111,6 +172,7 @@
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; const st = host.querySelector("#fnest");
       if (a === "save") { const v = U.formVals(host); if (v.env === "prod" && !M.homologation()) throw new Error(M.ERREUR_PROD); const c = await M.config(D); await S.ecrireCle("emecef_" + D.id, { env: v.env, jeton: v.jeton || c.jeton || "" }); S.setMeta({ emecef: { actif: !!v.actif, env: v.env } }); U.toast("Paramètres e-MECeF enregistrés."); return A.route(); }
       if (a === "test") { st.textContent = "Connexion…"; const s = await M.statut(D); st.textContent = "Connecté : IFU " + (s.ifu || "?") + " · NIM " + (s.nim || "?") + " · jeton " + (s.tokenValid ? "valide jusqu'au " + s.tokenValid : "?") + " · " + (s.pendingRequestsCount || 0) + " demande(s) en cours."; return; }
+      if (a === "castest") { const n = await M.preparerCasTest(D); U.toast(n + " factures de test préparées (TEST-01 à TEST-20) : ouvrez-les et normalisez-les dans l'ordre."); return A.route(); }
       if (a === "reprendre") { const n = await M.reprendre(); U.toast(n + " facture(s) normalisée(s)."); return A.route(); }
       if (a === "archive") U.download("NexaCompta_factures_normalisees_" + D.nom.replace(/[^\w]+/g, "_") + "_" + E.today() + ".json", JSON.stringify({ format: "nexacompta-emecef", ifu: D.ifu, exporteLe: new Date().toISOString(), factures: fac.filter(M.normalisee).map(f => ({ num: f.num, date: f.date, nature: f.nature, client: D.tiers[f.tiers] || { id: f.tiers }, lignes: f.lignes, totaux: E.facTotaux(D, f), mecef: f.mecef })) }, null, 1), "application/json");
     });

@@ -34,6 +34,8 @@
   ];
   const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => s[0] !== "#" && MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
   APP.GROUPES = GROUPES;
+  // groupes du menu : ceux du logiciel, plus l'espace métier du type d'entreprise (clinique, ONG, école…) juste après le tableau de bord
+  const groupes = () => window.METIER ? METIER.groupes(GROUPES) : GROUPES;
   APP.MENU = MENU;
 
   APP.marque = (grand, sous) => `<div class="brand ${grand ? "big" : ""}"><img src="icons/logo-mark.svg" alt="NexaCompta"><div><b>Nexa<span>Compta</span></b><small>${sous || ""}</small></div></div>`;
@@ -51,6 +53,7 @@
     "Gestionnaire paie": ["acc", "txt", "pai", "tie", "syn", "dec"],
     "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
   };
+  APP.DROITS = DROITS;
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
   APP.peut = page => { if (page === "aid" || page === "tel" || page === "dgi") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; return a === "*" || (a || []).includes(page); };
   APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier"].includes(APP.role());
@@ -744,7 +747,7 @@
     U.$("#hdUser").textContent = S.session.nom; U.$("#hdRole").textContent = APP.role(); U.$("#udNom").textContent = S.session.nom; U.$("#udMail").textContent = (S.session.compte ? S.session.email : "Sans compte") + " · " + APP.role(); U.$("#udSync").textContent = !S.session.compte ? "Créer un compte" : SYNC.actif() ? "Sauvegarde en ligne : activée" : "Sauvegarde en ligne : désactivée"; U.$("#hdAv").textContent = (S.session.nom || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
     const nb = S.vals("pieces").filter(p => p.statut !== "valide").length;
     const cnt = k => k === "bro" && nb ? `<b class="cnt">${nb}</b>` : "";
-    U.$("#menu").innerHTML = GROUPES.map(g => {
+    U.$("#menu").innerHTML = groupes().map(g => {
       if (!g[3]) return APP.peut(g[0]) ? `<button class="mi" data-nav="${g[0]}" data-k="${g[0]}">${U.ico(g[2])}<span>${g[1]}</span></button>` : "";
       const subs = g[3].filter(s => s[0] === "#" || APP.peut(s[0])).filter((s, i, L) => s[0] !== "#" || (L[i + 1] && L[i + 1][0] !== "#")); if (!subs.some(s => s[0] !== "#")) return "";
       // rubriques : titre repliable, puis ses pages
@@ -762,7 +765,7 @@
   APP.majMenu = () => {
     let k = (location.hash.split("/")[1] || "acc"); if (k === "sai") k = "ecr";
     U.$$("[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === k));
-    const g = GROUPES.find(x => x[3] && x[3].some(s => s[0] === k));
+    const g = groupes().find(x => x[3] && x[3].some(s => s[0] === k));
     if (g && APP._grpOuvert !== g[0] && APP._dernierePage !== k) APP._grpOuvert = g[0];
     APP._dernierePage = k;
     U.$$(".grp").forEach(el => { el.classList.toggle("open", el.dataset.g === APP._grpOuvert); el.classList.toggle("act", !!g && el.dataset.g === g[0]); });
@@ -792,11 +795,20 @@
     if (!APP.peut(k)) { host.innerHTML = `<div class="card empty-big">Votre rôle (${U.esc(APP.role())}) ne donne pas accès à cette page.</div>`; return; }
     // chaque page repart d'une zone vierge : aucun gestionnaire d'événement d'une page précédente ne survit
     host.onclick = host.ondblclick = host.oninput = host.onchange = host.onkeydown = null;
-    try { p.render(host, parts.slice(1)); } catch (e) { console.error(e); host.innerHTML = `<div class="card empty-big">Erreur d'affichage : ${U.esc(e.message)}</div>`; }
+    try { p.render(host, parts.slice(1)); if (window.METIER) METIER.apresRendu(k, host); } catch (e) { console.error(e); host.innerHTML = `<div class="card empty-big">Erreur d'affichage : ${U.esc(e.message)}</div>`; }
     host.scrollTop = 0;
   };
   APP.refresh = () => { if (!S.cur) { if (APP._surLicence && U.$("#licpc")) APP.ecranLicence(); return; } APP.majEntete(); APP.route(); };
-  APP.entete = (titre, sous, droite = "") => `<div class="ph"><div><h1>${U.esc(titre)}</h1>${sous ? `<p>${sous}</p>` : ""}</div><div class="tbtns">${droite}</div></div>`;
+  APP.entete = (titre, sous, droite = "") => `<div class="ph"><div><h1>${U.esc(titre)}</h1>${sous ? `<p>${sous}</p>` : ""}</div><div class="tbtns">${droite}</div></div>` + APP.avisBrouillons();
+  // journaux, balance, états financiers et déclarations ne reprennent que les écritures validées : les brouillons de l'exercice
+  // (saisies et écritures générées par les opérations) sont signalés, avec le lien pour les valider
+  APP.PAGES_VALIDEES = ["jrn", "gl", "bal", "eta", "dec", "ait", "isc", "lia", "ldg", "pst", "cso"];
+  APP.avisBrouillons = () => { try {
+    const D = S.cur; const k = (location.hash || "").replace(/^#\/?/, "").split("/")[0]; if (!D || !APP.PAGES_VALIDEES.includes(k)) return "";
+    const B = Object.values(D.pieces || {}).filter(p => p && !p._del && p.statut !== "valide" && p.date >= D.exoDebut && p.date <= D.exoFin); if (!B.length) return "";
+    const auto = B.filter(p => p.origine).length;
+    return `<div class="banner warn avis-brouillons">${B.length} écriture(s) de l'exercice en brouillon${auto ? ", dont " + auto + " générée(s) par les opérations (factures, règlements, paie, espaces métier…)" : ""} : elles ne sont pas encore reprises ici. <a href="#/bro">Validez-les dans Comptabilité › Brouillons</a> pour qu'elles entrent dans la balance, les états financiers et les déclarations.</div>`;
+  } catch (e) { return ""; } };
   APP.action = async (fn) => { const t = S.cur ? { dossier: S.cur.id, le: Date.now() } : null; if (t) APP._attentes.add(t); try { const r = await fn(); return r; } catch (e) { console.error(e); U.toast(e.message, "err"); } finally { APP._attentes.delete(t); } };
 
   // ---------- recherche globale ----------

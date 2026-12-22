@@ -147,7 +147,7 @@
     for (const p of Object.values(d.pieces || {})) {
       if (p._del) continue;
       if (p.statut !== "valide" && !opt.brouillons) continue;
-      p.lignes.forEach((l, i) => out.push({ piece: p, pid: p.id, num: p.num, jrn: p.jrn, date: p.date, compte: l.compte, tiers: l.tiers || "", lib: l.lib || p.lib, d: E.num(l.d), c: E.num(l.c), lettre: l.lettre || "", proj: l.proj || "", lb: l.lb || "", ana: l.ana || "", i }));
+      p.lignes.forEach((l, i) => out.push({ piece: p, pid: p.id, num: p.num, jrn: p.jrn, date: p.date, compte: l.compte, tiers: l.tiers || "", lib: l.lib || p.lib, d: E.num(l.d), c: E.num(l.c), lettre: l.lettre || "", proj: l.proj || "", lb: l.lb || "", ana: l.ana || "", ...(l.act ? { act: l.act } : {}), i }));
     }
     out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.num < b.num ? -1 : a.num > b.num ? 1 : a.i - b.i));
     return out;
@@ -379,18 +379,21 @@
   // ---------- taxes ----------
   E.taxes = d => Object.values(d.taxes || {}).filter(t => !t._del && t.statut !== "Inactif");
   E.tauxTVA = (d, sens) => { const s = new Set(); for (const t of E.taxes(d)) if (t.type === "TVA" && (!sens || t.sens === sens)) s.add(E.round(t.taux * 100, 4)); return [...s].sort((a, b) => b - a); };
-  E.tvaDefaut = d => { const r = E.tauxTVA(d, "Vente"); return r.length ? r[0] : 0; };
+  E.tvaDefaut = d => { if (d && d.fiscal && d.fiscal.assujettiTVA === false) return 0; const r = E.tauxTVA(d, "Vente"); return r.length ? r[0] : 0; }; // entreprise non assujettie (TPS, exonérée) : pas de TVA facturée
   E.tauxAIB = d => { const s = new Set(); for (const t of E.taxes(d)) if (String(t.type).toUpperCase() === "AIB") s.add(E.round(t.taux * 100, 4)); return [...s].sort((a, b) => a - b); };
   E.compteTVA = (d, typ, rate) => { const sens = typ === "V" ? "Vente" : "Achat"; for (const t of E.taxes(d)) if (t.type === "TVA" && t.sens === sens && Math.abs(t.taux * 100 - rate) < 1e-4 && t.compte) return t.compte; return E.liaison(d, typ === "V" ? 3 : 6); };
 
   // ---------- factures ----------
   E.ligneHT = (l, dec) => E.round(E.num(l.qte) * E.num(l.pu) * (1 - E.num(l.remise) / 100), dec);
+  E.ligneTaxeEtat = (d, f, l) => { const c = String(l.compte || (l.article && d.articles && d.articles[l.article] && (f.type === "A" ? d.articles[l.article].cAchat : d.articles[l.article].cVente)) || ""); return /^44/.test(c) && !/^44[35]/.test(c); };
   E.facTotaux = (d, f) => {
     const dec = E.facEnDevise(d, f) ? E.decDevise(f.devise) : E.dec(d); let ht = 0; const tv = {};
-    for (const l of f.lignes || []) { const h = E.ligneHT(l, dec); ht += h; const r = l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva); tv[r] = (tv[r] || 0) + h; }
+    // base de l'AIB : la valeur de l'opération, sans les taxes recouvrées pour l'État (taxe spécifique, taxe de séjour : comptes 44 hors TVA)
+    let baseAib = 0;
+    for (const l of f.lignes || []) { const h = E.ligneHT(l, dec); ht += h; const r = l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva); tv[r] = (tv[r] || 0) + h; if (!E.ligneTaxeEtat(d, f, l)) baseAib += h; }
     let tva = 0; const vent = [];
     for (const r of Object.keys(tv)) { const m = E.round(tv[r] * r / 100, dec); tva += m; vent.push({ taux: +r, base: tv[r], montant: m }); }
-    const ttc = ht + tva; const aib = E.round(ht * E.num(f.aib) / 100, dec);
+    const ttc = ht + tva; const aib = E.round(baseAib * E.num(f.aib) / 100, dec);
     return { ht: E.round(ht, dec), tva: E.round(tva, dec), ttc: E.round(ttc, dec), aib, net: E.round(ttc + aib, dec), vent };
   };
   // ---------- devises ----------
@@ -446,10 +449,10 @@
     const enDev = E.facEnDevise(d, f), k = E.facTaux(d, f);
     const t = E.facLocal(d, f), av = f.nature === "AV", L = [], tiers = d.tiers[f.tiers];
     const lib = (av ? "Avoir " : "Facture ") + f.num + " " + (tiers ? tiers.nom : "") + (enDev ? " · " + E.fmt(t.dev.net, E.decDevise(f.devise)) + " " + f.devise + " à " + E.fmt(k, 6).replace(/[.,]?0+$/, "") : "");
-    const add = (compte, td, tc, tr) => { if (E.round(td, 6) || E.round(tc, 6)) L.push({ compte, tiers: tr || "", lib, d: E.round(td, 6), c: E.round(tc, 6), ...(f.section && /^[678]/.test(compte) ? { ana: f.section } : {}) }); };
+    const add = (compte, td, tc, tr, sec) => { const an = sec || f.section; if (E.round(td, 6) || E.round(tc, 6)) L.push({ compte, tiers: tr || "", lib, d: E.round(td, 6), c: E.round(tc, 6), ...(an && /^[678]/.test(compte) ? { ana: an } : {}) }); };
     const htCompte = l => (l.compte) || (l.article && d.articles[l.article] && (f.type === "V" ? d.articles[l.article].cVente : d.articles[l.article].cAchat)) || E.liaison(d, f.type === "V" ? 2 : 5);
     const htParCompte = {}; const dec = E.dec(d);
-    for (const l of f.lignes) { const c = htCompte(l); htParCompte[c] = (htParCompte[c] || 0) + E.ligneHT(l, enDev ? 6 : dec); }
+    for (const l of f.lignes) { const c = htCompte(l) + (l.section ? "|" + l.section : ""); htParCompte[c] = (htParCompte[c] || 0) + E.ligneHT(l, enDev ? 6 : dec); }
     if (enDev) { // conversion des montants HT par compte, l'écart d'arrondi est porté sur le plus gros compte pour retomber sur le HT converti
       const ks = Object.keys(htParCompte); let tot = 0; for (const c of ks) { htParCompte[c] = E.round(htParCompte[c] * k, dec); tot += htParCompte[c]; }
       const big = ks.sort((a, b) => htParCompte[b] - htParCompte[a])[0]; if (big) htParCompte[big] = E.round(htParCompte[big] + t.ht - tot, dec);
@@ -458,12 +461,12 @@
     if (f.type === "V") {
       const cc = E.tiersCompte(d, f.tiers, E.liaison(d, 1));
       av ? add(cc, 0, t.net, f.tiers) : add(cc, t.net, 0, f.tiers);
-      for (const c in htParCompte) av ? add(c, htParCompte[c], 0) : add(c, 0, htParCompte[c]);
+      for (const k in htParCompte) { const [c, sec] = k.split("|"); av ? add(c, htParCompte[k], 0, "", sec) : add(c, 0, htParCompte[k], "", sec); }
       for (const v of t.vent) if (v.montant) { const c = E.compteTVA(d, "V", v.taux); av ? add(c, v.montant, 0) : add(c, 0, v.montant); }
       if (ab > 0) av ? add(E.liaison(d, 19), ab, 0) : add(E.liaison(d, 19), 0, ab);
       else if (ab < 0) av ? add(E.liaison(d, 20), 0, -ab) : add(E.liaison(d, 20), -ab, 0);
     } else {
-      for (const c in htParCompte) av ? add(c, 0, htParCompte[c]) : add(c, htParCompte[c], 0);
+      for (const k in htParCompte) { const [c, sec] = k.split("|"); av ? add(c, 0, htParCompte[k], "", sec) : add(c, htParCompte[k], 0, "", sec); }
       for (const v of t.vent) if (v.montant) { const c = E.compteTVA(d, "A", v.taux); av ? add(c, 0, v.montant) : add(c, v.montant, 0); }
       if (ab > 0) av ? add(E.liaison(d, 20), 0, ab) : add(E.liaison(d, 20), ab, 0);
       else if (ab < 0) av ? add(E.liaison(d, 19), -ab, 0) : add(E.liaison(d, 19), 0, -ab);
@@ -591,7 +594,8 @@
   //  - autres règlements non lettrés : même montant d'abord, puis pièces les plus anciennes.
   E.postesOuverts = (d, id, date) => {
     date = date || d.exoFin; const t = (d.tiers || {})[id] || {}; const r2 = x => E.round(x, 2);
-    const tout = E.lignesPour(d, date).filter(l => l.tiers === id && l.date <= date);
+    // gestion courante des tiers (règlements, lettrage) : les écritures en brouillon issues des opérations comptent déjà
+    const cl = E.clotureAvant(d, date); const tout = E.lignes(d, { brouillons: true }).filter(l => (!cl || l.date > cl) && l.tiers === id && l.date <= date);
     const grp = {}; for (const l of tout) if (l.lettre) { const k = l.compte + "|" + l.lettre; grp[k] = (grp[k] || 0) + l.d - l.c; }
     const ls = tout.filter(l => !l.lettre || Math.abs(grp[l.compte + "|" + l.lettre]) >= 0.005).map(l => ({ l, m: r2(l.d - l.c) })).filter(x => x.m);
     const solde = r2(ls.reduce((s, x) => s + x.m, 0)); if (Math.abs(solde) < 0.005) return { solde: 0, sens: "", postes: [] };

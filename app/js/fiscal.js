@@ -19,7 +19,9 @@
   F.taxesPatronales = d => { const p = F.params(d); const pr = F.profil(d); const L = Array.isArray((d.fiscal || {}).employeur) ? d.fiscal.employeur : ((pr && pr.paie.employeur) || []);
     // comptes du profil exprimés en SYSCOHADA : dans un autre plan, on prend les comptes de liaison du dossier (charges sociales patronales, État impôts sur salaires)
     const adapter = x => ["SYSCOHADA", "SYCEBNL"].includes(d.ref || "SYSCOHADA") && d.plan && d.plan[x.compteCharge] || (d.ref || "SYSCOHADA") === "SYSCOHADA" || !d.plan ? x : { ...x, compteCharge: d.plan[x.compteCharge] ? x.compteCharge : E.liaison(d, 21), compteDette: d.plan[x.compteDette] ? x.compteDette : E.liaison(d, 18) };
-    return L.filter(x => x && x.actif !== false).map(x => x.code === "VPS" ? { ...x, taux: p.vps, compteCharge: p.chargeVPS || x.compteCharge, compteDette: p.compteVPS || x.compteDette } : x).map(adapter).filter(x => E.num(x.taux) > 0); };
+    // entreprise à la TPS (Bénin) : la TPS est libératoire du versement patronal sur salaires (CGI art. 178 et 191)
+    const tps = d.pays === "BJ" && /TPS/i.test((d.fiscal || {}).regime || "");
+    return L.filter(x => x && x.actif !== false && !(tps && x.code === "VPS")).map(x => x.code === "VPS" ? { ...x, taux: p.vps, compteCharge: p.chargeVPS || x.compteCharge, compteDette: p.compteVPS || x.compteDette } : x).map(adapter).filter(x => E.num(x.taux) > 0); };
   // libellés des déclarations selon le pays
   F.libelles = d => { const pr = F.profil(d) || {}; const pa = pr.paie || {}; const pat = F.taxesPatronales(d).map(x => x.code);
     return { TVA: (pr.tva && pr.tva.lib) || "TVA", AIB: pr.retenueAchats === null ? "" : ((pr.retenueAchats && pr.retenueAchats.lib) || "AIB").split(/[ (]/)[0], SAL: [pa.impot || "ITS", ...((E.retenuesSalariales(d) || []).filter(r => r.actif !== false).map(r => r.code)), ...pat].join(" · "), CNSS: ((pa.social || {}).org) || "CNSS", impot: pa.impot || "ITS" }; };

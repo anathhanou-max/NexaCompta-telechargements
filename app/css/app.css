@@ -312,3 +312,11 @@ header{padding-top:env(safe-area-inset-top)}
 @media (max-width:1100px){.card.metier .kpis{grid-template-columns:repeat(3,1fr)}}
 .base-legale{font-size:12px;color:var(--mut);margin:-4px 0 10px}.base-legale a{color:var(--blue);text-decoration:none;border-bottom:1px dotted}
 #scanvue img{cursor:zoom-in}
+/* menu « ⋯ » des lignes de tableau */
+.t th.mnu,.t td.mnu{width:40px;text-align:center;padding-left:2px;padding-right:2px}
+.kebab{border:1px solid transparent;background:none;border-radius:6px;width:30px;height:28px;font-size:18px;line-height:1;cursor:pointer;color:var(--mut,#5b6675)}
+.kebab:hover,.kebab:focus-visible{background:var(--soft,#eef2f7);border-color:var(--line,#d9e0e8);color:inherit}
+.menu-dd{position:fixed;z-index:9999;min-width:220px;background:var(--card,#fff);border:1px solid var(--line,#d9e0e8);border-radius:10px;box-shadow:0 10px 30px rgba(15,42,74,.18);padding:6px;display:flex;flex-direction:column}
+.menu-dd button{background:none;border:0;text-align:left;padding:9px 12px;border-radius:7px;font:inherit;cursor:pointer;color:inherit}
+.menu-dd button:hover,.menu-dd button:focus-visible{background:var(--soft,#eef2f7);outline:none}
+.menu-dd button.danger{color:#b91c1c}

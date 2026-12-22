@@ -22,7 +22,7 @@
     const ouverts = all.filter(f => f.nature === "FAC" && f.statut === "Comptabilisée"); const reste = ouverts.reduce((s, f) => s + resteL(f), 0); const retard = ouverts.filter(f => E.facStatut(D, f) === "En retard");
     const lib = type === "V" ? "Ventes" : "Achats";
     const btns = tab === 2 ? [U.btn("+ Nouveau devis", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Transformer en facture", "sec", "tofac"), U.btn("Envoyer", "sec", "send"), U.btn("Imprimer", "sec", "print"), U.btn("Supprimer", "dan", "del")]
-      : [U.btn(tab === 1 ? "+ Nouvel avoir" : "+ Nouvelle facture", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Comptabiliser", "sec", "post"), ...(type === "V" && window.EMECEF && EMECEF.actif(D) ? [U.btn("Normaliser (DGI)", "sec", "fne")] : []), U.btn("Décomptabiliser", "sec", "unpost"), U.btn(type === "V" ? "Encaisser" : "Payer", "sec", "pay"), ...(type === "V" ? [U.btn("Envoyer (WhatsApp / e-mail)", "sec", "send"), U.btn("Relancer", "sec", "relance")] : []), ...(tab === 0 ? [U.btn("Répéter chaque mois", "sec", "rep")] : []), U.btn("Imprimer", "sec", "print"), U.btn("Supprimer", "dan", "del"), U.btn("Balance âgée", "ghost", "agee"), ...(all.some(f => E.facEnDevise(D, f)) ? [U.btn("Écarts de conversion (clôture)", "ghost", "conv")] : [])];
+      : [U.btn(tab === 1 ? "+ Nouvel avoir" : "+ Nouvelle facture", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Valider et comptabiliser", "sec", "post"), ...(type === "V" && window.EMECEF && EMECEF.actif(D) ? [U.btn("Normaliser (DGI)", "sec", "fne")] : []), U.btn("Décomptabiliser", "sec", "unpost"), U.btn(type === "V" ? "Encaisser" : "Payer", "sec", "pay"), ...(type === "V" ? [U.btn("Envoyer (WhatsApp / e-mail)", "sec", "send"), U.btn("Relancer", "sec", "relance")] : []), ...(tab === 0 ? [U.btn("Répéter chaque mois", "sec", "rep")] : []), U.btn("Imprimer", "sec", "print"), U.btn("Supprimer", "dan", "del"), U.btn("Balance âgée", "ghost", "agee"), ...(all.some(f => E.facEnDevise(D, f)) ? [U.btn("Écarts de conversion (clôture)", "ghost", "conv")] : [])];
     host.innerHTML = A.entete(lib, type === "V" ? "Factures, avoirs et devis clients" : "Factures et avoirs fournisseurs", "") +
       `<div class="tabs">${tabs.map((t, i) => `<button class="${i === tab ? "on" : ""}" data-tab="${i}">${t[0]} (${all.filter(t[1]).length})</button>`).join("")}</div>
       <div class="kpis"><div class="card kpi"><small>${type === "V" ? "Chiffre d'affaires du mois" : "Achats du mois"}</small><b>${U.m(ca)}</b><span>HT, ${mois}</span></div><div class="card kpi"><small>${type === "V" ? "Reste à encaisser" : "Reste à payer"}</small><b class="o">${U.m(reste)}</b><span>${ouverts.filter(f => E.facReste(D, f) > 0.005).length} facture(s)</span></div><div class="card kpi"><small>En retard</small><b class="r">${U.m(retard.reduce((s, f) => s + resteL(f), 0))}</b><span>${retard.length} facture(s) échue(s)</span></div><div class="card kpi"><small>Brouillons</small><b>${all.filter(f => f.nature !== "DV" && f.statut !== "Comptabilisée").length}</b><span>à comptabiliser</span></div></div>
@@ -31,27 +31,23 @@
       chips: tab === 2 ? null : [{ t: "Toutes" }, { t: "Brouillons", f: r => r.st === "Brouillon" }, { t: "Non réglées", f: r => ["Non réglée", "Partielle", "En retard"].includes(r.st) }, { t: "En retard", f: r => r.st === "En retard" }],
       cols: [{ k: "num", t: "N°", mono: 1 }, { k: "date", t: "Date", f: r => U.d(r.date) }, { k: "tiers", t: type === "V" ? "Client" : "Fournisseur" }, { k: "objet", t: "Objet" }, { k: "ht", t: "HT", al: "r", f: r => U.m(r.ht) }, { k: "tva", t: "TVA", al: "r", f: r => U.m(r.tva) }, { k: "net", t: "Net à payer", al: "r", f: r => U.m(r.net) }, ...(all.some(f => E.facEnDevise(D, f)) ? [{ k: "dev", t: "En devise", al: "r" }] : []), { k: "reste", t: "Reste dû", al: "r", f: r => r.reste == null ? "" : U.m(r.reste) }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }],
       foot: rs => ["", "", "", "Total", U.m(rs.reduce((s, r) => s + r.ht, 0)), U.m(rs.reduce((s, r) => s + r.tva, 0)), U.m(rs.reduce((s, r) => s + r.net, 0)), ...(all.some(f => E.facEnDevise(D, f)) ? [""] : []), U.m(rs.reduce((s, r) => s + (r.reste || 0), 0)), ""],
-      onOpen: id => P.facForm(type, id), sel: args[0] });
+      onOpen: id => P.facForm(type, id), sel: args[0],
+      menu: r => { const f = D.factures[r.id]; if (!f) return []; const fne = type === "V" && window.EMECEF && ["FAC", "AV"].includes(f.nature); const norm = fne && EMECEF.normalisee(f);
+        return [["Imprimer", "print"], ["Enregistrer en PDF", "pdf"], fne && !norm && EMECEF.actif(D) ? ["Normaliser (DGI)" + (f.statut !== "Comptabilisée" ? " et comptabiliser" : ""), "post"] : null,
+          f.nature !== "DV" && f.statut !== "Comptabilisée" && !(fne && EMECEF.actif(D)) ? ["Valider et comptabiliser", "post"] : null, [norm ? "Consulter" : "Modifier", "edit"],
+          f.nature !== "DV" && f.statut === "Comptabilisée" ? [type === "V" ? "Encaisser" : "Payer", "pay"] : null, type === "V" ? ["Envoyer (WhatsApp / e-mail)", "send"] : null]; },
+      onMenu: (a, id) => { T.st.sel = new Set([id]); T.render(); agir(a); } });
     host.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { P._facTab[type] = +b.dataset.tab; A.route(); });
     if (args[0] && D.factures[args[0]]) setTimeout(() => P.facForm(type, args[0]), 50);
-    host.querySelector(".tbtns.left").onclick = e => A.action(async () => {
-      const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+    const agir = a => A.action(async () => {
+      if (!a) return;
       if (a === "new") return P.facForm(type, null, ["FAC", "AV", "DV"][tab]);
       if (a === "conv") return P.ecartsConversion();
       if (a === "agee") return P.balanceAgee(type === "V" ? "C" : "F");
       const id = T.one(); if (!id) throw new Error("Sélectionnez un document."); const f = D.factures[id];
       if (a === "edit") { if (window.EMECEF && EMECEF.normalisee(f)) U.toast("Facture normalisée : consultation seule. Corrigez-la par un avoir.", "info"); return P.facForm(type, id); }
-      if (a === "post" || a === "fne") {
-        // Bénin : la facture de vente est normalisée (e-MECeF) au moment où elle est émise
-        if (window.EMECEF && EMECEF.actif(D) && type === "V" && ["FAC", "AV"].includes(f.nature) && !EMECEF.normalisee(f)) {
-          if (f.statut !== "Comptabilisée" && (!f.tiers || !D.tiers[f.tiers])) throw new Error("Choisissez un tiers.");
-          const v = await U.modal({ title: "Normaliser " + f.num + " (e-MECeF)", sub: "La facture est transmise à la DGI, qui attribue le code MECeF et le QR code", w: 460, fields: [{ k: "pay", l: "Mode de paiement", t: "sel", o: EMECEF.PAIEMENTS.map(x => ({ v: x[0], t: x[1] })), v: f.mecefPaiement || "ESPECES", w: "full" }], ok: "Normaliser" + (f.statut !== "Comptabilisée" ? " et comptabiliser" : "") });
-          if (!v) return;
-          const r = await EMECEF.normaliserOuAttendre(f, v.pay); U.toast(r.ok ? "Facture normalisée : " + r.f.mecef.code : r.message, r.ok ? undefined : "info");
-        } else if (a === "fne") throw new Error(window.EMECEF && EMECEF.normalisee(f) ? "Facture déjà normalisée." : "Facture normalisée non activée (Ventes et achats › Facture normalisée).");
-        if (D.factures[f.id].statut !== "Comptabilisée") P.facPoster(D.factures[f.id]);
-        A.refresh();
-      }
+      if (a === "post" || a === "fne") { if (a === "fne" && !(window.EMECEF && EMECEF.actif(D))) throw new Error("Facture normalisée non activée (Ventes et achats › Facture normalisée)."); if (a === "fne" && EMECEF.normalisee(f)) throw new Error("Facture déjà normalisée."); await P.facValider(f); A.refresh(); }
+      if (a === "pdf") { const nom = (NATURE[f.nature || "FAC"] + " " + (f.num || "brouillon")).replace(/[^\w\- ]+/g, "_") + ".pdf"; return U.enregistrerBlob(ENVOI.facPDF(f), nom); }
       if (a === "unpost") { if (window.EMECEF && EMECEF.normalisee(f)) throw new Error("Facture normalisée par la DGI : elle ne peut plus être décomptabilisée. Établissez une facture d'avoir."); await P.facDepost(f); A.refresh(); }
       if (a === "pay") { if (f.statut !== "Comptabilisée") throw new Error("Comptabilisez d'abord la facture."); P.regForm(type === "V" ? (f.nature === "AV" ? "Décaissement" : "Encaissement") : (f.nature === "AV" ? "Encaissement" : "Décaissement"), null, f); }
       if (a === "rep") return P.repForm("facture", f);
@@ -61,6 +57,7 @@
       if (a === "tofac") { if (f.statut === "Transformé") throw new Error("Devis déjà transformé."); const nf = JSON.parse(JSON.stringify(f)); delete nf.id; delete nf._u; delete nf._c; nf.nature = "FAC"; nf.num = S.prochainNumero("FV", "FV-"); nf.numLe = Date.now(); nf.statut = "Brouillon"; nf.date = dateDefaut(); nf.echeance = E.addDays(nf.date, 30); nf.devis = f.id; S.put("factures", nf); S.put("factures", { ...f, statut: "Transformé" }); U.toast("Facture " + nf.num + " créée depuis le devis."); P._facTab.V = 0; A.refresh(); }
       if (a === "del") { if (window.EMECEF && EMECEF.normalisee(f)) throw new Error("Facture normalisée : elle ne peut pas être supprimée (archivage légal). Établissez un avoir."); if (f.statut === "Comptabilisée") throw new Error("Document comptabilisé : décomptabilisez-le avant de le supprimer."); if (!(await U.confirm("Supprimer " + NATURE[f.nature].toLowerCase() + " " + f.num + " ?", "Supprimer", true))) return; S.del("factures", id); A.refresh(); }
     });
+    host.querySelector(".tbtns.left").onclick = e => agir(e.target.closest("[data-act]")?.dataset.act);
   } });
   P.ven = facPage("V"); P.ach = facPage("A");
 
@@ -99,7 +96,7 @@
     const titre = (old ? "" : nouv) + NATURE[f.nature].toLowerCase() + (type === "V" ? " de vente" : " d'achat");
     await U.modal({ title: titre.charAt(0).toUpperCase() + titre.slice(1) + (old ? " " + old.num : ""), sub: old ? E.facStatut(D, old) + (old.piece && D.pieces[old.piece] ? " · pièce " + D.pieces[old.piece].num : "") : "Brouillon", w: 1100, fields: head, after: html,
       left: U.btn("Imprimer / PDF", "ghost", "print") + (old && type === "V" ? U.btn("Envoyer", "ghost", "send") : ""),
-      btns: ro ? [["Fermer", "pri", "cancel"]] : [["Annuler", "sec", "cancel"], ["Enregistrer", "sec", "ok"], ...(f.nature !== "DV" && A.peutValider() ? [["Enregistrer et comptabiliser", "pri", "okpost"]] : [])],
+      btns: ro ? [["Fermer", "pri", "cancel"]] : [["Annuler", "sec", "cancel"], ["Enregistrer", "sec", "ok"], ...(f.nature !== "DV" && A.peutValider() ? [[window.EMECEF && EMECEF.actif(D) && type === "V" && f.nature !== "DV" ? "Valider (normaliser) et comptabiliser" : "Valider et comptabiliser", "pri", "okpost"]] : [])],
       onOpen: md => {
         const tb = md.querySelector("#fl");
         const redraw = () => { tb.innerHTML = linesHtml(); md.querySelector("#tot").innerHTML = totHtml(); };
@@ -140,7 +137,7 @@
         for (const [i, l] of f.lignes.entries()) { if (!(l.des || "").trim()) return "Ligne " + (i + 1) + " : désignation manquante."; if (!(E.num(l.qte) > 0)) return "Ligne " + (i + 1) + " : quantité invalide (nombre supérieur à 0)."; if (E.num(l.pu) < 0) return "Ligne " + (i + 1) + " : prix invalide."; if (E.num(l.remise) < 0 || E.num(l.remise) > 100) return "Ligne " + (i + 1) + " : remise entre 0 et 100."; if (l.tva !== "" && l.tva != null && (E.num(l.tva) < 0 || E.num(l.tva) > 100)) return "Ligne " + (i + 1) + " : TVA entre 0 et 100."; }
         if (!f.num) { f.num = P.facNumero(type, f.nature); f.numLe = Date.now(); }
         const saved = S.put("factures", f);
-        if (act === "okpost") { try { P.facPoster(saved); } catch (e) { U.toast("Enregistré en brouillon, mais : " + e.message, "err"); } }
+        if (act === "okpost") setTimeout(() => P.facValider(S.cur.factures[saved.id] || saved).then(() => A.refresh()).catch(e => U.toast("Enregistré en brouillon, mais : " + e.message, "err")), 30);
         else U.toast(NATURE[f.nature] + " " + f.num + " enregistré(e).");
         setTimeout(A.refresh, 10); return true;
       } });
@@ -190,6 +187,18 @@
     if (pc) S.del("pieces", pc.id);
     S.vals("mouvements").filter(m => m.origine === f.id).forEach(m => S.del("mouvements", m.id));
     S.put("factures", { ...f, statut: "Brouillon", piece: "" }); U.toast("Document remis en brouillon.");
+  };
+  // valider une facture : au Bénin, une facture de vente ou un avoir est normalisé par la DGI (e-MECeF) au moment où il est émis, puis comptabilisé
+  P.facValider = async (f) => {
+    const D = d(); const type = f.type;
+    if (window.EMECEF && EMECEF.actif(D) && type === "V" && ["FAC", "AV"].includes(f.nature) && !EMECEF.normalisee(f)) {
+      if (!f.tiers || !D.tiers[f.tiers]) throw new Error("Choisissez un client.");
+      const v = await U.modal({ title: "Normaliser " + f.num + " (e-MECeF)", sub: "La facture est transmise à la DGI, qui attribue le code MECeF et le QR code", w: 460, fields: [{ k: "pay", l: "Mode de paiement", t: "sel", o: EMECEF.PAIEMENTS.map(x => ({ v: x[0], t: x[1] })), v: f.mecefPaiement || "ESPECES", w: "full" }], ok: "Normaliser" + (f.statut !== "Comptabilisée" ? " et comptabiliser" : "") });
+      if (!v) return false;
+      const r = await EMECEF.normaliserOuAttendre(f, v.pay); U.toast(r.ok ? "Facture normalisée : " + r.f.mecef.code : r.message, r.ok ? undefined : "info");
+    }
+    if (D.factures[f.id] && D.factures[f.id].statut !== "Comptabilisée" && f.nature !== "DV") P.facPoster(D.factures[f.id]);
+    return true;
   };
   P.facImprimer = (f) => {
     const D = d(); const t = E.facTotaux(D, f); const ti = D.tiers[f.tiers] || {}; const pi = U.paysInfo(D.pays);

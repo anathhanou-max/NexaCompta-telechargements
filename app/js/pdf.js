@@ -73,6 +73,15 @@
     y += 6; if (y > H - 150) { pied(); d.page(); y = 60; }
     for (const t of o.totaux || []) { if (t[2]) d.rect(R - 230, y - 12, 230, 20, { fond: "#e8effc" }); d.texte(R - 220, y + 1, t[0], { taille: t[2] ? 10.5 : 9.5, gras: !!t[2] }); d.texte(R - 8, y + 1, t[1], { taille: t[2] ? 10.5 : 9.5, gras: !!t[2], align: "droite" }); y += t[2] ? 22 : 15; }
     if (o.mention) { y += 6; for (const l of d.couper(o.mention, tw, 9)) { d.texte(M, y, l, { taille: 9, couleur: "#4a5561" }); y += 12; } }
+    // facture normalisée : récapitulatif de l'e-MCF, QR code et éléments de sécurité de la DGI
+    if (o.securite) { const S = o.securite; const Q = S.qr || []; const tq = Q.length ? Math.min(110, Q.length * 3) : 0; const hb = Math.max(tq + 20, 22 + (S.lignes || []).length * 13);
+      if (S.recap && S.recap.length) { y += 8; if (y > H - 80 - S.recap.length * 14) { pied(); d.page(); y = 60; } d.texte(R - 300, y, "Récapitulatif de la facture normalisée", { taille: 9, gras: true }); y += 14;
+        for (const r of S.recap) { d.texte(R - 300, y, r[0], { taille: 9, gras: !!r[2] }); d.texte(R - 8, y, r[1], { taille: 9, gras: !!r[2], align: "droite" }); y += 13; } }
+      y += 10; if (y + hb > H - 50) { pied(); d.page(); y = 60; }
+      d.rect(M, y, tw, hb, { fond: "#f5f7fa" });
+      if (tq) { const m = tq / Q.length; for (let i = 0; i < Q.length; i++) for (let j = 0; j < Q.length; j++) if (Q[i][j]) d.rect(M + 10 + j * m, y + 10 + i * m, m + 0.05, m + 0.05, { fond: "#000000" }); }
+      let yy = y + 18; for (const [k, l] of (S.lignes || []).entries()) { d.texte(M + 20 + tq, yy, l, { taille: k ? 9 : 10, gras: !k }); yy += 13; }
+      y += hb + 6; }
     if (o.notes) { y += 10; for (const l of d.couper(o.notes, tw, 9)) { if (y > H - 70) { pied(); d.page(); y = 60; } d.texte(M, y, l, { taille: 9 }); y += 12; } }
     pied(); return d.blob();
   };

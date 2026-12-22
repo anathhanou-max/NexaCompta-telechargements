@@ -388,9 +388,15 @@
   E.ligneTaxeEtat = (d, f, l) => { const c = String(l.compte || (l.article && d.articles && d.articles[l.article] && (f.type === "A" ? d.articles[l.article].cAchat : d.articles[l.article].cVente)) || ""); return /^44/.test(c) && !/^44[35]/.test(c); };
   E.facTotaux = (d, f) => {
     const dec = E.facEnDevise(d, f) ? E.decDevise(f.devise) : E.dec(d); let ht = 0; const tv = {};
-    // base de l'AIB : la valeur de l'opération, sans les taxes recouvrées pour l'État (taxe spécifique, taxe de séjour : comptes 44 hors TVA)
-    let baseAib = 0;
-    for (const l of f.lignes || []) { const h = E.ligneHT(l, dec); ht += h; const r = l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva); tv[r] = (tv[r] || 0) + h; if (!E.ligneTaxeEtat(d, f, l)) baseAib += h; }
+    // taxe spécifique ou taxe de séjour (compte 44 hors TVA) : comme le calcule l'e-MCF de la DGI, elle suit l'article qui la précède
+    // (le premier article si elle est en tête) : soumise à la TVA de cet article (CGI : la base de la TVA comprend les autres impôts et taxes)
+    // et comprise dans la base de l'AIB (valeur hors TVA de l'opération)
+    const L = f.lignes || []; const taux = l => l.exonere ? 0 : l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva);
+    const art = L.find(l => !E.ligneTaxeEtat(d, f, l)); let prec = art ? taux(art) : null;
+    for (const l of L) { const h = E.ligneHT(l, dec); ht += h; let r;
+      if (E.ligneTaxeEtat(d, f, l)) r = prec == null ? taux(l) : prec; else { r = taux(l); prec = r; }
+      tv[r] = (tv[r] || 0) + h; }
+    const baseAib = ht;
     let tva = 0; const vent = [];
     for (const r of Object.keys(tv)) { const m = E.round(tv[r] * r / 100, dec); tva += m; vent.push({ taux: +r, base: tv[r], montant: m }); }
     const ttc = ht + tva; const aib = E.round(baseAib * E.num(f.aib) / 100, dec);

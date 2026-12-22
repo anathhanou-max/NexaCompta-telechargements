@@ -145,6 +145,12 @@
     return Object.keys(ids).length;
   };
 
+  M.securitePDF = f => { if (!M.normalisee(f)) return null; const m = f.mecef, t = m.totaux || {}; const F = x => E.fmt(E.num(x), 0); const recap = [];
+    for (const g of ["A", "B", "C", "D", "E", "F"]) { const v = t["ta" + g.toLowerCase()]; if (!E.num(v)) continue; const hv = g === "B" ? [t.hab, t.vab] : g === "D" ? [t.had, t.vad] : null; recap.push(["Total " + M.GROUPES[g] + " [" + g + "]" + (hv ? " · HT " + F(hv[0]) + " · TVA " + F(hv[1]) : ""), F(v)]); }
+    if (E.num(t.ts)) recap.push(["Taxe spécifique (TS)", F(t.ts)]); if (E.num(t.aib)) recap.push(["AIB", F(t.aib)]); if (t.total != null) recap.push(["Total (e-MCF)", F(t.total), 1]);
+    let qr = []; try { qr = window.QR ? QR.matrice(m.qr || ("F;" + m.nim + ";" + m.code)) : []; } catch (e) {}
+    return { qr, recap, lignes: ["Facture normalisée (e-MECeF)" + (m.env === "test" ? " — TEST FACTURE, SANS VALEUR FISCALE" : ""), "Code MECeF/DGI : " + String(m.code).replace(/(.{4})(?=.)/g, "$1-"), "MECeF NIM : " + (m.nim || ""), "MECeF Compteurs : " + (m.compteurs || ""), "MECeF Heure : " + (m.dateHeure || ""), ...(m.reference ? ["Facture d'origine : " + String(m.reference).replace(/(.{4})(?=.)/g, "$1-")] : [])] }; };
+
   // page de paramètres et de suivi
   const P = window.PAGES;
   P.fne = { render(host) {
@@ -152,6 +158,7 @@
     const fac = S.vals("factures").filter(f => f.type === "V" && ["FAC", "AV"].includes(f.nature));
     host.innerHTML = A.entete("Facture normalisée (e-MECeF)", "DGI du Bénin : normalisation des factures de vente et des avoirs, code MECeF et QR code", "") +
       (D.pays !== "BJ" ? `<div class="banner info">La facture normalisée e-MECeF concerne les dossiers du Bénin. Ce dossier est en ${U.esc(U.paysInfo(D.pays)[1])}.</div>` : "") +
+      (D.pays === "BJ" && !M.actif(D) ? `<div class="banner warn"><b>La normalisation n'est pas activée pour ce dossier.</b> Cochez « Normaliser les factures de vente de ce dossier », puis cliquez sur Enregistrer. Sans cela, « Valider et comptabiliser » comptabilise la facture sans l'envoyer à la DGI (pas de code MECeF ni de QR code).</div>` : "") +
       `<div class="g2e"><div class="card form"><div class="ch">Paramètres</div><div class="fg">
         ${U.field({ k: "actif", l: "Normaliser les factures de vente de ce dossier", t: "chk", v: M.actif(D), ro: !proprio || D.pays !== "BJ" })}
         ${U.field({ k: "env", l: "Environnement", t: "sel", o: [{ v: "test", t: "Test (developper.impots.bj)" }].concat(M.homologation() ? [{ v: "prod", t: "Production (sygmef.impots.bj)" }] : []), v: "test", w: "half", ro: !proprio })}
@@ -165,9 +172,17 @@
       ${D.pays === "BJ" && !M.homologation() ? `<div class="card" style="margin-top:12px"><div class="ch">Auto-déclaration de SFE : les 20 cas de test de la DGI</div>
         <p class="sm">NexaCompta prépare les 20 factures de l'annexe 2 (vente, avoir, export, groupes A à E, taxe spécifique, AIB 1 % et 5 %, taxe de séjour), numérotées TEST-01 à TEST-20. Faites-le dans un dossier réservé aux tests, avec l'IFU déclaré à la DGI et l'environnement de test. Normalisez-les dans l'ordre (l'avoir TEST-06 référence TEST-05, TEST-18 référence TEST-16, TEST-20 référence TEST-19), imprimez chacune en PDF, puis vérifiez-la sur developper.impots.bj/sygmef-test/verification.</p>
         <div class="actions">${proprio && !fac.some(f => f.casTestDGI) ? U.btn("Préparer les 20 cas de test", "sec", "castest") : ""}${fac.some(f => f.casTestDGI) ? `<span class="mut sm">${fac.filter(f => f.casTestDGI && M.normalisee(f)).length} / 20 cas de test normalisés.</span>` : ""}</div></div>` : ""}
-      <div class="card tcard" style="margin-top:12px"><table class="t"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th class="r">Net</th><th>État</th><th>Code MECeF</th></tr></thead><tbody>${fac.sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 200).map(f => `<tr class="lnk" data-f="${U.esc(f.id)}"><td class="mono">${U.esc(f.num)}</td><td>${U.d(f.date)}</td><td>${U.esc((D.tiers[f.tiers] || {}).nom || f.tiers || "")}</td><td class="r">${U.m(E.facTotaux(D, f).net)}</td><td>${M.normalisee(f) ? U.pill("Validée") : M.enAttente(f) ? U.pill("À valider") : f.mecefEtat === "erreur" ? `<span title="${U.esc(f.mecefErreur || "")}">${U.pill("Écart")}</span>` : U.pill("Brouillon")}</td><td class="mono sm">${U.esc(f.mecef ? f.mecef.code : f.mecefErreur || "")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Aucune facture de vente.</td></tr>`}</tbody></table></div>`;
+      <div class="card tcard" style="margin-top:12px"><table class="t"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th class="r">Net</th><th>État</th><th>Code MECeF</th><th class="mnu"></th></tr></thead><tbody>${fac.sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 200).map(f => `<tr class="lnk" data-f="${U.esc(f.id)}"><td class="mono">${U.esc(f.num)}</td><td>${U.d(f.date)}</td><td>${U.esc((D.tiers[f.tiers] || {}).nom || f.tiers || "")}</td><td class="r">${U.m(E.facTotaux(D, f).net)}</td><td>${M.normalisee(f) ? U.pill("Normalisée") : M.enAttente(f) ? U.pill("En attente") : f.mecefEtat === "erreur" ? `<span title="${U.esc(f.mecefErreur || "")}">${U.pill("Erreur")}</span>` : f.statut === "Comptabilisée" ? U.pill("Non normalisée") : U.pill("Brouillon")}</td><td class="mono sm">${U.esc(f.mecef ? f.mecef.code : f.mecefErreur || "")}</td><td class="mnu"><button type="button" class="kebab" data-mnu="${U.esc(f.id)}" title="Actions" aria-label="Actions">⋯</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune facture de vente.</td></tr>`}</tbody></table></div>`;
     M.config(D).then(c => { const v = host.querySelector("[name=env]"); if (v && c.env) v.value = c.env; const j = host.querySelector("[name=jeton]"); if (j && c.jeton) j.placeholder = "•••••••• (enregistré)"; });
     host.onclick = e => A.action(async () => {
+      const k = e.target.closest("[data-mnu]");
+      if (k) { const f = D.factures[k.dataset.mnu]; if (!f) return; const P2 = window.PAGES;
+        return U.menuDeroulant(k, [!M.normalisee(f) && M.actif(D) ? ["Normaliser (DGI)" + (f.statut !== "Comptabilisée" ? " et comptabiliser" : ""), "fne"] : null, ["Imprimer", "print"], ["Enregistrer en PDF", "pdf"], ["Ouvrir la facture", "open"]].filter(Boolean),
+          act => A.action(async () => { const g = D.factures[f.id];
+            if (act === "fne") { await P2.facValider(g); return A.route(); }
+            if (act === "print") return P2.facImprimer(g);
+            if (act === "pdf") return U.enregistrerBlob(ENVOI.facPDF(g), ((g.nature === "AV" ? "Avoir " : "Facture ") + g.num).replace(/[^\w\- ]+/g, "_") + ".pdf");
+            if (act === "open") location.hash = "#/ven/" + g.id; })); }
       const r = e.target.closest("[data-f]"); if (r) { location.hash = "#/ven/" + r.dataset.f; return; }
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; const st = host.querySelector("#fnest");
       if (a === "save") { const v = U.formVals(host); if (v.env === "prod" && !M.homologation()) throw new Error(M.ERREUR_PROD); const c = await M.config(D); await S.ecrireCle("emecef_" + D.id, { env: v.env, jeton: v.jeton || c.jeton || "" }); S.setMeta({ emecef: { actif: !!v.actif, env: v.env } }); U.toast("Paramètres e-MECeF enregistrés."); return A.route(); }

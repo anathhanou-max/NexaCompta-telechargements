@@ -43,7 +43,8 @@
       return PDF.document({ ...N.entete(D), titre: nat, infos: [["N°", f.num || "(brouillon)"], ["Date", E.fdate(f.date)], [f.nature === "DV" ? "Valable jusqu'au" : "Échéance", E.fdate(f.echeance)]],
         tiers: { titre: f.type === "V" ? "CLIENT" : "FOURNISSEUR", lignes: [ti.nom || f.tiers, ti.adresse, ti.nif ? U.paysInfo(D.pays)[5] + " " + ti.nif : "", ti.tel] }, objet: f.objet ? "Objet : " + f.objet : "",
         colonnes: [{ t: "Désignation", l: 0.46 }, { t: "Qté", l: 0.08, d: 1 }, { t: "Prix unit. HT", l: 0.15, d: 1 }, { t: "Rem.", l: 0.07, d: 1 }, { t: "TVA", l: 0.07, d: 1 }, { t: "Montant HT", l: 0.17, d: 1 }],
-        lignes: f.lignes.map(l => [l.des || "", E.fmt(E.num(l.qte), 2).replace(/,00$/, ""), m(E.num(l.pu)), E.num(l.remise) ? E.num(l.remise) + " %" : "", (l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva)) + " %", m(E.ligneHT(l, dec))]),
+        securite: window.EMECEF && EMECEF.securitePDF ? EMECEF.securitePDF(f) : null,
+        lignes: f.lignes.map(l => [(l.des || "") + (window.EMECEF && EMECEF.normalisee(f) && !EMECEF.ligneTaxe(D, f, l) ? " (" + EMECEF.groupe(D, f, l) + ")" : ""), E.fmt(E.num(l.qte), 2).replace(/,00$/, ""), m(E.num(l.pu)), E.num(l.remise) ? E.num(l.remise) + " %" : "", (l.tva === "" || l.tva == null ? E.num(f.tvaDef) : E.num(l.tva)) + " %", m(E.ligneHT(l, dec))]),
         totaux: tot, mention: f.nature === "DV" ? "" : "Arrêté(e) le présent document à la somme de " + montantEnLettres(t.net, dev) + ".", notes: [f.notes, D.notesFacture].filter(Boolean).join("\n\n") });
     },
     regPDF: (r) => {

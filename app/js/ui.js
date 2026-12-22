@@ -18,7 +18,7 @@
   U.$ = (sel, root = document) => root.querySelector(sel);
   U.$$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   U.ico = (d, size = 18, c = "currentColor") => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
-  const PILL = { "Payée": "g", "Validée": "g", "Validé": "g", "valide": "g", "Comptabilisée": "g", "OK": "g", "Pointé": "g", "Actif": "g", "Disponible": "g", "Soldé": "g", "Équilibré": "g", "Accepté": "g", "Partielle": "o", "À valider": "o", "brouillon": "n", "Brouillon": "n", "Sous le seuil": "o", "Non pointé": "o", "Envoyé": "b", "Non réglée": "r", "En retard": "r", "Écart": "r", "Rupture": "r", "Cédée": "n", "Inactif": "n", "Expiré": "n", "Refusé": "r", "Conflit": "r", "Transformé": "b" };
+  const PILL = { "Normalisée": "g", "Non normalisée": "o", "En attente": "o", "Erreur": "r", "Payée": "g", "Validée": "g", "Validé": "g", "valide": "g", "Comptabilisée": "g", "OK": "g", "Pointé": "g", "Actif": "g", "Disponible": "g", "Soldé": "g", "Équilibré": "g", "Accepté": "g", "Partielle": "o", "À valider": "o", "brouillon": "n", "Brouillon": "n", "Sous le seuil": "o", "Non pointé": "o", "Envoyé": "b", "Non réglée": "r", "En retard": "r", "Écart": "r", "Rupture": "r", "Cédée": "n", "Inactif": "n", "Expiré": "n", "Refusé": "r", "Conflit": "r", "Transformé": "b" };
   const PILL_TXT = { valide: "Validée", brouillon: "Brouillon" };
   U.pill = s => `<span class="pill p${PILL[s] || "n"}">${U.esc(PILL_TXT[s] || s)}</span>`;
   U.btn = (t, k = "sec", act = "", extra = "") => `<button class="b ${k}" ${act ? `data-act="${act}"` : ""} ${extra}>${t}</button>`;
@@ -150,6 +150,19 @@
 
   // ---------- tableau ----------
   // cfg: {cols:[{k,t,al,f(row)->html, s(row)->sortValue, w}], rows, key, sel, onSel, onOpen, multi, search, chips:[{t,f}], pageSize, foot(rowsFiltered)->[cells], empty}
+  // petit menu sous un bouton : items [[libellé, action, "danger"?]], appel de choix(action) ; se ferme au clic ailleurs ou sur Échap
+  U.menuDeroulant = (ancre, items, choix) => {
+    document.querySelectorAll(".menu-dd").forEach(x => x.remove());
+    const m = document.createElement("div"); m.className = "menu-dd"; m.setAttribute("role", "menu");
+    m.innerHTML = items.map(([t, a, k]) => `<button type="button" role="menuitem" data-dd="${U.esc(a)}" class="${k === "danger" ? "danger" : ""}">${U.esc(t)}</button>`).join("");
+    document.body.appendChild(m); const r = ancre.getBoundingClientRect(); const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px"; m.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    const fermer = () => { m.remove(); document.removeEventListener("mousedown", hors, true); document.removeEventListener("keydown", esc, true); };
+    const hors = e => { if (!m.contains(e.target)) fermer(); }; const esc = e => { if (e.key === "Escape") fermer(); };
+    setTimeout(() => { document.addEventListener("mousedown", hors, true); document.addEventListener("keydown", esc, true); }, 0);
+    m.onclick = e => { const b = e.target.closest("[data-dd]"); if (!b) return; fermer(); choix(b.dataset.dd); };
+    const premier = m.querySelector("button"); if (premier) premier.focus();
+  };
   U.table = (host, cfg) => {
     const st = { q: cfg.q || "", chip: cfg.chip || 0, sort: cfg.sort ?? null, dir: cfg.dir || 1, page: 1, size: cfg.pageSize || 50, sel: new Set(cfg.sel ? [cfg.sel] : []) };
     const get = (r, c) => c.s ? c.s(r) : (c.k ? r[c.k] : "");
@@ -166,9 +179,9 @@
       const A = c => c.al === "r" ? "r" : c.al === "c" ? "c" : "";
       let h = "";
       if (cfg.search !== false || cfg.chips) h += `<div class="tbar">${cfg.chips ? `<div class="chips">${cfg.chips.map((c, i) => `<button class="${i === st.chip ? "on" : ""}" data-chip="${i}">${U.esc(c.t)}</button>`).join("")}</div>` : ""}<span class="grow"></span>${cfg.search !== false ? `<input class="fsearch" placeholder="Rechercher…" value="${U.esc(st.q)}" data-q>` : ""}${U.btn("⭳ Excel (CSV)", "ghost", "", "data-csv")}</div>`;
-      h += `<div class="card tcard"><div class="tscroll"><table class="t"><thead>${cfg.groupes ? `<tr class="grph">${cfg.multi ? "<th></th>" : ""}${cfg.groupes.map(g => `<th colspan="${g.n}" class="c ${g.t ? "gr" : ""}">${U.esc(g.t || "")}</th>`).join("")}</tr>` : ""}<tr>${cfg.multi ? `<th class="ck"><input type="checkbox" data-all></th>` : ""}${cfg.cols.map((c, i) => `<th class="${A(c)}" data-sort="${i}" ${c.w ? `style="width:${c.w}"` : ""}>${U.esc(c.t)}${st.sort === i ? (st.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>`;
-      if (!slice.length) h += `<tr><td class="empty" colspan="${cfg.cols.length + (cfg.multi ? 1 : 0)}">${U.esc(cfg.empty || "Aucune donnée.")}</td></tr>`;
-      for (const r of slice) { const id = r[cfg.key || "id"]; h += `<tr data-id="${U.esc(id)}" class="${st.sel.has(String(id)) ? "sel" : ""} ${r._cls || ""}">${cfg.multi ? `<td class="ck"><input type="checkbox" ${st.sel.has(String(id)) ? "checked" : ""} data-ck></td>` : ""}${cfg.cols.map(c => `<td class="${A(c)} ${c.mono ? "mono" : ""}">${c.f ? c.f(r) : U.esc(get(r, c) ?? "")}</td>`).join("")}</tr>`; }
+      h += `<div class="card tcard"><div class="tscroll"><table class="t"><thead>${cfg.groupes ? `<tr class="grph">${cfg.multi ? "<th></th>" : ""}${cfg.groupes.map(g => `<th colspan="${g.n}" class="c ${g.t ? "gr" : ""}">${U.esc(g.t || "")}</th>`).join("")}</tr>` : ""}<tr>${cfg.multi ? `<th class="ck"><input type="checkbox" data-all></th>` : ""}${cfg.cols.map((c, i) => `<th class="${A(c)}" data-sort="${i}" ${c.w ? `style="width:${c.w}"` : ""}>${U.esc(c.t)}${st.sort === i ? (st.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}${cfg.menu ? `<th class="mnu"></th>` : ""}</tr></thead><tbody>`;
+      if (!slice.length) h += `<tr><td class="empty" colspan="${cfg.cols.length + (cfg.multi ? 1 : 0) + (cfg.menu ? 1 : 0)}">${U.esc(cfg.empty || "Aucune donnée.")}</td></tr>`;
+      for (const r of slice) { const id = r[cfg.key || "id"]; h += `<tr data-id="${U.esc(id)}" class="${st.sel.has(String(id)) ? "sel" : ""} ${r._cls || ""}">${cfg.multi ? `<td class="ck"><input type="checkbox" ${st.sel.has(String(id)) ? "checked" : ""} data-ck></td>` : ""}${cfg.cols.map(c => `<td class="${A(c)} ${c.mono ? "mono" : ""}">${c.f ? c.f(r) : U.esc(get(r, c) ?? "")}</td>`).join("")}${cfg.menu ? `<td class="mnu"><button type="button" class="kebab" data-mnu title="Actions" aria-label="Actions">⋯</button></td>` : ""}</tr>`; }
       if (cfg.foot && rows.length) h += `<tr class="tot">${cfg.multi ? "<td></td>" : ""}${cfg.foot(rows).map((x, i) => `<td class="${A(cfg.cols[i] || {})}">${x}</td>`).join("")}</tr>`;
       h += `</tbody></table></div>`;
       h += `<div class="pager"><span>${rows.length} ligne(s)${cfg.note ? " · " + cfg.note : ""}</span><span class="grow"></span>${pages > 1 ? `<button class="pg" data-pg="${st.page - 1}" ${st.page <= 1 ? "disabled" : ""}>‹</button><span class="pgi">Page ${st.page} / ${pages}</span><button class="pg" data-pg="${st.page + 1}" ${st.page >= pages ? "disabled" : ""}>›</button>` : ""}<select data-size>${[50, 100, 200, 500].map(n => `<option ${n === st.size ? "selected" : ""}>${n}</option>`).join("")}</select><span>/ page</span></div></div>`;
@@ -184,6 +197,7 @@
       if (t.matches("[data-all]")) { const rows = filtered(); st.sel = t.checked ? new Set(rows.map(r => String(r[cfg.key || "id"]))) : new Set(); render(); cfg.onSel && cfg.onSel([...st.sel]); return; }
       const tr = t.closest("tr[data-id]"); if (!tr) return;
       const id = tr.dataset.id;
+      if (cfg.menu && t.closest("[data-mnu]")) { const r = cfg.rows.find(x => String(x[cfg.key || "id"]) === id); const items = (cfg.menu(r) || []).filter(Boolean); if (items.length) U.menuDeroulant(t.closest("[data-mnu]"), items, a => cfg.onMenu && cfg.onMenu(a, id)); return; }
       if (cfg.multi && (t.matches("[data-ck]") || e.ctrlKey || e.metaKey)) { st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id); }
       else st.sel = new Set([id]);
       U.$$("tr[data-id]", host).forEach(x => { x.classList.toggle("sel", st.sel.has(x.dataset.id)); const c = x.querySelector("[data-ck]"); if (c) c.checked = st.sel.has(x.dataset.id); });

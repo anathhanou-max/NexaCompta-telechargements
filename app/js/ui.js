@@ -228,10 +228,32 @@
       tr.tot td,tr.bold td{font-weight:700;background:#f5f7fa}.mut{color:#666}.box{border:1px solid #ccc;padding:8px;border-radius:4px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
       .wm{position:fixed;top:40%;left:10%;font-size:110px;color:rgba(220,38,38,.12);transform:rotate(-30deg);font-weight:800}.ft{margin-top:24px;color:#666;font-size:9px;border-top:1px solid #ddd;padding-top:6px}
       </style></head><body>${essai ? '<div class="wm">ESSAI</div>' : ""}<div class="hd"><div><h1>${U.esc(d.nom || "")}</h1><small>${U.esc([d.adresse, d.tel, d.email].filter(Boolean).join(" · "))}</small><small>${d.ifu ? U.esc(paysInfo(d.pays)[5] + " : " + d.ifu) : ""} ${d.rccm ? " · RCCM : " + U.esc(d.rccm) : ""}</small></div><div style="text-align:right"><h1>${U.esc(titre)}</h1><small>${U.esc(opt.sous || "")}</small><small>Édité le ${E.fdate(E.today())}</small></div></div>${corps}<div class="ft">Document produit par NexaCompta</div></body></html>`;
+    if (opt.apercu) return opt.apercu(html);
     if (window.NATIF && NATIF.estNatif()) { U.enregistrerBlob(new Blob([html], { type: "text/html" }), titre.replace(/[^\w\u00C0-\u017F -]+/g, "_") + ".html"); return; }
     const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f);
     f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
     setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 2000); }, 250);
+  };
+  // aperçu plein écran d'un document (le même rendu que l'impression), avec précédent / suivant : pour consulter ou faire des captures
+  // ids : documents dans l'ordre de la liste ; rendre(id) → { titre, html } ; actions : [[libellé, fn(id)]]
+  U.apercu = (ids, i, rendre, actions = []) => {
+    document.querySelector(".apercu-fond")?.remove();
+    const fond = document.createElement("div"); fond.className = "apercu-fond"; document.body.appendChild(fond);
+    const fermer = () => { fond.remove(); document.removeEventListener("keydown", cle, true); };
+    const cle = e => { if (e.key === "Escape") { e.preventDefault(); fermer(); } else if (e.key === "ArrowLeft") { e.preventDefault(); aller(i - 1); } else if (e.key === "ArrowRight") { e.preventDefault(); aller(i + 1); } };
+    document.addEventListener("keydown", cle, true);
+    const aller = j => { if (j < 0 || j >= ids.length) return; i = j; const r = rendre(ids[i]); if (!r) return;
+      fond.innerHTML = `<div class="apercu-barre"><b>${U.esc(r.titre)}</b><span class="mut">${i + 1} / ${ids.length}</span><span style="flex:1"></span>
+        <button class="b sec" data-ap="prec" ${i ? "" : "disabled"}>◀ Précédent</button><button class="b sec" data-ap="suiv" ${i < ids.length - 1 ? "" : "disabled"}>Suivant ▶</button>
+        ${actions.map((a, k) => `<button class="b sec" data-ap="${k}">${U.esc(a[0])}</button>`).join("")}<button class="b pri" data-ap="fermer">Fermer ✕</button></div>
+        <div class="apercu-page"><iframe title="${U.esc(r.titre)}"></iframe></div>`;
+      const fr = fond.querySelector("iframe");
+      const ajuster = () => { try { fr.style.height = Math.max(1100, fr.contentDocument.documentElement.scrollHeight + 30) + "px"; } catch (e) {} };
+      fr.onload = () => { ajuster(); setTimeout(ajuster, 150); }; fr.srcdoc = r.html; fond.querySelector(".apercu-page").scrollTop = 0; };
+    fond.onclick = e => { const b = e.target.closest("[data-ap]"); if (!b) { if (e.target === fond) fermer(); return; } const a = b.dataset.ap;
+      if (a === "fermer") return fermer(); if (a === "prec") return aller(i - 1); if (a === "suiv") return aller(i + 1);
+      const act = actions[+a]; if (act) Promise.resolve().then(() => act[1](ids[i])).catch(x => U.toast(x.message, "err")); };
+    aller(Math.max(0, i));
   };
   const paysInfo = c => (window.SEED.pays.find(p => p[0] === c) || ["", "", "", "", "", "NIF"]);
   U.paysInfo = paysInfo;

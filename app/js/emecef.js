@@ -10,6 +10,8 @@
   M.actif = (D = S.cur) => !!(D && D.pays === "BJ" && D.emecef && D.emecef.actif);
   M.config = async (D = S.cur) => (await S.lireCle("emecef_" + D.id)) || {};
   M.normalisee = f => !!(f && f.mecef && f.mecef.code);
+  // code MECeF/DGI tel que la DGI l'imprime : 6 groupes de 4 caractères séparés par un tiret (le code reçu peut déjà contenir ses tirets)
+  M.codeAff = c => String(c || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase().replace(/(.{4})(?=.)/g, "$1-");
   // CGI 2026 art. 482-3 et 502-4 : un système de facturation d'entreprise doit être homologué par la DGI avant toute utilisation.
   // Tant que NexaCompta n'a pas reçu son attestation d'homologation (renseignée par l'éditeur dans js/config.js), seul l'environnement de test est ouvert.
   M.homologation = () => String((window.NEXA_CONFIG && NEXA_CONFIG.sfeHomologation) || "").trim();
@@ -96,7 +98,7 @@
   // bloc imprimé sur la facture
   M.blocImpression = (f) => {
     if (M.normalisee(f)) { const m = f.mecef; let qr = ""; try { qr = window.QR ? QR.svg(m.qr || ("F;" + m.nim + ";" + m.code), 110) : ""; } catch (e) {}
-      return M.recapitulatif(m) + `<div class="box" style="display:flex;gap:14px;align-items:center;margin-top:14px">${qr}<div><b>Facture normalisée (e-MECeF)</b>${m.env === "test" ? " — <b>TEST FACTURE, SANS VALEUR FISCALE</b>" : ""}<br>Code MECeF/DGI : <b style="font-family:monospace">${U.esc(String(m.code).replace(/(.{4})(?=.)/g, "$1-"))}</b><br>MECeF NIM : ${U.esc(m.nim || "")}<br>MECeF Compteurs : ${U.esc(m.compteurs || "")}<br>MECeF Heure : ${U.esc(m.dateHeure || "")}${m.reference ? "<br>Facture d'origine (code MECeF/DGI) : " + U.esc(String(m.reference).replace(/(.{4})(?=.)/g, "$1-")) : ""}</div></div>`; }
+      return M.recapitulatif(m) + `<div class="box" style="display:flex;gap:14px;align-items:center;margin-top:14px">${qr}<div><b>Facture normalisée (e-MECeF)</b>${m.env === "test" ? " — <b>TEST FACTURE, SANS VALEUR FISCALE</b>" : ""}<br>Code MECeF/DGI : <b style="font-family:monospace">${U.esc(M.codeAff(m.code))}</b><br>MECeF NIM : ${U.esc(m.nim || "")}<br>MECeF Compteurs : ${U.esc(m.compteurs || "")}<br>MECeF Heure : ${U.esc(m.dateHeure || "")}${m.reference ? "<br>Facture d'origine (code MECeF/DGI) : " + U.esc(M.codeAff(m.reference)) : ""}</div></div>`; }
     if (!M.actif() && S.cur && S.cur.pays === "BJ" && f.type === "V" && ["FAC", "AV"].includes(f.nature)) return `<p class="mut" style="margin-top:12px;font-size:11px">Document non normalisé. Au Bénin, la facture remise au client doit être une facture normalisée émise par une machine électronique certifiée de facturation ou e-MECeF (CGI art. 481 et 482).</p>`;
     if (M.actif() && f.type === "V" && f.nature !== "DV") return `<div class="box" style="margin-top:14px;border:2px solid #b91c1c;color:#b91c1c"><b>FACTURE NON NORMALISÉE</b> — ${M.enAttente(f) ? "en attente de normalisation auprès de la DGI" : "à normaliser (e-MECeF) avant remise au client"}.</div>`;
     return "";
@@ -149,7 +151,7 @@
     for (const g of ["A", "B", "C", "D", "E", "F"]) { const v = t["ta" + g.toLowerCase()]; if (!E.num(v)) continue; const hv = g === "B" ? [t.hab, t.vab] : g === "D" ? [t.had, t.vad] : null; recap.push(["Total " + M.GROUPES[g] + " [" + g + "]" + (hv ? " · HT " + F(hv[0]) + " · TVA " + F(hv[1]) : ""), F(v)]); }
     if (E.num(t.ts)) recap.push(["Taxe spécifique (TS)", F(t.ts)]); if (E.num(t.aib)) recap.push(["AIB", F(t.aib)]); if (t.total != null) recap.push(["Total (e-MCF)", F(t.total), 1]);
     let qr = []; try { qr = window.QR ? QR.matrice(m.qr || ("F;" + m.nim + ";" + m.code)) : []; } catch (e) {}
-    return { qr, recap, lignes: ["Facture normalisée (e-MECeF)" + (m.env === "test" ? " — TEST FACTURE, SANS VALEUR FISCALE" : ""), "Code MECeF/DGI : " + String(m.code).replace(/(.{4})(?=.)/g, "$1-"), "MECeF NIM : " + (m.nim || ""), "MECeF Compteurs : " + (m.compteurs || ""), "MECeF Heure : " + (m.dateHeure || ""), ...(m.reference ? ["Facture d'origine : " + String(m.reference).replace(/(.{4})(?=.)/g, "$1-")] : [])] }; };
+    return { qr, recap, lignes: ["Facture normalisée (e-MECeF)" + (m.env === "test" ? " — TEST FACTURE, SANS VALEUR FISCALE" : ""), "Code MECeF/DGI : " + M.codeAff(m.code), "MECeF NIM : " + (m.nim || ""), "MECeF Compteurs : " + (m.compteurs || ""), "MECeF Heure : " + (m.dateHeure || ""), ...(m.reference ? ["Facture d'origine : " + M.codeAff(m.reference)] : [])] }; };
 
   // page de paramètres et de suivi
   const P = window.PAGES;

@@ -91,6 +91,9 @@
     return d;
   };
   S.ouvrir = async (id) => {
+    // un dossier de ce poste n'est ouvert que par son compte (sans compte : seulement les dossiers sans compte) ; la liste le
+    // filtre déjà, ce contrôle protège aussi les autres chemins (lien direct, autre onglet, synchronisation)
+    const meta = S.app.dossiers && S.app.dossiers[id]; if (meta && !S.estAMoi(meta)) throw new Error("Ce dossier appartient à un autre compte de cet appareil : connectez-vous avec ce compte pour l'ouvrir.");
     const d = await get("dossiers", id); if (!d) throw new Error("Dossier introuvable");
     if (d.id !== id) throw new Error("Ce dossier est endommagé : son identifiant ne correspond pas à l'entreprise demandée. Restaurez une sauvegarde.");
     const journal = await S.ecarterEtrangers(id, (await get("oplog", id)) || []); // lu avant de changer de dossier : jamais « nouveau dossier + modifications de l'ancien »

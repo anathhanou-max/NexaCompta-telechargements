@@ -379,16 +379,8 @@
 
   // ================= BANQUE ET POINTAGE =================
   // balance âgée des clients (C) ou des fournisseurs (F), depuis la comptabilité (factures saisies ou issues de la facturation)
-  P.balanceAgee = async (sens) => {
-    const D = d(); let date = E.today() > D.exoFin ? D.exoFin : E.today();
-    const html = () => { const B = E.balanceAgee(D, sens, date); const titre = sens === "C" ? "clients" : "fournisseurs";
-      return { B, titre, h: `<div class="fg"><label class="f q"><span>Au</span><input type="date" name="agd" value="${date}"></label></div><div class="tcard" style="overflow:auto"><table class="t"><thead><tr><th>${sens === "C" ? "Client" : "Fournisseur"}</th>${B.tranches.map(x => `<th class="r">${x}</th>`).join("")}<th class="r">Total dû</th></tr></thead><tbody>${B.lignes.filter(l => l.solde > 0).map(l => `<tr><td>${U.esc(l.nom)}${l.delai ? ` <small class="mut">(${l.delai} j)</small>` : ""}</td>${l.tranches.map((v, i) => `<td class="r ${i >= 3 && v ? "neg" : ""}">${v ? U.m(v) : ""}</td>`).join("")}<td class="r"><b>${U.m(l.solde)}</b></td></tr>`).join("") || `<tr><td colspan="8" class="mut">Aucun encours.</td></tr>`}<tr class="bold"><td>Total</td>${B.totaux.map(v => `<td class="r">${U.m(v)}</td>`).join("")}<td class="r">${U.m(B.total)}</td></tr></tbody></table></div>
-        <p class="mut sm">Échu : <b>${U.m(B.echu)}</b> (${B.total ? Math.round(B.echu / B.total * 100) : 0} %)${B.avances ? ` · avances ${sens === "C" ? "reçues de clients" : "versées à des fournisseurs"} non imputées : <b>${U.m(B.avances)}</b>` : ""}. Les règlements soldent d'abord les factures les plus anciennes ; l'échéance est celle de la pièce, sinon la date plus le délai de paiement du tiers (30 jours par défaut).${sens === "C" ? " Créances de plus de 180 jours : envisagez une dépréciation (Clôture › travaux d'inventaire)." : ""}</p>` }; };
-    let cur = html();
-    const v = await U.modal({ title: "Balance âgée des " + cur.titre, w: 980, html: `<div id="agz">${cur.h}</div>`, btns: [["Fermer", "sec", "cancel"], ["Imprimer", "pri", "ok"]],
-      onChange: (k, x, md) => { if (k === "agd" && x && x !== date) { date = x; cur = html(); md.querySelector("#agz").innerHTML = cur.h; } } });
-    if (v !== null) U.imprimer("Balance âgée des " + cur.titre + " au " + U.d(date), cur.h.replace(/<div class="fg">.*?<\/div>/, ""));
-  };
+  // balance âgée : une seule, dans Éditions (js/editions.js, calcul E.balanceAgee)
+  P.balanceAgee = (sens) => P.ouvrirEdition("agee", { tiers: sens === "F" ? "Fournisseur" : "Client" });
   // prévision de trésorerie sur six mois, avec des mouvements prévus saisis à la main (loyer, emprunt, investissement…)
   P.previsionTreso = async () => {
     const D = d(); const date = E.today() > D.exoFin ? D.exoFin : E.today(); const extra = (D.prevTreso || []).slice();
@@ -406,7 +398,7 @@
     const D = d(); const comptes = comptesTreso(); P._bnq = P._bnq || { compte: E.liaison(D, 7) }; const st = P._bnq; const d2 = P.periode("bnq").d2;
     const R = E.rapprochement(D, st.compte, d2);
     host.innerHTML = A.entete("Banque et pointage", "Compte " + U.esc(st.compte) + " · " + U.esc(E.libCompte(D, st.compte)), `<select id="bcpt" class="inl">${comptes.map(c => `<option value="${c.v}" ${c.v === st.compte ? "selected" : ""}>${U.esc(c.t)}</option>`).join("")}</select><div class="per"><label>Au <input type="date" data-per="d2" value="${d2}"></label></div>`) +
-      `<div class="tbtns left">${U.btn("Importer un relevé", "pri", "imp")}${U.btn("Photographier un relevé", "sec", "photo")}${U.btn("+ Ligne de relevé", "sec", "addr")}${U.btn("Pointage automatique", "sec", "auto")}${U.btn("Pointer la sélection", "sec", "pt")}${U.btn("Créer l'écriture manquante", "sec", "create")}${U.btn("Dépointer", "sec", "unpt")}${U.btn("Supprimer la ligne de relevé", "dan", "delr")}${U.btn("Solde initial du relevé", "ghost", "si")}${U.btn("Prévision de trésorerie", "ghost", "prev")}</div>
+      `<div class="tbtns left">${U.btn("Importer un relevé", "pri", "imp")}${U.btn("Rapprochements enregistrés", "sec", "rapp")}${U.btn("Photographier un relevé", "sec", "photo")}${U.btn("+ Ligne de relevé", "sec", "addr")}${U.btn("Pointage automatique", "sec", "auto")}${U.btn("Pointer la sélection", "sec", "pt")}${U.btn("Créer l'écriture manquante", "sec", "create")}${U.btn("Dépointer", "sec", "unpt")}${U.btn("Supprimer la ligne de relevé", "dan", "delr")}${U.btn("Solde initial du relevé", "ghost", "si")}${U.btn("Prévision de trésorerie", "ghost", "prev")}</div>
       <div class="g2e"><div><div class="ch2">Relevé bancaire</div><div id="t1"></div></div><div><div class="ch2">Écritures comptables non pointées</div><div id="t2"></div>
       <div class="card recap"><div class="ch">État de rapprochement au ${U.d(d2)}</div><dl><dt>Solde du relevé</dt><dd>${U.m(R.soldeReleve)}</dd><dt>Solde comptable</dt><dd>${U.m(R.soldeCompta)}</dd><dt>Relevé non pointé</dt><dd>${U.m(R.relNP.reduce((s, r) => s + E.num(r.credit) - E.num(r.debit), 0))}</dd><dt>Écritures non pointées</dt><dd>${U.m(R.nonPointees.reduce((s, l) => s + l.d - l.c, 0))}</dd><dt><b>Écart inexpliqué</b></dt><dd class="${Math.abs(R.ecart) > 0.005 ? "r" : "g"}">${U.m(R.ecart)}</dd></dl>${U.btn("Imprimer l'état de rapprochement", "sec sm", "printr")}</div></div></div>`;
     const t1 = U.table(host.querySelector("#t1"), { titre: "releve", rows: R.releve.map(r => ({ ...r, st: r.ligne ? "Pointé" : "Non pointé" })), sort: 0, pageSize: 100, multi: true, search: false,
@@ -418,6 +410,7 @@
     host.querySelector(".tbtns.left").onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "prev") return P.previsionTreso();
+      if (a === "rapp") { location.hash = "#/rap"; return; }
       if (a === "imp") return P.bnq.importer(st.compte);
       if (a === "photo") { const F = await P.bnq.choisir("image/*", true); if (F.length) return P.bnq.importerPhoto(st.compte, F); return; }
       if (a === "si") { const v = await U.modal({ title: "Solde initial du relevé", sub: "Solde du relevé bancaire avant la première ligne importée", fields: [{ k: "s", l: "Solde initial (créditeur = positif)", t: "num", v: E.num((D.soldesReleve || {})[st.compte]), w: "full" }], w: 460 }); if (v) { S.setMeta({ soldesReleve: { ...(D.soldesReleve || {}), [st.compte]: E.num(v.s) } }); A.route(); } }

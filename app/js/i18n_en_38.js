@@ -134,3 +134,12 @@ Object.assign(window.I18N_EN, {
   "Voir les offres": "See plans", "Pour continuer à utiliser NexaCompta, choisissez votre licence à vie : Essentiel, Entreprise ou Expert. Vos dossiers restent enregistrés.": "To keep using NexaCompta, choose your lifetime licence: Essentiel, Entreprise or Expert. Your files are kept.",
 });
 Object.assign(window.I18N_EN_PATRONS, { "Acheter {}": "Buy {}", "Acheter la licence {}": "Buy the {} licence", "Ce module n'est pas compris dans votre licence {}.": "This module is not included in your {} licence.", "Il est inclus dans l'offre {}. Changez d'offre dans Paramètres › Licence (vos données sont conservées).": "It is included in the {} plan. Change plan in Settings › Licence (your data is kept)." });
+// 3.27 : menus et éditions
+Object.assign(window.I18N_EN, {
+  "Magasin": "Warehouse", "Articles et stock": "Items and stock", "Magasins et transferts": "Warehouses and transfers", "Inventaires": "Stock counts",
+  "Banque et rapprochement": "Bank and reconciliation", "Budget annuel": "Annual budget", "Éditions": "Reports", "Rapprochements enregistrés": "Saved reconciliations",
+  "Imprimer ce compte": "Print this account", "Imprimer tous les comptes": "Print all accounts", "Imprimer ce journal": "Print this journal", "Journal général": "General journal",
+  "Journal centralisateur": "Summary journal", "Imprimer le brouillard": "Print draft entries", "Brouillard": "Draft entries", "Grand livre des tiers": "Customer and supplier ledger",
+  "Balance des tiers": "Customer and supplier balance", "Balance âgée": "Aged balance", "Échéancier": "Due-date schedule", "Lettres de relance": "Reminder letters",
+  "Palmarès clients": "Customer ranking", "Palmarès articles": "Item ranking", "Ventes par mois": "Sales by month", "Portefeuille de commandes": "Order book"
+});

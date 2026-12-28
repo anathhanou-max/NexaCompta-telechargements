@@ -23,14 +23,14 @@
     ["acc", "Tableau de bord", I.acc, null],
     // une entrée ["#", titre] ouvre une rubrique : les pages qui suivent s'y rangent (repliable)
     ["cpt", "Comptabilité", I.cpt, [["#", "Traitement"], ["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["rep", "Opérations mensuelles"],
-      ["#", "Consultation"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["txt", "Textes de référence"],
+      ["#", "Consultation"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["edt", "Éditions"], ["txt", "Textes de référence"],
       ["#", "États et contrôles"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["cso", "Consolidation"],
       ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"],
-      ["#", "Modules spécialisés"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Comptabilité analytique"], ["bud", "Budget"]]],
+      ["#", "Modules spécialisés"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Comptabilité analytique"], ["bud", "Budget annuel"]]],
     ["gven", "Ventes", I.com, [["pos", "Caisse"], ["cse", "Sessions de caisse"], ["vnn", "Ventes à normaliser"], ["ven", "Factures de vente"], ["vcc", "Commandes clients"], ["pcl", "Portail clients"], ["ctd", "Tableau de bord commercial"], ["tkt", "Anciens tickets de caisse"], ["cmd", "Anciennes commandes et acomptes"]]],
     ["gach", "Achats", I.ach, [["acf", "Commandes fournisseurs"], ["ach", "Factures fournisseurs"]]],
     ["gmag", "Magasin", I.mag, [["stk", "Articles et stock"], ["mag", "Magasins et transferts"], ["inv", "Inventaires"]]],
-    ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et pointage"], ["rap", "Rapprochement bancaire"]]],
+    ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et rapprochement"]]],
     ["ges", "Gestion", I.ges, [["cli", "Clients"], ["frn", "Fournisseurs"], ["fne", "Factures normalisées (e-MECeF)"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
@@ -51,15 +51,15 @@
   APP.ROLES = ROLES;
   const DROITS = {
     "Propriétaire": "*", "Administrateur": "*",
-    "Comptable": ["acc", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud", "pos", "vcc", "acf", "mag", "cmc", "cse", "ctd"],
-    "Aide-comptable": ["acc", "prs", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp", "pos", "vcc", "acf", "mag"],
+    "Comptable": ["acc", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "edt", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud", "pos", "vcc", "acf", "mag", "cmc", "cse", "ctd"],
+    "Aide-comptable": ["acc", "prs", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "edt", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp", "pos", "vcc", "acf", "mag"],
     "Responsable projets": ["acc", "txt", "prj", "pbl", "pbu", "pdp", "pfo", "gl", "syn", "bud", "ana"],
     "Caissier": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "bnq", "rap", "tie", "syn", "pos", "cse"],
     "Responsable de magasin": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "tie", "syn", "stk", "pos", "vcc", "acf", "mag", "cse", "ctd"],
     "Vendeur": ["acc", "txt", "tie", "syn", "stk", "pos", "vcc"],
     "Magasinier": ["acc", "txt", "syn", "stk", "mag", "vcc", "acf"],
     "Gestionnaire paie": ["acc", "txt", "pai", "tie", "syn", "dec"],
-    "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud", "vcc", "acf", "mag", "cse", "ctd"],
+    "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "edt", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud", "vcc", "acf", "mag", "cse", "ctd"],
   };
   APP.DROITS = DROITS;
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
@@ -723,9 +723,9 @@
   // ---------- coque ----------
   APP.shell = () => {
     const d = S.cur;
-    U.$("#root").innerHTML = `<div class="app"><aside>${APP.marque(false, "v" + APP.version)}<nav class="menu" id="menu"></nav><div class="foot" id="foot"></div></aside>
-      <div class="mvoile" data-act="fermermenu"></div>
-      <main><header><button class="burger" data-act="burger" title="Menu" aria-label="Ouvrir le menu">${U.ico("M4 6h16M4 12h16M4 18h16", 20)}</button><button class="dossier" data-act="dossiers" title="Changer de dossier">${U.ico("M3 7h7l2 2h9v11H3z", 16, "#64748b")}<div><small>Dossier</small><b id="hdNom"></b></div><span class="chev">▾</span></button>
+    // 3.28 : bandeau (dossier, recherche, compte), barre de navigation arrondie (un menu = une liste déroulante de ses pages), page, barre d'état ;
+    // téléphone : la même navigation s'ouvre par le bouton ☰
+    U.$("#root").innerHTML = `<div class="app sage"><header>${APP.marque(false, "v" + APP.version)}<button class="burger" data-act="burger" title="Menu" aria-label="Ouvrir le menu">${U.ico("M4 6h16M4 12h16M4 18h16", 20)}</button><button class="dossier" data-act="dossiers" title="Changer de dossier">${U.ico("M3 7h7l2 2h9v11H3z", 16, "#64748b")}<div><small>Dossier</small><b id="hdNom"></b></div><span class="chev">▾</span></button>
       <div class="exo" id="hdExo"></div><div class="search"><input id="gsearch" placeholder="Rechercher une pièce, un tiers, un compte, une facture…  (Ctrl+K)"></div>
       <button class="sync" id="hdSync" data-act="sync"></button><div class="umenu"><button class="user" data-act="umenu" title="Mon compte"><div class="av" id="hdAv"></div><div><b id="hdUser"></b><small id="hdRole"></small></div><span class="chev">▾</span></button>
       <div class="udrop" id="udrop" hidden><div class="udh"><b id="udNom"></b><small id="udMail"></small></div>
@@ -734,14 +734,18 @@
       <button data-majm="1">${U.ico("M12 3v12M7 10l5 5 5-5M5 21h14", 16)}<span>Mettre à jour le logiciel</span></button>
       <button data-act="signaler">${U.ico("M12 8v5M12 16.5v.5M10.3 3.9L2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 16)}<span>Assistance</span></button>
       <button data-act="logout" class="dan">${U.ico("M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l-5-5 5-5M5 12h12", 16)}<span>Se déconnecter</span></button></div></div></header>
-      <div id="banner"></div><section class="page" id="page"></section></main></div>`;
+      <div class="navbar" id="navbar"><nav class="menu" id="menu" aria-label="Menus"></nav><div class="foot" id="foot"></div></div>
+      <div class="mvoile" data-act="fermermenu"></div>
+      <div class="corps"><main><div id="banner"></div><section class="page" id="page"></section></main></div>
+      <footer class="statusbar" id="statusbar"></footer></div>`;
     APP.majEntete();
     U.$("#root").onclick = e => {
+      if (!e.target.closest("#menu .grp") && APP._grpOuvert && !APP.mobile()) APP.fermerMenus(); // clic hors de la liste déroulante : elle se ferme
       const rt = e.target.closest("[data-rubt]"); if (rt) { APP._rubs = APP._rubs || {}; const k = rt.dataset.rubt; APP._rubs[k] = !APP._rubs[k]; rt.closest(".rub").classList.toggle("open", APP._rubs[k]); return; }
       const gr = e.target.closest("[data-grp]"); if (gr) { APP._grpOuvert = APP._grpOuvert === gr.dataset.grp ? null : gr.dataset.grp; U.$$(".grp").forEach(el => el.classList.toggle("open", el.dataset.g === APP._grpOuvert)); return; }
       if (e.target.closest("[data-act=burger]")) { document.body.classList.toggle("menu-ouvert"); return; }
       if (e.target.closest("[data-act=fermermenu]")) { document.body.classList.remove("menu-ouvert"); return; }
-      const m = e.target.closest("[data-nav]"); if (m) { document.body.classList.remove("menu-ouvert"); location.hash = "#/" + m.dataset.nav; return; }
+      const m = e.target.closest("[data-nav]"); if (m) { document.body.classList.remove("menu-ouvert"); if (!APP.mobile()) APP.fermerMenus(); location.hash = "#/" + m.dataset.nav; return; }
       const dd = U.$("#udrop");
       const b = e.target.closest("header [data-act], #banner [data-act]"); if (dd && (!b || b.dataset.act !== "umenu")) dd.hidden = true;
       if (!b) return;
@@ -752,7 +756,7 @@
       if (b.dataset.act === "logout") APP.deconnecter();
     };
     U.$("#gsearch").addEventListener("keydown", e => { if (e.key === "Enter") APP.rechercher(e.target.value); });
-    document.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); const g = U.$("#gsearch"); g && g.focus(); } };
+    document.onkeydown = e => { if (e.key === "Escape" && APP._grpOuvert && !APP.mobile()) APP.fermerMenus(); if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); const g = U.$("#gsearch"); g && g.focus(); } };
   };
   APP.majEntete = () => {
     const d = S.cur; if (!d || !U.$("#hdNom")) return;
@@ -773,20 +777,34 @@
     const et = LICENCE.etat();
     U.$("#foot").innerHTML = `${U.esc(et.texte)}<br>${U.esc(U.paysInfo(d.pays)[1])} · ${U.esc(d.ref)} · ${U.esc(d.devise)}`;
     U.$("#banner").innerHTML = (et.type === "fin_essai" || et.type === "expiree" || et.type === "compte_requis") ? `<div class="banner warn">${U.esc(et.texte)}. Vos données restent consultables et exportables. <a href="#/par/licence">Activer une licence</a></div>` : S.consultation ? `<div class="banner warn">Exercice clos du ${U.esc(E.fdate(S.consultation.debut))} au ${U.esc(E.fdate(S.consultation.fin))} ouvert en consultation : vous pouvez consulter, imprimer et exporter les documents, mais rien ne peut être modifié. <a href="#" data-act="dossiers">Revenir aux exercices</a></div>` : APP.lectureSeule() ? `<div class="banner info">Accès en lecture seule (rôle Auditeur).</div>` : "";
-    APP.majSync(); APP.majMenu();
+    APP.majSync(); APP.majMenu(); APP.majBarreEtat();
+  };
+  // ---------- 3.28 : barre de navigation arrondie (listes déroulantes), barre d'état ----------
+  APP.mobile = () => !!(window.matchMedia && window.matchMedia("(max-width:760px)").matches);
+  APP.fermerMenus = () => { APP._grpOuvert = null; U.$$("#menu .grp").forEach(el => el.classList.remove("open")); };
+  // état de la sauvegarde : dans le bandeau et dans la barre d'état
+  APP.majSync = () => { APP._majSync(); const sb = U.$("#sbSync"), h = U.$("#hdSync"); if (sb && h) sb.textContent = h.textContent; };
+  // barre d'état : exercice, verrou, référentiel, sauvegarde, utilisateur, version
+  APP.majBarreEtat = () => {
+    const el = U.$("#statusbar"), d = S.cur; if (!el || !d) return;
+    const v = E.verrou(d); const sy = U.$("#hdSync");
+    el.innerHTML = [`<span><i class="pt"></i>${U.esc(S.consultation ? "Exercice clos (consultation)" : "Exercice " + d.exoFin.slice(0, 4) + " ouvert")}</span>`, v ? `<span>Période verrouillée au ${U.esc(E.fdate(v))}</span>` : "",
+      `<span>${U.esc((d.ref || "") + " · " + U.paysInfo(d.pays)[1] + " · " + (d.devise || ""))}</span>`, `<span>${U.esc(LICENCE.etat().texte || "")}</span>`, `<span class="grow"></span>`,
+      `<span id="sbSync">${U.esc(sy ? sy.textContent : "")}</span>`, `<span>${U.esc((S.session && S.session.nom) || "")} · ${U.esc(APP.role())}</span>`, `<span>Version ${U.esc(APP.version)}</span>`].filter(Boolean).join("");
   };
   APP.majMenu = () => {
     let k = (location.hash.split("/")[1] || "acc"); if (k === "sai") k = "ecr";
     U.$$("[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === k));
     const g = groupes().find(x => x[3] && x[3].some(s => s[0] === k));
-    if (g && APP._grpOuvert !== g[0] && APP._dernierePage !== k) APP._grpOuvert = g[0];
+    // téléphone : le menu de la page ouverte est déplié ; ordinateur : les listes déroulantes restent fermées après le choix d'une page
+    if (APP._dernierePage !== k) { if (APP.mobile()) { if (g) APP._grpOuvert = g[0]; } else APP._grpOuvert = null; }
     APP._dernierePage = k;
     U.$$(".grp").forEach(el => { el.classList.toggle("open", el.dataset.g === APP._grpOuvert); el.classList.toggle("act", !!g && el.dataset.g === g[0]); });
     // rubrique de la page ouverte : dépliée ; les autres gardent l'état choisi par l'utilisateur
     APP._rubs = APP._rubs || {}; const r = U.$(`.si[data-k="${k}"]`)?.closest(".rub"); if (r) APP._rubs[r.dataset.rub] = true;
     U.$$(".rub").forEach(el => el.classList.toggle("open", !!APP._rubs[el.dataset.rub]));
   };
-  APP.majSync = () => {
+  APP._majSync = () => {
     const el = U.$("#hdSync"); if (!el || !S.cur) return;
     const m = S.app.dossiers[S.cur.id] || {}; const n = SYNC.enAttente();
     if (SYNC.donneesLocales()) { el.className = "sync loc"; el.title = SYNC.EMPLACEMENTS.local; el.innerHTML = `<i></i>Sur ce poste · ${S.app.derniereSauvegarde ? "sauvegardé" : "local"}`; return; }

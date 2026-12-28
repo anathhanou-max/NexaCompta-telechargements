@@ -23,7 +23,7 @@
     if (window.SAUV) SAUV.bandeau().then(h => { const z = host.querySelector("#bsauv"); if (z) z.innerHTML = h; }).catch(() => {});
     host.innerHTML = A.entete("Tableau de bord", "Période du " + U.d(p.d1) + " au " + U.d(p.d2), barPeriode("acc") + U.btn("Imprimer", "sec", "print")) + `<div id="bmaj">${window.MAJ ? MAJ.bandeau() : ""}</div><div id="bsauv"></div>${window.METIER ? METIER.accueil(D) : ""}${window.GUIDE ? GUIDE.html() : ""}${A.peut("qs") && !A.lectureSeule() ? `<a class="qsfab" href="#/qs" title="Saisie rapide d'une dépense ou d'une recette">+ Dépense / recette</a>` : ""}` +
       `<div class="kpis"><div class="card kpi"><small>Produits</small><b class="g">${U.m(I.prod)}</b><span>${I.hao ? "classes 7 et 8" : "classe 7"}</span></div><div class="card kpi"><small>Charges</small><b class="o">${U.m(I.ch)}</b><span>${I.hao ? "classes 6 et 8" : "classe 6"}</span></div><div class="card kpi"><small>Résultat</small><b class="${I.res >= 0 ? "g" : "r"}">${U.m(I.res)}</b><span>produits − charges</span></div><div class="card kpi"><small>Trésorerie</small><b>${U.m(I.treso)}</b><span>comptes de classe 5</span></div></div>
-      <div class="g2"><div class="card"><div class="ch">Évolution mensuelle (${U.esc(D.devise)})</div>${U.bars(M.lab, M.p, M.c)}<div class="leg"><span><i style="background:#2563eb"></i>Produits</span><span><i style="background:#f59e0b"></i>Charges</span></div></div>
+      <div class="g2"><div class="card"><div class="ch">Évolution mensuelle (${U.esc(D.devise)})</div>${U.bars(M.lab, M.p, M.c)}<div class="leg"><span><i style="background:#0f8f8a"></i>Produits</span><span><i style="background:#f59e0b"></i>Charges</span></div></div>
       <div class="col"><div class="card"><div class="ch">Chiffres clés</div><dl>${(() => { const ex = S.vals("pieces").filter(x => x.date >= D.exoDebut && x.date <= D.exoFin); const an = ex.filter(x => x.jrn === "AN"); return `<dt>Pièces de l'exercice</dt><dd>${ex.length}</dd>${an.length ? `<dt>Reports à nouveau</dt><dd><a href="#/sai/${U.esc(an[0].id)}">${U.esc(an[0].num)} du ${U.d(an[0].date)}</a></dd>` : (D.exercicesClos || []).length ? `<dt>Reports à nouveau</dt><dd class="neg">absents</dd>` : ""}<dt>Factures de l'exercice</dt><dd>${S.vals("factures").filter(f => f.date >= D.exoDebut && f.date <= D.exoFin).length}</dd>`; })()}<dt>Tiers</dt><dd>${S.vals("tiers").length}</dd><dt>Comptes du plan</dt><dd>${Object.values(D.plan).filter(x => !x._del).length}</dd><dt>Pays / référentiel</dt><dd>${U.esc(D.pays)} / ${U.esc(D.ref)}</dd></dl></div>
       <div class="card"><div class="ch">Alertes</div>${al(!deseq, deseq ? "pièce(s) déséquilibrée(s)" : "Toutes les pièces sont équilibrées", deseq)}${al(!bro, bro ? "brouillon(s) à valider" : "Aucun brouillon en attente", bro, true)}${al(!conf, conf ? "point(s) de tenue à régulariser (AUDCIF : validation mensuelle, clôture trimestrielle, pièces justificatives) : voir Vérification des équilibres" : "Tenue conforme à l'AUDCIF (validation, clôture, pièces justificatives)", conf, true)}${al(!facRet, facRet ? "facture(s) client en retard" : "Aucune facture client en retard", facRet)}${al(!seuil, seuil ? "article(s) sous le seuil" : "Aucun article sous le seuil", seuil, true)}</div></div></div>
       <div class="card"><div class="ch">Indicateurs de performance (période choisie)</div><div class="ratios4">${I.ratios.map(g => `<div><h4>${U.esc(g[0])}</h4>${g[1].map(r => `<div class="rt"${r[3] ? ` title="${U.esc(r[3])}"` : ""}><span>${U.esc(r[0])}</span><b>${fmtR(r[1], r[2])}</b></div>`).join("")}</div>`).join("")}</div>${I.ratios.flatMap(g => g[1]).filter(r => r[3] && /^Non calculable|non comptabilisé|^Marge nette supérieure/.test(r[3])).map(r => r[3]).filter((x, i, L) => L.indexOf(x) === i).map(x => `<p class="mut sm" style="margin:10px 0 0">${U.esc(x)}</p>`).join("")}</div>`;
@@ -170,10 +170,11 @@
   // ================= BROUILLONS =================
   P.bro = { render(host) {
     const D = d(); const rows = S.vals("pieces").filter(p => p.statut !== "valide").map(p => { const t = E.pieceTotaux(p); return { id: p.id, num: p.num, date: p.date, jrn: p.jrn, lib: p.lib, by: p._by, orig: p.origine ? [p.origine.type, p.origine.num].filter(Boolean).join(" ") : "Saisie", td: t.td, tc: t.tc, st: Math.abs(t.ecart) > 0.004 ? "Écart" : "À valider" }; });
-    host.innerHTML = A.entete("Brouillons", "Pièces saisies ou générées par les opérations, en attente de validation : validées, elles entrent dans la balance, les états financiers et les déclarations", [A.peutValider() ? U.btn("Valider la sélection", "pri", "val") + U.btn("Tout valider", "sec", "all") : "", U.btn("Ouvrir", "sec", "open"), U.btn("Supprimer", "dan", "del")].join("")) + `<div id="tb"></div>`;
+    host.innerHTML = A.entete("Brouillons", "Pièces saisies ou générées par les opérations, en attente de validation : validées, elles entrent dans la balance, les états financiers et les déclarations", [A.peutValider() ? U.btn("Valider la sélection", "pri", "val") + U.btn("Tout valider", "sec", "all") : "", U.btn("Ouvrir", "sec", "open"), U.btn("Imprimer le brouillard", "sec", "print"), U.btn("Supprimer", "dan", "del")].join("")) + `<div id="tb"></div>`;
     const T = U.table(host.querySelector("#tb"), { titre: "brouillons", rows, multi: true, cols: [{ k: "num", t: "N°", mono: 1 }, { k: "date", t: "Date", f: r => U.d(r.date) }, { k: "jrn", t: "Journal" }, { k: "lib", t: "Libellé" }, { k: "orig", t: "Origine" }, { k: "by", t: "Saisi par" }, { k: "td", t: "Débit", al: "r", f: r => U.m(r.td) }, { k: "tc", t: "Crédit", al: "r", f: r => U.m(r.tc) }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }], onOpen: id => location.hash = "#/sai/" + id, empty: "Aucun brouillon en attente." });
     host.querySelector(".tbtns").onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "print") return P.imprimerEdition("brouillard", {});
       const ids = a === "all" ? rows.map(r => r.id) : T.sel();
       if (!ids.length && a !== "all") throw new Error("Sélectionnez au moins un brouillon.");
       if (a === "open") return location.hash = "#/sai/" + ids[0];
@@ -189,7 +190,7 @@
     const D = d(); const p = periode("gl"); P._gl = P._gl || { compte: "411", prefix: true };
     if (args[0]) P._gl = { compte: args[0], prefix: args[0].length < 6 };
     const st = P._gl; const G = E.grandLivre(D, c => (st.prefix ? c.startsWith(st.compte) : c === st.compte) && !E.compteInterdit(D, c), p.d1, p.d2);
-    host.innerHTML = A.entete("Grand livre", U.esc(st.compte) + " · " + U.esc(E.libCompte(D, st.compte) || "") + (st.prefix ? " (et sous-comptes)" : ""), barPeriode("gl") + U.btn("Imprimer", "sec", "print")) +
+    host.innerHTML = A.entete("Grand livre", U.esc(st.compte) + " · " + U.esc(E.libCompte(D, st.compte) || "") + (st.prefix ? " (et sous-comptes)" : ""), barPeriode("gl") + U.btn("Imprimer ce compte", "sec", "print") + U.btn("Imprimer tous les comptes", "sec", "printall")) +
       `<div class="tbar2"><label class="lab">Compte</label><input id="glc" class="inl mono" list="dl-comptes" value="${U.esc(st.compte)}"><label class="chk"><input type="checkbox" id="glp" ${st.prefix ? "checked" : ""}> Sous-comptes inclus</label>${U.btn("Afficher", "pri", "go")}${U.btn("Lettrage automatique", "pri", "auto")}${U.btn("Lettrer la sélection", "sec", "let")}${U.btn("Délettrer", "sec", "unlet")}</div><div id="tb"></div>`;
     const sdc = x => `<td class="r">${x > 0.004 ? U.m(x) : ""}</td><td class="r">${x < -0.004 ? U.m(-x) : ""}</td>`;
     const rows = G.lignes.map(l => ({ id: l.pid + ":" + l.i, ...l }));
@@ -202,7 +203,8 @@
     host.onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "go") go();
-      if (a === "print") U.imprimer("Grand livre " + st.compte, `<p>${U.esc(E.libCompte(D, st.compte))} · du ${U.d(p.d1)} au ${U.d(p.d2)}</p><table><thead><tr><th>Date</th><th>Jrn</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th>Let.</th><th class="r">Débit</th><th class="r">Crédit</th><th class="r">Solde D</th><th class="r">Solde C</th></tr></thead><tbody><tr><td colspan="8">Solde initial</td>${sdc(G.soldeInitial)}</tr>${G.lignes.map(l => `<tr><td>${U.d(l.date)}</td><td>${U.esc(l.jrn)}</td><td>${U.esc(l.num)}</td><td>${U.esc(l.compte)}</td><td>${U.esc(l.lib)}</td><td>${U.esc(l.lettre)}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td>${sdc(l.solde)}</tr>`).join("")}<tr class="tot"><td colspan="6">Totaux</td><td class="r">${U.m(G.td)}</td><td class="r">${U.m(G.tc)}</td>${sdc(G.soldeFinal)}</tr></tbody></table>`, { paysage: true });
+      if (a === "printall") return P.imprimerEdition("grandlivre", { d1: p.d1, d2: p.d2 });
+      if (a === "print") return P.imprimerEdition("grandlivre", { d1: p.d1, d2: p.d2, c1: st.compte, c2: st.compte, exact: !st.prefix });
       if (a === "auto") { if (await P.lettrageAuto(D, c => (st.prefix ? c.startsWith(st.compte) : c === st.compte), p.d2)) P.gl.render(host, []); return; }
       if (a === "let" || a === "unlet") {
         const ids = T.sel(); if (!ids.length) throw new Error("Sélectionnez les lignes à lettrer (cases à cocher).");
@@ -268,17 +270,12 @@
       note: eq ? "Balance équilibrée · double-clic = grand livre" : "⚠ Total débit ≠ total crédit", onOpen: c => location.hash = "#/gl/" + c, pageSize: 200 });
     bindPeriode(host, "bal", () => P.bal.render(host));
     host.querySelector(".tbtns").onclick = e => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
-      if (a === "print") U.imprimer("Balance générale", `<p>Du ${U.d(p.d1)} au ${U.d(p.d2)}</p><table><thead><tr><th colspan="2"></th><th colspan="2" class="c">Solde début période</th><th colspan="2" class="c">Mouvement période</th><th colspan="2" class="c">Solde fin période</th></tr><tr><th>Compte</th><th>Intitulé</th>${K6.map((k, i) => `<th class="r">${i % 2 ? "Crédit" : "Débit"}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr><td>${U.esc(r.compte)}</td><td>${U.esc(r.lib)}</td>${K6.map(k => `<td class="r">${U.mz(r[k])}</td>`).join("")}</tr>`).join("")}<tr class="tot"><td colspan="2">Total</td>${V6.map(x => `<td class="r">${U.m(x)}</td>`).join("")}</tr></tbody></table>`, { paysage: true });
-      if (a === "ag411" || a === "ag401") P.bal.agee(a.slice(2));
+      if (a === "print") P.imprimerEdition("balance", { d1: p.d1, d2: p.d2 });
+      if (a === "ag411" || a === "ag401") P.ouvrirEdition("agee", { tiers: a === "ag401" ? "Fournisseur" : "Client" });
     };
   },
-  agee(pref) {
-    const D = d(); const auj = E.today(); const map = {};
-    for (const f of S.vals("factures")) { if ((pref === "411") !== (f.type === "V") || f.nature === "DV" || f.statut !== "Comptabilisée") continue; const r = E.facReste(D, f) * (f.nature === "AV" ? -1 : 1); if (Math.abs(r) < 0.005) continue; const j = E.days(f.echeance || f.date, auj); const t = map[f.tiers] = map[f.tiers] || { nom: (D.tiers[f.tiers] || {}).nom || f.tiers, b: [0, 0, 0, 0, 0] }; t.b[j <= 0 ? 0 : j <= 30 ? 1 : j <= 60 ? 2 : j <= 90 ? 3 : 4] += r; }
-    const rows = Object.values(map); const tot = [0, 0, 0, 0, 0]; rows.forEach(r => r.b.forEach((v, i) => tot[i] += v));
-    const html = `<table class="t"><thead><tr><th>Tiers</th><th class="r">Non échu</th><th class="r">1-30 j</th><th class="r">31-60 j</th><th class="r">61-90 j</th><th class="r">+90 j</th><th class="r">Total</th></tr></thead><tbody>${rows.map(r => `<tr><td>${U.esc(r.nom)}</td>${r.b.map(v => `<td class="r">${U.mz(v)}</td>`).join("")}<td class="r"><b>${U.m(r.b.reduce((a, b) => a + b, 0))}</b></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucune facture ouverte.</td></tr>`}<tr class="tot"><td>Total</td>${tot.map(v => `<td class="r">${U.m(v)}</td>`).join("")}<td class="r">${U.m(tot.reduce((a, b) => a + b, 0))}</td></tr></tbody></table>`;
-    U.modal({ title: "Balance âgée " + (pref === "411" ? "clients" : "fournisseurs"), sub: "Restes dus des factures comptabilisées, par ancienneté au " + U.d(auj), w: 900, html, btns: [["Imprimer", "sec", "print"], ["Fermer", "pri", "cancel"]], onAction: a => a === "print" && U.imprimer("Balance âgée " + (pref === "411" ? "clients" : "fournisseurs"), html.replace('class="t"', "")) });
-  } };
+  agee(pref) { P.ouvrirEdition("agee", { tiers: pref === "401" ? "Fournisseur" : "Client" }); }
+  };
 
   // ================= ÉTATS FINANCIERS =================
   P.eta = { render(host) {

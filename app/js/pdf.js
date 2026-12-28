@@ -54,7 +54,7 @@
     // en-tête
     d.texte(M, y, o.societe || "", { taille: 15, gras: true, couleur: "#0f2a4a" }); y += 15;
     for (const l of (o.societeLignes || []).filter(Boolean)) { d.texte(M, y, l, { taille: 8.5, couleur: "#4a5561" }); y += 11; }
-    d.texte(R, 52, o.titre || "", { taille: 17, gras: true, align: "droite", couleur: "#1d4ed8" });
+    d.texte(R, 52, o.titre || "", { taille: 17, gras: true, align: "droite", couleur: "#0f8f8a" });
     let yr = 70; for (const l of (o.infos || [])) { d.texte(R - 110, yr, l[0], { taille: 9, couleur: "#4a5561", align: "droite" }); d.texte(R, yr, l[1], { taille: 9, gras: true, align: "droite" }); yr += 13; }
     y = Math.max(y, yr) + 14;
     if (o.tiers) { const L = o.tiers.lignes.filter(Boolean); const h = 22 + L.length * 12; d.rect(W / 2, y, R - W / 2, h); d.texte(W / 2 + 10, y + 15, o.tiers.titre, { taille: 8, couleur: "#6b7480" }); let yy = y + 28; L.forEach((l, i) => { d.texte(W / 2 + 10, yy, l, { taille: i ? 9 : 10.5, gras: !i }); yy += 12; }); y += h + 18; }

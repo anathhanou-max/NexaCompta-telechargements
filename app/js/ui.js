@@ -109,7 +109,8 @@
       tryOk(act);
     });
     if (o.onOpen) o.onOpen(md, close);
-    setTimeout(() => { const f = md.querySelector(".mb input:not([readonly]):not([type=checkbox]),.mb select,.mb textarea"); f && f.focus(); }, 30);
+    // curseur dans le premier champ, sauf si la saisie a déjà commencé dans un autre champ de la fenêtre (frappe rapide, lecteur de codes-barres)
+    setTimeout(() => { if (md.contains(document.activeElement) && document.activeElement.matches("input,select,textarea")) return; const f = md.querySelector(".mb input:not([readonly]):not([type=checkbox]),.mb select,.mb textarea"); f && f.focus(); }, 30);
   });
   U.confirm = (msg, okTxt = "Confirmer", danger = false) => U.modal({ title: "Confirmation", html: `<p class="cmsg">${U.esc(msg)}</p>`, w: 460, btns: [["Annuler", "sec", "cancel"], [okTxt, danger ? "dan solid" : "pri", "ok"]], confirmClose: false }).then(v => v !== null);
   U.alert = (title, html) => U.modal({ title, html, w: 560, btns: [["Fermer", "pri", "ok"]] });
@@ -222,9 +223,9 @@
     if (window.APP && APP.controle && APP.controle()) corps = `<p style="border:2px solid #b45309;color:#b45309;padding:6px 10px;font-weight:700;text-align:center">${U.esc(APP.libelleControle())} · document sans valeur</p>` + corps;
     const d = STORE.cur || {}; const essai = window.LICENCE && !LICENCE.estActive();
     const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${U.esc(titre)}</title><style>
-      @page{size:A4 ${opt.paysage ? "landscape" : "portrait"};margin:14mm}body{font-family:"Segoe UI",Arial,sans-serif;font-size:11px;color:#111}h1{font-size:18px;margin:0}h2{font-size:14px;margin:14px 0 6px}
-      .hd{display:flex;justify-content:space-between;border-bottom:2px solid #0b1f3a;padding-bottom:8px;margin-bottom:12px}.hd small{color:#555;display:block}
-      table{width:100%;border-collapse:collapse;margin-top:6px}th{background:#eef2f7;text-align:left;padding:5px 6px;border-bottom:1px solid #999;font-size:10px;text-transform:uppercase}td{padding:4px 6px;border-bottom:1px solid #ddd}.r{text-align:right}.c{text-align:center}
+      @page{size:A4 ${opt.paysage ? "landscape" : "portrait"};margin:14mm}${[400, 600, 700].map(w => `@font-face{font-family:"IBM Plex Sans";src:url("${new URL("fonts/ibm-plex-sans-" + w + ".woff2", location.href).href}") format("woff2");font-weight:${w}}`).join("")}body{font-family:"IBM Plex Sans","Segoe UI",Arial,sans-serif;font-size:11px;color:#111;font-variant-numeric:tabular-nums}h1{font-size:18px;margin:0}h2{font-size:14px;margin:14px 0 6px}
+      .hd{display:flex;justify-content:space-between;border-bottom:2px solid #0f6f74;padding-bottom:8px;margin-bottom:12px}.hd small{color:#555;display:block}
+      table{width:100%;border-collapse:collapse;margin-top:6px}th{background:#e7eff1;text-align:left;padding:5px 6px;border-bottom:1px solid #9fb3b8;font-size:10px;text-transform:uppercase}td{padding:4px 6px;border-bottom:1px solid #ddd}.r{text-align:right}.c{text-align:center}
       tr.tot td,tr.bold td{font-weight:700;background:#f5f7fa}.mut{color:#666}.box{border:1px solid #ccc;padding:8px;border-radius:4px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
       .wm{position:fixed;top:40%;left:10%;font-size:110px;color:rgba(220,38,38,.12);transform:rotate(-30deg);font-weight:800}.ft{margin-top:24px;color:#666;font-size:9px;border-top:1px solid #ddd;padding-top:6px}
       </style></head><body>${essai ? '<div class="wm">ESSAI</div>' : ""}<div class="hd"><div><h1>${U.esc(d.nom || "")}</h1><small>${U.esc([d.adresse, d.tel, d.email].filter(Boolean).join(" · "))}</small><small>${d.ifu ? U.esc(paysInfo(d.pays)[5] + " : " + d.ifu) : ""} ${d.rccm ? " · RCCM : " + U.esc(d.rccm) : ""}</small></div><div style="text-align:right"><h1>${U.esc(titre)}</h1><small>${U.esc(opt.sous || "")}</small><small>Édité le ${E.fdate(E.today())}</small></div></div>${corps}<div class="ft">Document produit par NexaCompta</div></body></html>`;
@@ -267,7 +268,7 @@
     let s = `<svg viewBox="0 0 ${W + 50} ${h + 30}" width="100%" height="${h + 30}" role="img" aria-label="Produits et charges par mois">`;
     for (let v = y0; v <= y1 + pas / 2; v += pas) { const z = Math.abs(v) < pas / 1e6; s += `<line x1="50" x2="${W + 50}" y1="${Y(v)}" y2="${Y(v)}" stroke="${z ? "#cbd5e1" : "#eef1f5"}"/><text x="44" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${court(z ? 0 : v)}</text>`; }
     const barre = (x, w, v, c, t) => { const y = Y(Math.max(0, v)), H = Math.abs(Y(v) - Y(0)); return H < 0.05 ? "" : `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1.5, H)}" rx="${Math.min(3, H / 2)}" fill="${c}"><title>${t} : ${E.fmt(v)}</title></rect>`; };
-    lab.forEach((l, i) => { const x = 50 + i * bw + bw * 0.16, w = bw * 0.32; s += barre(x, w, a[i], "#2563eb", l + " produits") + barre(x + w + 3, w, b[i], "#f59e0b", l + " charges") + `<text x="${x + w}" y="${h + 18}" text-anchor="middle" font-size="11" fill="#64748b">${l}</text>`; });
+    lab.forEach((l, i) => { const x = 50 + i * bw + bw * 0.16, w = bw * 0.32; s += barre(x, w, a[i], "#0f8f8a", l + " produits") + barre(x + w + 3, w, b[i], "#f59e0b", l + " charges") + `<text x="${x + w}" y="${h + 18}" text-anchor="middle" font-size="11" fill="#64748b">${l}</text>`; });
     return s + "</svg>";
   };
 

@@ -10,13 +10,14 @@
     for (const p of S.vals("pieces").filter(p => E.dansExo(D, p.date, S.consultation))) { par[p.jrn] = (par[p.jrn] || 0) + 1; if (!der[p.jrn] || p.date > der[p.jrn]) der[p.jrn] = p.date; }
     const rows = E.journaux(D, true).map(j => ({ ...j, nb: par[j.code] || 0, d: (mt[j.code] || {}).d || 0, c: (mt[j.code] || {}).c || 0, der: der[j.code] || "", st: j.actif === false ? "Inactif" : "Actif" }));
     const per = P.periode("jrn");
-    host.innerHTML = A.entete("Journaux", "Codes journaux utilisés pour la saisie et les écritures automatiques", [U.btn("+ Nouveau journal", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Activer / désactiver", "sec", "tog"), U.btn("Consulter / imprimer", "sec", "voir"), U.btn("Journal centralisateur", "sec", "centr"), U.btn("Supprimer", "dan", "del")].join("")) +
+    host.innerHTML = A.entete("Journaux", "Codes journaux utilisés pour la saisie et les écritures automatiques", [U.btn("+ Nouveau journal", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Activer / désactiver", "sec", "tog"), U.btn("Imprimer ce journal", "sec", "voir"), U.btn("Journal général", "sec", "jgen"), U.btn("Journal centralisateur", "sec", "centr"), U.btn("Supprimer", "dan", "del")].join("")) +
       `<div id="tb"></div><div class="card form"><div class="ch">Journaux utilisés automatiquement</div><p class="mut sm">Les factures, la paie et les opérations générées (amortissements, variation de stock, cessions) sont passées dans ces journaux. Les règlements vont dans le journal de trésorerie rattaché au compte de banque ou de caisse choisi.</p><div class="fg">${[["ventes", "Factures de vente", "Ventes"], ["achats", "Factures d'achat", "Achats"], ["paie", "Bulletins de paie", null], ["od", "Opérations diverses générées", null]].map(([k, l, t]) => U.field({ k, l, t: "sel", o: E.journaux(D).filter(j => !t || j.type === t || j.type === "Opérations diverses").filter(j => j.type !== "À-nouveaux" && j.type !== "Trésorerie").map(j => ({ v: j.code, t: j.code + " – " + j.lib })), v: E.jrnDefaut(D, k), w: "q" })).join("")}</div><div class="actions"><span class="grow"></span>${U.btn("Enregistrer", "pri", "savedef")}</div></div>`;
     const T = U.table(host.querySelector("#tb"), { titre: "journaux", rows, search: false, cols: [{ k: "code", t: "Code", mono: 1 }, { k: "lib", t: "Libellé" }, { k: "type", t: "Type" }, { k: "compte", t: "Compte de trésorerie", mono: 1, f: r => r.compte ? U.esc(r.compte + " – " + E.libCompte(D, r.compte)) : "" }, { k: "nb", t: "Pièces", al: "r" }, { k: "d", t: "Total débit", al: "r", f: r => U.mz(r.d) }, { k: "c", t: "Total crédit", al: "r", f: r => U.mz(r.c) }, { k: "der", t: "Dernière pièce", f: r => U.d(r.der) }, { k: "systeme", t: "Origine", f: r => r.systeme ? "Standard" : "Créé" }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }], foot: rs => ["", "Total de l'exercice", "", "", rs.reduce((s, r) => s + r.nb, 0), U.m(rs.reduce((s, r) => s + r.d, 0)), U.m(rs.reduce((s, r) => s + r.c, 0)), "", "", ""], note: "totaux des pièces validées de l'exercice", onOpen: id => P.jrnForm(id) });
     host.onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "new") return P.jrnForm();
       if (a === "centr") return P.centralisateur();
+      if (a === "jgen") return P.imprimerEdition("journal", { d1: per.d1, d2: per.d2 });
       if (a === "savedef") { const v = U.formVals(host.querySelector(".form")); S.setMeta({ jrnDefaut: { ventes: v.ventes, achats: v.achats, paie: v.paie, od: v.od } }); U.toast("Journaux automatiques enregistrés."); return; }
       const id = T.one(); if (!id) throw new Error("Sélectionnez un journal."); const j = D.journaux[id];
       if (a === "edit") return P.jrnForm(id);
@@ -27,22 +28,8 @@
     });
   } };
   // journal centralisateur : totaux de chaque journal, mois par mois ; leur somme doit égaler celle du grand livre et de la balance
-  P.centralisateur = async () => {
-    const D = d(); const p = P.periode("jrn");
-    const v = await U.modal({ title: "Journal centralisateur", sub: "Totaux mensuels par journal, rapprochés du grand livre", w: 520, fields: [{ k: "d1", l: "Du", t: "date", v: p.d1 }, { k: "d2", l: "Au", t: "date", v: p.d2 }], ok: "Afficher et imprimer" }); if (!v) return;
-    const L = E.lignes(D).filter(l => l.date >= v.d1 && l.date <= v.d2); const T = {}; let gd = 0, gc = 0;
-    for (const l of L) { const k = l.jrn + "|" + l.date.slice(0, 7); const x = T[k] = T[k] || { jrn: l.jrn, mois: l.date.slice(0, 7), d: 0, c: 0, n: new Set() }; x.d += E.num(l.d); x.c += E.num(l.c); x.n.add(l.pid); gd += E.num(l.d); gc += E.num(l.c); }
-    const R = Object.values(T).sort((a, b) => a.jrn < b.jrn ? -1 : a.jrn > b.jrn ? 1 : a.mois < b.mois ? -1 : 1);
-    const parJ = {}; R.forEach(r => { const j = parJ[r.jrn] = parJ[r.jrn] || { d: 0, c: 0 }; j.d += r.d; j.c += r.c; });
-    const ok = Math.abs(gd - gc) < 0.01;
-    const lib = c => (E.journal(D, c) || {}).lib || c, mois = m => ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][+m.slice(5) - 1] + " " + m.slice(0, 4);
-    let html = `<p>Du ${U.d(v.d1)} au ${U.d(v.d2)} · ${L.length} lignes</p><table><thead><tr><th>Journal</th><th>Mois</th><th class="r">Pièces</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>`;
-    let cur = null; for (const r of R) { if (cur && cur !== r.jrn) html += `<tr class="tot"><td colspan="3">Total ${U.esc(cur)}</td><td class="r">${U.m(parJ[cur].d)}</td><td class="r">${U.m(parJ[cur].c)}</td></tr>`; cur = r.jrn;
-      html += `<tr><td>${U.esc(r.jrn)} – ${U.esc(lib(r.jrn))}</td><td>${mois(r.mois)}</td><td class="r">${r.n.size}</td><td class="r">${U.m(r.d)}</td><td class="r">${U.m(r.c)}</td></tr>`; }
-    if (cur) html += `<tr class="tot"><td colspan="3">Total ${U.esc(cur)}</td><td class="r">${U.m(parJ[cur].d)}</td><td class="r">${U.m(parJ[cur].c)}</td></tr>`;
-    html += `<tr class="tot"><td colspan="3"><b>Total général (= grand livre et balance)</b></td><td class="r"><b>${U.m(gd)}</b></td><td class="r"><b>${U.m(gc)}</b></td></tr></tbody></table><p>${ok ? "Total des débits égal au total des crédits : la comptabilité est équilibrée." : "ATTENTION : écart de " + U.m(gd - gc) + " entre débits et crédits."}</p>`;
-    U.imprimer("Journal centralisateur", html);
-  };
+  // journal centralisateur : totaux de chaque journal, mois par mois (js/editions.js)
+  P.centralisateur = () => { const p = P.periode("jrn"); return P.imprimerEdition("centralisateur", { d1: p.d1, d2: p.d2 }); };
   P.jrnForm = async (id) => {
     const D = d(); const old = id ? D.journaux[id] : null;
     await U.modal({ title: old ? "Journal " + old.code : "Nouveau journal", sub: "Exemple : BQ2 pour un deuxième compte bancaire, MM pour Mobile Money", w: 620,
@@ -56,13 +43,8 @@
         U.majDatalists(); setTimeout(A.route, 10); return true;
       } });
   };
-  P.jrnVoir = async (j) => {
-    const D = d(); const p = P.periode("jrn");
-    const v = await U.modal({ title: "Journal " + j.code + " – " + j.lib, w: 520, fields: [{ k: "d1", l: "Du", t: "date", v: p.d1 }, { k: "d2", l: "Au", t: "date", v: p.d2 }], ok: "Imprimer" }); if (!v) return;
-    const L = E.lignes(D).filter(l => l.jrn === j.code && l.date >= v.d1 && l.date <= v.d2); let td = 0, tc = 0;
-    U.imprimer("Journal " + j.code + " – " + j.lib, `<p>Du ${U.d(v.d1)} au ${U.d(v.d2)}</p><table><thead><tr><th>Date</th><th>Pièce</th><th>Compte</th><th>Intitulé</th><th>Libellé</th><th class="r">Débit</th><th class="r">Crédit</th></tr></thead><tbody>${L.map(l => { td += l.d; tc += l.c; return `<tr><td>${U.d(l.date)}</td><td>${U.esc(l.num)}</td><td>${U.esc(l.compte)}</td><td>${U.esc(E.libCompte(D, l.compte))}</td><td>${U.esc(l.lib)}</td><td class="r">${U.mz(l.d)}</td><td class="r">${U.mz(l.c)}</td></tr>`; }).join("") || `<tr><td colspan="7">Aucune écriture.</td></tr>`}<tr class="tot"><td colspan="5">Totaux</td><td class="r">${U.m(td)}</td><td class="r">${U.m(tc)}</td></tr></tbody></table>`, { paysage: true });
-  };
-
+  // un journal : le journal général limité à ce journal, sur la période (js/editions.js)
+  P.jrnVoir = (j) => { const p = P.periode("jrn"); return P.imprimerEdition("journal", { d1: p.d1, d2: p.d2, jrn: j.code }); };
   // ================= PLAN COMPTABLE =================
   const CLASSES = { 1: "Comptes de ressources durables", 2: "Comptes d'actif immobilisé", 3: "Comptes de stocks", 4: "Comptes de tiers", 5: "Comptes de trésorerie", 6: "Comptes de charges", 7: "Comptes de produits", 8: "Autres charges et produits", 9: "Engagements et analytique" };
   const comptes = D => Object.values(D.plan).filter(p => p && !p._del);
@@ -229,7 +211,7 @@
       <div class="rapgrid">
         <div class="card"><div class="ch">Côté banque</div><dl><dt>Solde du relevé au ${U.d(st.date)}</dt><dd>${U.m(R.soldeReleve)}</dd><dt>+ Encaissements comptabilisés non encore crédités par la banque</dt><dd>${U.m(R.dep)}</dd><dt>− Paiements comptabilisés non encore débités (chèques émis…)</dt><dd>${U.m(-R.chq)}</dd><dt><b>Solde bancaire rectifié</b></dt><dd><b>${U.m(R.banqueRect)}</b></dd></dl></div>
         <div class="card"><div class="ch">Côté comptabilité</div><dl><dt>Solde comptable du ${U.esc(st.compte)} au ${U.d(st.date)}</dt><dd>${U.m(R.soldeCompta)}</dd><dt>+ Crédits du relevé non comptabilisés (virements reçus…)</dt><dd>${U.m(R.relC)}</dd><dt>− Débits du relevé non comptabilisés (frais, agios…)</dt><dd>${U.m(-R.relD)}</dd><dt><b>Solde comptable rectifié</b></dt><dd><b>${U.m(R.comptaRect)}</b></dd></dl></div>
-        <div class="card rapres ${!saisi ? "" : ok ? "ok" : "ko"}"><div class="ch">Résultat</div>${!saisi ? `<div class="big" style="color:#1e40af">Solde du relevé à saisir</div><p class="mut sm">Saisissez le solde final imprimé sur votre relevé bancaire au ${U.d(st.date)} : NexaCompta compare alors les deux soldes rectifiés.</p>` : `<div class="big">${ok ? "Rapprochement équilibré" : "Écart de " + U.m(R.ecartRect)}</div><p class="mut sm">${ok ? "Les deux soldes rectifiés sont égaux. Comptabilisez les opérations du relevé non enregistrées (frais, agios, virements reçus) depuis la page de pointage." : "Vérifiez le solde saisi, pointez les opérations ou comptabilisez celles qui manquent (page Banque et pointage)."}</p>`}</div>
+        <div class="card rapres ${!saisi ? "" : ok ? "ok" : "ko"}"><div class="ch">Résultat</div>${!saisi ? `<div class="big" style="color:#0a6c68">Solde du relevé à saisir</div><p class="mut sm">Saisissez le solde final imprimé sur votre relevé bancaire au ${U.d(st.date)} : NexaCompta compare alors les deux soldes rectifiés.</p>` : `<div class="big">${ok ? "Rapprochement équilibré" : "Écart de " + U.m(R.ecartRect)}</div><p class="mut sm">${ok ? "Les deux soldes rectifiés sont égaux. Comptabilisez les opérations du relevé non enregistrées (frais, agios, virements reçus) depuis la page de pointage." : "Vérifiez le solde saisi, pointez les opérations ou comptabilisez celles qui manquent (page Banque et pointage)."}</p>`}</div>
       </div>
       <div class="g2e">${lst("Écritures comptables non pointées (" + R.nonPointees.length + ")", R.nonPointees, l => `<tr><td>${U.d(l.date)}</td><td class="mono">${U.esc(l.num)}</td><td>${U.esc(l.lib)}</td><td class="r">${l.d ? U.m(l.d) : ""}</td><td class="r">${l.c ? "−" + U.m(l.c) : ""}</td></tr>`)}${lst("Opérations du relevé non comptabilisées (" + R.relNP.length + ")", R.relNP, r => `<tr><td>${U.d(r.date)}</td><td>${U.esc(r.lib)}</td><td class="r">${E.num(r.credit) ? U.m(r.credit) : ""}</td><td class="r">${E.num(r.debit) ? "−" + U.m(r.debit) : ""}</td></tr>`)}</div>
       <div class="ch2">États de rapprochement enregistrés</div><div id="th"></div>`;

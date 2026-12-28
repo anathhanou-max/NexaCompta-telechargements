@@ -26,7 +26,7 @@
       ["#", "Consultation"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["txt", "Textes de référence"],
       ["#", "États et contrôles"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["cso", "Consolidation"],
       ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"],
-      ["#", "Paie, immobilisations et analytique"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Comptabilité analytique"], ["bud", "Budget"]]],
+      ["#", "Modules spécialisés"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Comptabilité analytique"], ["bud", "Budget"]]],
     ["gven", "Ventes", I.com, [["pos", "Caisse"], ["cse", "Sessions de caisse"], ["vnn", "Ventes à normaliser"], ["ven", "Factures de vente"], ["vcc", "Commandes clients"], ["pcl", "Portail clients"], ["ctd", "Tableau de bord commercial"], ["tkt", "Anciens tickets de caisse"], ["cmd", "Anciennes commandes et acomptes"]]],
     ["gach", "Achats", I.ach, [["acf", "Commandes fournisseurs"], ["ach", "Factures fournisseurs"]]],
     ["gmag", "Magasin", I.mag, [["stk", "Articles et stock"], ["mag", "Magasins et transferts"], ["inv", "Inventaires"]]],

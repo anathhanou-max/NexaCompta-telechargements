@@ -9,7 +9,7 @@
   // transport : le compte en ligne, ou un transport de test (window.PORTAIL_SIMU)
   PO.rpc = (fn, args) => window.PORTAIL_SIMU ? window.PORTAIL_SIMU(fn, args) : SYNC.portail(fn, args);
   PO.disponible = () => !!window.PORTAIL_SIMU || !!(window.SYNC && SYNC.cloud && SYNC.cloud() && SYNC.connecte && SYNC.connecte() && SYNC.partageActif && SYNC.partageActif((S.app.dossiers || {})[d().id]));
-  PO.adresse = () => (location.origin.startsWith("http") ? location.origin : "https://nexacompta.app") + "/portail.html";
+  PO.adresse = () => "https://nexacompta.app/portail"; // page publiée avec le logiciel (dossier app du site), lien court du site
   PO.ETAPES = ["Envoyée", "Acceptée", "En préparation", "Expédiée", "Livrée", "Réceptionnée"];
   PO.SUITE = { "Envoyée": ["Acceptée", "Refusée"], "Acceptée": ["En préparation", "Expédiée", "Prête à retirer", "Annulée"], "En préparation": ["Expédiée", "Prête à retirer", "Annulée"], "Expédiée": ["Livrée"], "Prête à retirer": ["Livrée"] };
 
@@ -56,7 +56,10 @@
         const T = U.table(zone.querySelector("#tb"), { titre: "clients du portail", rows: L.map(x => ({ ...x, id: x.email })), cols: [{ k: "nom", t: "Client" }, { k: "email", t: "E-mail" }, { k: "cree_le", t: "Invité le", f: r => U.d(String(r.cree_le).slice(0, 10)) }, { k: "actif", t: "Accès", al: "c", f: r => r.actif ? U.pill("Actif") : U.pill("Retiré") }] });
         zone.querySelector(".tbtns").onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act;
           if (a === "inv") { const v = await U.modal({ title: "Inviter un client au portail", w: 520, fields: [{ k: "tiers", l: "Client", t: "sel", o: S.vals("tiers").filter(t => /Client/.test(t.type)).sort((x, y) => x.nom.localeCompare(y.nom)).map(t => ({ v: t.id, t: t.nom })), w: "full" }, { k: "email", l: "Son adresse e-mail", v: "", w: "full", req: 1 }], ok: "Inviter" });
-            if (!v) return; const t = D.tiers[v.tiers]; await PO.inviter(v.tiers, v.email || (t && t.email) || ""); U.toast("Accès ouvert : le client se connecte à " + PO.adresse() + " avec " + v.email + "."); return A.route(); }
+            if (!v) return; const t = D.tiers[v.tiers]; const em = v.email || (t && t.email) || ""; await PO.inviter(v.tiers, em); U.toast("Accès ouvert : le client se connecte à " + PO.adresse() + " avec " + em + ".");
+            // l'invitation part de la messagerie de l'entreprise : lien du portail et marche à suivre
+            location.href = "mailto:" + encodeURIComponent(em) + "?subject=" + encodeURIComponent("Vos commandes en ligne chez " + (D.nom || "")) + "&body=" + encodeURIComponent("Bonjour,\n\nVous pouvez désormais passer vos commandes en ligne et suivre leur livraison.\n\n1. Ouvrez " + PO.adresse() + "\n2. Saisissez cette adresse e-mail : " + em + "\n3. Entrez le code reçu par e-mail.\n\nVous y trouverez notre catalogue, vos commandes, vos bons de livraison et vos factures.\n\nCordialement,\n" + (D.nom || ""));
+            return A.route(); }
           if (a === "ret") { const id = T.one(); if (!id) throw new Error("Sélectionnez un client."); if (!(await U.confirm("Retirer l'accès de " + id + " au portail ? Ses commandes restent visibles ici.", "Retirer", true))) return; await PO.rpc("nexa_portail_retirer", { p_dossier: D.id, p_email: id }); return A.route(); } });
       } else { const pub = new Set((D.portail || {}).publies || []); const arts = S.vals("articles").filter(a => !a._del).sort((a, b) => (a.des || "").localeCompare(b.des || ""));
         zone.innerHTML = `<p class="mut">Cochez les articles que vos clients peuvent commander. Le prix publié est votre prix de vente HT (tarif général) ; le stock et les coûts ne sont jamais publiés.${(D.portail || {}).publieLe ? " Dernière publication : " + new Date(D.portail.publieLe).toLocaleString("fr-FR") + "." : ""}</p>

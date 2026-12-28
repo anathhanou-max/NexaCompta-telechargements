@@ -4,3 +4,6 @@
 /telecharger   /   302
 /controle   /app/?controle=1   302
 /evaluation   /app/?controle=1   302
+# portail des clients : les clients invités commandent et suivent leurs commandes
+/portail   /app/portail.html   302
+/portail.html   /app/portail.html   302

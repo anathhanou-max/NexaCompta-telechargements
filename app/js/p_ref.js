@@ -8,13 +8,14 @@
   P.cli = { render(host, args) { P._tieType = "Client"; try { P.tie.render(host, args || []); } finally { P._tieType = ""; } } };
   P.frn = { render(host, args) { P._tieType = "Fournisseur"; try { P.tie.render(host, args || []); } finally { P._tieType = ""; } } };
   P.tie = { render(host, args) {
-    const D = d(); const soldes = E.soldesTiers(D);
-    const rows = S.vals("tiers").map(t => ({ ...t, solde: soldes[t.id] || 0 }));
+    // soldes réels : écritures validées et écritures passées automatiquement encore en brouillon (ventes, achats, règlements) ; la part en brouillon est montrée à part
+    const D = d(); const soldes = E.soldesTiers(D); const reels = {}; { const c = E.clotureAvant(D, D.exoFin); for (const l of E.lignes(D, { brouillons: true })) if (l.tiers && l.date <= D.exoFin && (!c || l.date > c)) reels[l.tiers] = (reels[l.tiers] || 0) + l.d - l.c; }
+    const rows = S.vals("tiers").map(t => ({ ...t, solde: E.round(reels[t.id] || 0, 2), brouillon: E.round((reels[t.id] || 0) - (soldes[t.id] || 0), 2) }));
     const nif = U.paysInfo(D.pays)[5];
     const filtre = P._tieType || ""; // Gestion › Clients ou Fournisseurs
     host.innerHTML = A.entete(filtre === "Client" ? "Clients" : filtre === "Fournisseur" ? "Fournisseurs" : "Tiers", filtre ? "Fiches, soldes et relevés de compte" : "Clients, fournisseurs, salariés et organismes", [U.btn("+ Nouveau tiers", "pri", "new"), U.btn("Régler", "pri", "regl"), U.btn("Modifier", "sec", "edit"), U.btn("Relevé de compte", "sec", "rel"), U.btn("Importer (CSV)", "sec", "imp"), U.btn("Supprimer", "dan", "del")].join("")) + (E.anEnDouble(D).length ? `<div class="banner warn">Les à-nouveaux de la dernière clôture ont été repris deux fois : les soldes d'ouverture sont doublés. <a href="#/ran">Ouvrir Reports à nouveau</a>, puis « Régénérer ».</div>` : "") + `<div id="tb"></div>`;
     const T = U.table(host.querySelector("#tb"), { titre: "tiers", rows, sel: args[0], chip: filtre ? 1 + TYPES.indexOf(filtre) : 0, chips: [{ t: "Tous" }, ...TYPES.map(t => ({ t: t + "s", f: r => r.type === t })), { t: "À régler", f: r => Math.abs(r.solde) > 0.004 }],
-      cols: [{ k: "id", t: "Code", mono: 1 }, { k: "nom", t: "Nom" }, { k: "type", t: "Type" }, { k: "compte", t: "Compte", mono: 1 }, { k: "nif", t: nif }, { k: "tel", t: "Téléphone" }, { k: "email", t: "E-mail" }, { k: "delai", t: "Délai", al: "r", f: r => r.delai ? r.delai + " j" : "" }, { k: "solde", t: "Solde débiteur", al: "r", f: r => r.solde > 0.004 ? U.m(r.solde) : "" }, { k: "solde", t: "Solde créditeur", al: "r", f: r => r.solde < -0.004 ? U.m(-r.solde) : "" }], onOpen: id => P.tiersForm(id) });
+      cols: [{ k: "id", t: "Code", mono: 1 }, { k: "nom", t: "Nom" }, { k: "type", t: "Type" }, { k: "compte", t: "Compte", mono: 1 }, { k: "nif", t: nif }, { k: "tel", t: "Téléphone" }, { k: "email", t: "E-mail" }, { k: "delai", t: "Délai", al: "r", f: r => r.delai ? r.delai + " j" : "" }, { k: "solde", t: "Solde débiteur", al: "r", f: r => r.solde > 0.004 ? U.m(r.solde) : "" }, { k: "solde", t: "Solde créditeur", al: "r", f: r => r.solde < -0.004 ? U.m(-r.solde) : "" }, { k: "brouillon", t: "Dont à valider", al: "r", f: r => Math.abs(r.brouillon) > 0.004 ? U.m(r.brouillon) : "" }], onOpen: id => P.tiersForm(id) });
     host.querySelector(".tbtns").onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "new") return P.tiersForm(); if (a === "imp") return P.tie.importer();

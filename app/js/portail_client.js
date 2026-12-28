@@ -1,0 +1,88 @@
+/* NexaCompta — portail des clients (page portail.html).
+   Le client se connecte avec son adresse e-mail (code reçu par e-mail), choisit l'entreprise qui l'a invité, commande dans le catalogue publié,
+   suit ses commandes, lit ses documents (bon de livraison, facture), échange des messages et confirme la réception.
+   Il n'a accès qu'aux fonctions nexa_portail_* : jamais à la comptabilité de l'entreprise. */
+(function () {
+  const C = window.NEXA_CONFIG || {};
+  const $ = s => document.querySelector(s);
+  const esc = x => String(x == null ? "" : x).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const m = x => (Math.round(Number(x || 0) * 100) / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " F";
+  // document reçu de l'entreprise : affiché sans script, sans formulaire ni contenu actif
+  const propre = html => { const doc = new DOMParser().parseFromString(String(html || ""), "text/html"); doc.querySelectorAll("script,iframe,object,embed,form,link,meta[http-equiv],base").forEach(n => n.remove());
+    doc.querySelectorAll("*").forEach(n => [...n.attributes].forEach(a => { if (/^on/i.test(a.name) || (/^(href|src|action|xlink:href)$/i.test(a.name) && /^\s*(javascript|vbscript):/i.test(a.value))) n.removeAttribute(a.name); })); return "<!doctype html>" + doc.documentElement.outerHTML; };
+  const ETAPES = ["Envoyée", "Acceptée", "En préparation", "Expédiée", "Livrée", "Réceptionnée"];
+  const S = { jeton: null, email: "", exp: 0, refresh: "", dossier: "", nom: "", panier: {}, vue: "catalogue", cat: [], cmds: [] };
+  try { Object.assign(S, JSON.parse(sessionStorage.getItem("nexa_portail") || "{}"), { panier: JSON.parse(localStorage.getItem("nexa_portail_panier") || "{}") }); } catch (e) {}
+  const garder = () => { try { sessionStorage.setItem("nexa_portail", JSON.stringify({ jeton: S.jeton, email: S.email, exp: S.exp, refresh: S.refresh, dossier: S.dossier, nom: S.nom })); localStorage.setItem("nexa_portail_panier", JSON.stringify(S.panier)); } catch (e) {} };
+
+  // ---------- appels ----------
+  const auth = async (chemin, corps) => { const r = await fetch(C.supabaseUrl + "/auth/v1/" + chemin, { method: "POST", headers: { apikey: C.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify(corps) }); const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(/expired|invalid/i.test(j.msg || j.error_description || "") ? "Code invalide ou expiré : demandez un nouveau code." : /rate|seconds/i.test(j.msg || "") ? "Patientez une minute avant de redemander un code." : (j.msg || j.error_description || "Connexion impossible.")); return j; };
+  const session = j => { S.jeton = j.access_token; S.refresh = j.refresh_token || ""; S.exp = Date.now() + (j.expires_in || 3600) * 1000; S.email = (j.user && j.user.email) || S.email; garder(); };
+  const rafraichir = async () => { if (!S.refresh) throw new Error("Session expirée : reconnectez-vous."); session(await auth("token?grant_type=refresh_token", { refresh_token: S.refresh })); };
+  const rpc = async (fn, args) => { if (window.PORTAIL_SIMU) return window.PORTAIL_SIMU(fn, args, S.email);
+    if (S.exp && Date.now() > S.exp - 60000) await rafraichir();
+    const go = () => fetch(C.supabaseUrl + "/rest/v1/rpc/" + fn, { method: "POST", headers: { apikey: C.supabaseKey, Authorization: "Bearer " + S.jeton, "Content-Type": "application/json" }, body: JSON.stringify(args || {}) });
+    let r = await go(); if (r.status === 401) { await rafraichir(); r = await go(); } const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.message || j.msg || "Erreur " + r.status); return j; };
+
+  // ---------- connexion ----------
+  const connexion = (msg) => { $("#pt-compte").innerHTML = "";
+    $("#pt").innerHTML = `<div class="pt-carte" style="max-width:440px;margin:40px auto"><h1>Connexion</h1><p class="pt-mut">Entrez l'adresse e-mail que votre fournisseur a invitée. Vous recevez un code à 6 chiffres.</p>${msg ? `<div class="pt-err">${esc(msg)}</div>` : ""}
+      <label>Adresse e-mail</label><input id="em" type="email" autocomplete="email" value="${esc(S.email)}"><p style="margin-top:10px"><button class="pri" id="envoi">Recevoir un code</button></p>
+      <div id="etape2" hidden><label>Code reçu par e-mail</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"><p style="margin-top:10px"><button class="pri" id="valid">Se connecter</button></p></div></div>`;
+    $("#envoi").onclick = async () => { const em = $("#em").value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return connexion("Adresse e-mail invalide.");
+      try { S.email = em; if (!window.PORTAIL_SIMU) await auth("otp?redirect_to=" + encodeURIComponent(location.origin + location.pathname), { email: em, create_user: true }); $("#etape2").hidden = false; $("#code").focus(); } catch (e) { connexion(e.message); } };
+    $("#valid").onclick = async () => { const code = $("#code").value.replace(/\D/g, ""); try { if (window.PORTAIL_SIMU) session({ access_token: "simu", user: { email: S.email } }); else session(await auth("verify", { type: "email", email: S.email, token: code })); demarrer(); } catch (e) { connexion(e.message); } }; };
+  // lien reçu par e-mail (#access_token=…)
+  const h = new URLSearchParams(location.hash.slice(1)); if (h.get("access_token")) { session({ access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_in: +h.get("expires_in") || 3600 });
+    try { S.email = JSON.parse(atob(h.get("access_token").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email || S.email; garder(); } catch (e) {} history.replaceState(null, "", location.pathname); }
+
+  const deconnexion = () => { S.jeton = null; S.refresh = ""; S.dossier = ""; garder(); connexion(); };
+  const entete = () => { $("#pt-compte").innerHTML = `${esc(S.email)}${S.nom ? " · " + esc(S.nom) : ""} <button id="chg">Changer d'entreprise</button><button id="dec">Déconnexion</button>`; $("#dec").onclick = deconnexion; $("#chg").onclick = () => { S.dossier = ""; garder(); demarrer(); }; };
+
+  const demarrer = async () => { if (!S.jeton) return connexion();
+    try { if (!S.dossier) { const L = await rpc("nexa_portail_mes_fournisseurs", {}); if (!L.length) { entete(); $("#pt").innerHTML = `<div class="pt-carte"><h1>Aucun accès</h1><p>Cette adresse n'a été invitée par aucune entreprise. Demandez à votre fournisseur de vous inviter au portail avec <b>${esc(S.email)}</b>.</p></div>`; return; }
+        if (L.length === 1) { S.dossier = L[0].dossier; S.nom = L[0].nom; } else { entete(); $("#pt").innerHTML = `<div class="pt-carte"><h1>Choisissez l'entreprise</h1>${L.map(x => `<p><button data-d="${esc(x.dossier)}" data-n="${esc(x.nom)}">${esc(x.nom)}</button></p>`).join("")}</div>`; document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { S.dossier = b.dataset.d; S.nom = b.dataset.n; garder(); demarrer(); }); return; } garder(); }
+      entete(); await charger(); afficher(); } catch (e) { if (/non autorisé|expir|reconnect/i.test(e.message)) { S.dossier = ""; garder(); } connexion(e.message); } };
+  const charger = async () => { [S.cat, S.cmds] = await Promise.all([rpc("nexa_portail_catalogue", { p_dossier: S.dossier }), rpc("nexa_portail_mes_commandes", { p_dossier: S.dossier })]); };
+
+  const pill = s => `<span class="pt-pill ${["Refusée", "Annulée"].includes(s) ? "err" : s === "Réceptionnée" ? "ok" : ["Expédiée", "Prête à retirer", "Livrée"].includes(s) ? "warn" : ""}">${esc(s)}</span>`;
+  const afficher = (msg) => { const n = Object.values(S.panier).filter(q => q > 0).length;
+    $("#pt").innerHTML = `<div class="pt-onglets"><button class="${S.vue === "catalogue" ? "on" : ""}" data-v="catalogue">Catalogue</button><button class="${S.vue === "panier" ? "on" : ""}" data-v="panier">Panier (${n})</button><button class="${S.vue === "commandes" ? "on" : ""}" data-v="commandes">Mes commandes (${S.cmds.length})</button></div>${msg || ""}<div id="vue"></div>`;
+    document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { S.vue = b.dataset.v; afficher(); });
+    ({ catalogue: vueCatalogue, panier: vuePanier, commandes: vueCommandes })[S.vue](); };
+  const vueCatalogue = () => { $("#vue").innerHTML = `<div class="pt-carte"><h2>${esc(S.nom)} · catalogue</h2><input id="rech" placeholder="Rechercher un article"><table style="margin-top:10px"><thead><tr><th>Article</th><th>Unité</th><th class="r">Prix HT</th><th class="r">Quantité</th></tr></thead><tbody id="lc"></tbody></table></div>`;
+    const lignes = f => S.cat.filter(a => !f || (a.des + " " + a.code).toLowerCase().includes(f)).map(a => `<tr><td>${esc(a.des)}<br><span class="pt-mut">${esc(a.code)}</span></td><td>${esc(a.unite)}</td><td class="r">${m(a.prix)}</td><td class="r"><input class="pt-qte r" data-a="${esc(a.id)}" inputmode="decimal" value="${S.panier[a.id] || ""}" placeholder="0"></td></tr>`).join("") || `<tr><td colspan="4" class="pt-mut">Aucun article publié.</td></tr>`;
+    $("#lc").innerHTML = lignes(""); $("#rech").oninput = e => { $("#lc").innerHTML = lignes(e.target.value.toLowerCase()); };
+    $("#vue").onchange = e => { const id = e.target.dataset.a; if (!id) return; const q = Number(String(e.target.value).replace(",", ".")); if (q > 0) S.panier[id] = q; else delete S.panier[id]; garder(); const b = document.querySelector("[data-v=panier]"); if (b) b.textContent = "Panier (" + Object.keys(S.panier).length + ")"; }; };
+  const vuePanier = () => { const L = Object.entries(S.panier).map(([id, q]) => ({ a: S.cat.find(x => x.id === id), q })).filter(x => x.a);
+    const ht = L.reduce((t, x) => t + x.q * x.a.prix, 0), ttc = L.reduce((t, x) => t + x.q * x.a.prix * (1 + x.a.tva / 100), 0);
+    $("#vue").innerHTML = `<div class="pt-carte"><h2>Votre commande</h2>${L.length ? `<table><thead><tr><th>Article</th><th class="r">Qté</th><th class="r">Prix HT</th><th class="r">Montant HT</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.a.des)}</td><td class="r">${x.q} ${esc(x.a.unite)}</td><td class="r">${m(x.a.prix)}</td><td class="r">${m(x.q * x.a.prix)}</td></tr>`).join("")}</tbody></table>
+      <p class="r">Total HT ${m(ht)} · <b>Total TTC ${m(ttc)}</b></p><p class="pt-mut">Prix indicatifs du catalogue : la facture normalisée de votre fournisseur fait foi.</p>
+      <label>Adresse de livraison</label><input id="adr"><label>Commentaire</label><textarea id="com"></textarea><p class="pt-ligne" style="margin-top:12px"><button class="pri" id="env">Envoyer la commande</button><button id="vid">Vider le panier</button></p>` : `<p class="pt-mut">Votre panier est vide : ajoutez des quantités dans le catalogue.</p>`}</div>`;
+    if (!L.length) return; $("#vid").onclick = () => { S.panier = {}; garder(); afficher(); };
+    $("#env").onclick = async () => { const b = $("#env"); b.disabled = true; S.cle = S.cle || (Date.now().toString(36) + Math.random().toString(36).slice(2)); // même clé si on renvoie après une coupure : une seule commande
+      try { const r = await rpc("nexa_portail_commander", { p_dossier: S.dossier, p_lignes: L.map(x => ({ id: x.a.id, qte: x.q })), p_cle: S.cle, p_commentaire: $("#com").value, p_adresse: $("#adr").value });
+        S.panier = {}; S.cle = null; garder(); await charger(); S.vue = "commandes"; afficher(`<div class="pt-ok">Commande n° ${esc(r.numero || "")} envoyée : vous serez informé ici de son traitement.</div>`); }
+      catch (e) { b.disabled = false; afficher(`<div class="pt-err">${esc(e.message)}</div>`); } }; };
+  const vueCommandes = () => { $("#vue").innerHTML = S.cmds.length ? S.cmds.map(c => `<div class="pt-carte" data-c="${esc(c.id)}"><div class="pt-ligne" style="justify-content:space-between"><h2>Commande n° ${esc(c.numero)} · ${new Date(c.cree_le).toLocaleDateString("fr-FR")}</h2>${pill(c.statut)}</div>
+      <div class="pt-etapes">${ETAPES.map((e, i) => `<span class="${ETAPES.indexOf(c.statut) > i ? "fait" : c.statut === e || (c.statut === "Prête à retirer" && e === "Expédiée") ? "on" : ""}">${e}</span>`).join("")}</div>
+      <p>${c.lignes.map(l => esc(l.qte + " " + (l.unite || "") + " · " + l.des)).join("<br>")}</p><p><b>Total TTC ${m(c.total_ttc)}</b>${c.ref_interne ? ` <span class="pt-mut">· référence ${esc(c.ref_interne)}</span>` : ""}</p>
+      ${c.motif ? `<div class="pt-alerte">${esc(c.motif)}</div>` : ""}${c.livraison && c.livraison.mode ? `<p class="pt-mut">${c.livraison.mode === "retrait" ? "Prête à retirer" : "Expédiée"} le ${esc(c.livraison.date || "")}${c.livraison.transporteur ? " · " + esc(c.livraison.transporteur) : ""}${c.livraison.suivi ? " · " + esc(c.livraison.suivi) : ""}</p>` : ""}
+      ${(c.documents || []).length ? `<p>Documents : ${c.documents.map((x, i) => `<button data-doc="${i}">${esc(x.type + " " + x.num)}</button>`).join(" ")}</p><div class="pt-docv"></div>` : ""}
+      ${c.reception && c.reception.le ? `<div class="${c.reception.conforme ? "pt-ok" : "pt-alerte"}">Réception confirmée le ${new Date(c.reception.le).toLocaleString("fr-FR")}${c.reception.conforme ? "" : " avec réserve : " + esc(c.reception.commentaire)}</div>` : ""}
+      <h3 style="font-size:14px;margin:12px 0 4px">Messages</h3>${(c.messages || []).map(x => `<div class="pt-msg ${x.auteur === "client" ? "moi" : ""}"><span class="pt-mut">${x.auteur === "client" ? "Vous" : esc(S.nom)} · ${new Date(x.le).toLocaleString("fr-FR")}</span><br>${esc(x.texte)}</div>`).join("") || `<p class="pt-mut">Aucun message.</p>`}
+      <div class="pt-ligne" style="margin-top:8px"><input data-msg placeholder="Écrire au fournisseur" style="flex:1"><button data-act="msg">Envoyer</button></div>
+      <p class="pt-ligne" style="margin-top:10px">${["Expédiée", "Prête à retirer", "Livrée"].includes(c.statut) ? `<button class="pri" data-act="ok">Confirmer la réception</button><button data-act="res">Réception avec réserve</button>` : ""}${c.statut === "Envoyée" ? `<button class="dan" data-act="ann">Annuler la commande</button>` : ""}</p></div>`).join("") : `<div class="pt-carte"><p class="pt-mut">Aucune commande pour l'instant.</p></div>`;
+    $("#vue").onclick = async e => { const carte = e.target.closest("[data-c]"); if (!carte) return; const c = S.cmds.find(x => x.id === carte.dataset.c);
+      const di = e.target.dataset.doc; if (di !== undefined) { const zone = carte.querySelector(".pt-docv"); const f = document.createElement("iframe"); f.className = "pt-doc"; f.setAttribute("sandbox", ""); f.srcdoc = propre(c.documents[+di].html || "<p>Document vide</p>"); zone.innerHTML = ""; zone.appendChild(f);
+        const p = document.createElement("button"); p.textContent = "Imprimer ce document"; p.onclick = () => { const w = window.open("", "_blank"); if (w) { w.document.write(propre(c.documents[+di].html)); w.document.close(); w.print(); } }; zone.appendChild(p); return; }
+      const a = e.target.dataset.act; if (!a) return;
+      try { if (a === "msg") { const t = carte.querySelector("[data-msg]").value.trim(); if (!t) return; await rpc("nexa_portail_ecrire", { p_dossier: S.dossier, p_id: c.id, p_texte: t }); }
+        if (a === "ok") await rpc("nexa_portail_confirmer", { p_dossier: S.dossier, p_id: c.id, p_conforme: true, p_commentaire: "" });
+        if (a === "res") { const t = prompt("Qu'est-ce qui ne va pas ? (manquant, article abîmé…)"); if (!t) return; await rpc("nexa_portail_confirmer", { p_dossier: S.dossier, p_id: c.id, p_conforme: false, p_commentaire: t }); }
+        if (a === "ann") { if (!confirm("Annuler la commande n° " + c.numero + " ?")) return; await rpc("nexa_portail_annuler", { p_dossier: S.dossier, p_id: c.id, p_motif: "" }); }
+        await charger(); afficher(); } catch (err) { afficher(`<div class="pt-err">${esc(err.message)}</div>`); } }; };
+
+  demarrer();
+})();

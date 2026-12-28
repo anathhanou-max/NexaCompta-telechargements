@@ -5,12 +5,15 @@
 
   // ================= TIERS =================
   const TYPES = ["Client", "Fournisseur", "Salarié", "Organisme", "Autre"];
+  P.cli = { render(host, args) { P._tieType = "Client"; try { P.tie.render(host, args || []); } finally { P._tieType = ""; } } };
+  P.frn = { render(host, args) { P._tieType = "Fournisseur"; try { P.tie.render(host, args || []); } finally { P._tieType = ""; } } };
   P.tie = { render(host, args) {
     const D = d(); const soldes = E.soldesTiers(D);
     const rows = S.vals("tiers").map(t => ({ ...t, solde: soldes[t.id] || 0 }));
     const nif = U.paysInfo(D.pays)[5];
-    host.innerHTML = A.entete("Tiers", "Clients, fournisseurs, salariés et organismes", [U.btn("+ Nouveau tiers", "pri", "new"), U.btn("Régler", "pri", "regl"), U.btn("Modifier", "sec", "edit"), U.btn("Relevé de compte", "sec", "rel"), U.btn("Importer (CSV)", "sec", "imp"), U.btn("Supprimer", "dan", "del")].join("")) + (E.anEnDouble(D).length ? `<div class="banner warn">Les à-nouveaux de la dernière clôture ont été repris deux fois : les soldes d'ouverture sont doublés. <a href="#/ran">Ouvrir Reports à nouveau</a>, puis « Régénérer ».</div>` : "") + `<div id="tb"></div>`;
-    const T = U.table(host.querySelector("#tb"), { titre: "tiers", rows, sel: args[0], chips: [{ t: "Tous" }, ...TYPES.map(t => ({ t: t + "s", f: r => r.type === t })), { t: "À régler", f: r => Math.abs(r.solde) > 0.004 }],
+    const filtre = P._tieType || ""; // Gestion › Clients ou Fournisseurs
+    host.innerHTML = A.entete(filtre === "Client" ? "Clients" : filtre === "Fournisseur" ? "Fournisseurs" : "Tiers", filtre ? "Fiches, soldes et relevés de compte" : "Clients, fournisseurs, salariés et organismes", [U.btn("+ Nouveau tiers", "pri", "new"), U.btn("Régler", "pri", "regl"), U.btn("Modifier", "sec", "edit"), U.btn("Relevé de compte", "sec", "rel"), U.btn("Importer (CSV)", "sec", "imp"), U.btn("Supprimer", "dan", "del")].join("")) + (E.anEnDouble(D).length ? `<div class="banner warn">Les à-nouveaux de la dernière clôture ont été repris deux fois : les soldes d'ouverture sont doublés. <a href="#/ran">Ouvrir Reports à nouveau</a>, puis « Régénérer ».</div>` : "") + `<div id="tb"></div>`;
+    const T = U.table(host.querySelector("#tb"), { titre: "tiers", rows, sel: args[0], chip: filtre ? 1 + TYPES.indexOf(filtre) : 0, chips: [{ t: "Tous" }, ...TYPES.map(t => ({ t: t + "s", f: r => r.type === t })), { t: "À régler", f: r => Math.abs(r.solde) > 0.004 }],
       cols: [{ k: "id", t: "Code", mono: 1 }, { k: "nom", t: "Nom" }, { k: "type", t: "Type" }, { k: "compte", t: "Compte", mono: 1 }, { k: "nif", t: nif }, { k: "tel", t: "Téléphone" }, { k: "email", t: "E-mail" }, { k: "delai", t: "Délai", al: "r", f: r => r.delai ? r.delai + " j" : "" }, { k: "solde", t: "Solde débiteur", al: "r", f: r => r.solde > 0.004 ? U.m(r.solde) : "" }, { k: "solde", t: "Solde créditeur", al: "r", f: r => r.solde < -0.004 ? U.m(-r.solde) : "" }], onOpen: id => P.tiersForm(id) });
     host.querySelector(".tbtns").onclick = e => A.action(async () => {
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;

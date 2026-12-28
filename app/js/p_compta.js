@@ -390,6 +390,7 @@
         const ancien = { debut: D.exoDebut, fin: D.exoFin, resultat: C.resultat, le: new Date().toISOString() };
         const clos = (D.exercicesClos || []).concat([ancien]);
         S.setMeta({ cloture: D.exoFin, exoDebut: suiv.d1, exoFin: suiv.d2, exercicesClos: clos });
+        if (window.COMMERCE && COMMERCE.comptabiliserEnAttente) COMMERCE.comptabiliserEnAttente(); // ventes normalisées après la facture à établir
         for (const p of S.vals("pieces")) if (p.jrn === "AN" && p.origine && p.origine.type === "Clôture" && p.origine.num === ancien.fin) S.del("pieces", p.id); // reprise restée d'une clôture précédente du même exercice : jamais deux
         S.assurerComptes(C.anLignes.map(l => l.compte));
         if (C.anLignes.length) { const pc = S.enregistrerPiece({ jrn: "AN", date: suiv.d1, lib: "À-nouveaux au " + U.d(suiv.d1), lignes: C.anLignes, origine: { type: "Clôture", num: ancien.fin } }, "valide"); clos[clos.length - 1].pieceAN = pc.id; clos[clos.length - 1].detailAN = ran.detail; S.setMeta({ exercicesClos: clos }); }

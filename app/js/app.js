@@ -10,6 +10,8 @@
     acc: "M3 12l9-9 9 9M5 10v10h14V10",
     cpt: "M4 6h16M4 12h16M4 18h10",
     com: "M3 6h18l-2 9H6zM8 20a1 1 0 100-2 1 1 0 000 2M17 20a1 1 0 100-2 1 1 0 000 2",
+    ach: "M3 3h2l2.4 12.2a2 2 0 002 1.6h8.2a2 2 0 002-1.6L21 8H6M12 3v7M9 7l3 3 3-3",
+    mag: "M3 9l2-5h14l2 5M4 9h16v11H4zM9 20v-6h6v6",
     tre: "M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18",
     ges: "M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7",
     prj: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6M9 11h.01M15 11h.01",
@@ -23,10 +25,13 @@
     ["cpt", "Comptabilité", I.cpt, [["#", "Traitement"], ["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["rep", "Opérations mensuelles"],
       ["#", "Consultation"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["txt", "Textes de référence"],
       ["#", "États et contrôles"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["cso", "Consolidation"],
-      ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"]]],
-    ["com", "Ventes et achats", I.com, [["pos", "Caisse (vente au comptoir)"], ["cse", "Sessions de caisse"], ["ctd", "Tableau de bord commercial"], ["ven", "Ventes"], ["vcc", "Commandes et livraisons"], ["ach", "Achats"], ["acf", "Commandes et réceptions"], ["tie", "Clients et fournisseurs"], ["fne", "Facture normalisée (e-MECeF)"]]],
+      ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"],
+      ["#", "Paie, immobilisations et analytique"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Comptabilité analytique"], ["bud", "Budget"]]],
+    ["gven", "Ventes", I.com, [["pos", "Caisse"], ["cse", "Sessions de caisse"], ["vnn", "Ventes à normaliser"], ["ven", "Factures de vente"], ["vcc", "Commandes clients"], ["pcl", "Portail clients"], ["ctd", "Tableau de bord commercial"], ["tkt", "Anciens tickets de caisse"], ["cmd", "Anciennes commandes et acomptes"]]],
+    ["gach", "Achats", I.ach, [["acf", "Commandes fournisseurs"], ["ach", "Factures fournisseurs"]]],
+    ["gmag", "Magasin", I.mag, [["stk", "Articles et stock"], ["mag", "Magasins et transferts"], ["inv", "Inventaires"]]],
     ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et pointage"], ["rap", "Rapprochement bancaire"]]],
-    ["ges", "Gestion", I.ges, [["stk", "Stock"], ["mag", "Magasins et transferts"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
+    ["ges", "Gestion", I.ges, [["cli", "Clients"], ["frn", "Fournisseurs"], ["fne", "Factures normalisées (e-MECeF)"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
     ["par", "Paramètres", I.par, [["par", "Société et licence"], ["cmc", "Activité commerciale"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["dgi", "Liaison DGI"], ["cor", "Corbeille"]]],
@@ -58,7 +63,10 @@
   };
   APP.DROITS = DROITS;
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
-  APP.peut = page => { if (page === "aid" || page === "tel" || page === "dgi") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; if (window.COMMERCE && S.cur && !COMMERCE.pageVisible(page)) return false; return a === "*" || (a || []).includes(page); };
+  // pages de la 3.26 : mêmes droits que la page dont elles viennent ; anciens tickets visibles seulement s'il y en a
+  const ALIAS = { cli: "tie", frn: "tie", inv: "stk", pcl: "vcc", vnn: "cse" };
+  const ancien = type => !!(S.cur && Object.values(S.cur.opsmetier || {}).some(o => o && !o._del && o.type === type));
+  APP.peut = page => { if ((page === "tkt" || page === "cmd") && !(window.PAGES && PAGES[page] && ancien(page))) return false; if (ALIAS[page]) page = ALIAS[page]; if (page === "aid" || page === "tel" || page === "dgi") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; if (window.COMMERCE && S.cur && !COMMERCE.pageVisible(page)) return false; return a === "*" || (a || []).includes(page); };
   APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier", "Vendeur", "Magasinier"].includes(APP.role());
   APP.DUREE_ESSAI = 30; // ancien essai gratuit : seuls les comptes créés avant le 18/12/2026 le gardent jusqu'à son terme
   APP.FIN_ESSAIS = "2026-12-19"; // les comptes créés depuis le 18/12/2026 16 h (vérifié sur le serveur) ou à partir de cette date, aucun essai : une licence est nécessaire

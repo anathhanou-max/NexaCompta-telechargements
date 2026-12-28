@@ -1034,12 +1034,15 @@
     const deseq = pieces.filter(p => p.statut === "valide" && Math.abs(E.pieceTotaux(p).ecart) > 0.004).length;
     const brouillons = pieces.filter(p => p.statut !== "valide").length;
     const inconnus = new Set(); for (const l of E.lignes(d)) if (!E.compteValide(d, l.compte)) inconnus.add(l.compte);
-    const facBr = Object.values(d.factures || {}).filter(f => !f._del && f.nature !== "DV" && f.statut !== "Comptabilisée").length;
+    const facBr = Object.values(d.factures || {}).filter(f => !f._del && f.nature !== "DV" && f.statut !== "Comptabilisée" && !(f.valideCaisse && f.stockSorti)).length;
+    // ventes validées en caisse (stock sorti) non normalisées dans l'exercice : normaliser, annuler, ou constater en facture à établir (SYSCOHADA chap. 6 § 6.3)
+    const vnn = typeof window !== "undefined" && window.COMMERCE && COMMERCE.ventesNonNormalisees ? COMMERCE.ventesNonNormalisees(d, { jusqu: d.exoFin }).filter(x => !x.regul).length : 0;
     return [
       [deseq === 0, deseq === 0 ? "Toutes les pièces sont équilibrées" : deseq + " pièce(s) déséquilibrée(s)"],
       [inconnus.size === 0, inconnus.size === 0 ? "Tous les comptes utilisés existent au plan" : inconnus.size + " compte(s) absent(s) du plan"],
       [brouillons === 0, brouillons === 0 ? "Aucun brouillon de saisie en attente" : brouillons + " brouillon(s) de saisie en attente"],
       [facBr === 0, facBr === 0 ? "Toutes les factures sont comptabilisées" : facBr + " facture(s) non comptabilisée(s)"],
+      [vnn === 0, vnn === 0 ? "Aucune vente de l'exercice livrée sans facture normalisée" : vnn + " vente(s) validée(s) en caisse, marchandise sortie, non normalisée(s) : normalisez-les, annulez celles qui n'ont pas eu lieu (le stock revient), ou constatez-les en factures à établir (Ventes › Ventes à normaliser)"],
       ...E.controlesSoldesCloture(d),
       // contrôles de clôture tirés des textes de référence (js/regles*.js) : un point « à vérifier » demande confirmation, une information n'arrête rien
       ...(typeof window !== "undefined" && window.REGLES ? window.REGLES.cloture(d, E.soldesComptes(d)).map(m => [m.niveau === "info", m.message]) : []),

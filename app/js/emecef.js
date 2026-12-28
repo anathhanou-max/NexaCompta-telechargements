@@ -80,7 +80,10 @@
     const mecef = { code: c.codeMECeFDGI, nim: c.nim, compteurs: c.counters, dateHeure: c.dateTime, qr: c.qrCode, uid: dem.uid, env, total: dem.total, totaux, type: corps.type, reference: corps.reference || "" };
     // la réponse de la DGI est enregistrée dans l'entreprise qui a émis la facture, même si une autre est ouverte entre-temps
     window.APP._systeme = true; let w; try { w = S.corrigerDans(D.id, "factures", f.id, { mecef, mecefEtat: "normalisee", mecefErreur: "" }, { a: "Normalisation e-MECeF", lib: f.num + " · " + mecef.code }); } finally { window.APP._systeme = false; }
-    return await w;
+    const r = await w;
+    // vente validée en caisse : son stock est déjà sorti ; c'est la normalisation qui la comptabilise (écriture), une seule fois
+    if (window.COMMERCE && COMMERCE.apresNormalisation && S.cur === D) { try { COMMERCE.apresNormalisation(D.factures[f.id] || r, D); } catch (e) { console.warn(e); await S.corrigerDans(D.id, "factures", f.id, { erreurComptabilisation: e.message }); } }
+    return r;
   };
   // hors ligne ou service indisponible : en attente, puis reprise automatique
   M.normaliserOuAttendre = async (f, paiement, D = S.cur) => {

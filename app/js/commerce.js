@@ -10,8 +10,8 @@
   const P = () => window.PAGES, U = () => window.UI;
   const CM = window.COMMERCE = {};
   const PRINC = "PRINC";
-  const PREFIXE = { DA: "DA-", DP: "DP-", CF: "CF-", BR: "BR-", CC: "CC-", BL: "BL-", TR: "TR-", SC: "CS-", IN: "INV-", PA: "PA-", MC: "MC-", PR: "PR-" };
-  CM.NOMS = { DA: "Demande d'achat", DP: "Demande de prix", CF: "Commande fournisseur", BR: "Bon de réception", CC: "Commande client", BL: "Bon de livraison", TR: "Transfert", SC: "Session de caisse", IN: "Inventaire", PA: "Panier en attente", MC: "Mouvement de caisse", PR: "Bon de préparation" };
+  const PREFIXE = { DA: "DA-", DP: "DP-", CF: "CF-", BR: "BR-", CC: "CC-", BL: "BL-", TR: "TR-", SC: "CS-", IN: "INV-", PA: "PA-", MC: "MC-", PR: "PR-", CI: "CI-" };
+  CM.NOMS = { DA: "Demande d'achat", DP: "Demande de prix", CF: "Commande fournisseur", BR: "Bon de réception", CC: "Commande client", BL: "Bon de livraison", TR: "Transfert", SC: "Session de caisse", IN: "Inventaire", PA: "Panier en attente", MC: "Mouvement de caisse", PR: "Bon de préparation", CI: "Campagne d'inventaire" };
   const D0 = () => S.cur;
   const utilisateur = () => (S.session && S.session.email) || "local";
   const docs = (D = D0()) => Object.values(D.commerce || {}).filter(x => x && !x._del);
@@ -52,7 +52,11 @@
   CM.reserveActive = (c, D = D0()) => c.statut === "Validée" && !c.reservationLiberee && (!c.reserveJusqu || c.reserveJusqu >= E.today()) && CM.actif("reservation", D);
   CM.reserve = (D, artId, depot) => { let q = 0;
     for (const c of CM.docs("CC", D)) { if (!CM.reserveActive(c, D) || (depot && (c.depot || PRINC) !== depot)) continue; const s = CM.suivi(c, D); c.lignes.forEach((l, i) => { if (l.article === artId) q += Math.max(0, s[i].reste) * (E.num(l.coef) || 1); }); }
+    for (const f of CM.ticketsANormaliser(D)) { if (f.stockSorti || (depot && (f.depot || PRINC) !== depot)) continue; for (const l of f.lignes || []) { const a = art(l.article, D); if (!a) continue;
+      if (a.kit) { for (const c of a.composants || []) if (c.article === artId) q += CM.qteStock(l) * E.num(c.qte); } else if (l.article === artId) q += CM.qteStock(l); } }
     return r6(q); };
+  // ventes validées en caisse, en attente de normalisation : le stock est sorti à la validation, l'écriture attend la normalisation
+  CM.ticketsANormaliser = (D = D0()) => Object.values(D.factures || {}).filter(f => f && !f._del && f.valideCaisse && f.statut !== "Comptabilisée" && !f.annule);
   CM.disponible = (D, artId, depot) => r6(CM.stockDepot(D, artId, depot) - CM.reserve(D, artId, depot));
   // sortie possible dans un magasin : jamais plus que le stock du magasin ce jour-là (ni plus tard : sortie antidatée)
   const controleSortie = (D, artId, depot, qte, date) => { const a = art(artId, D); if (!stocke(a)) return;
@@ -168,8 +172,8 @@
     if (["CF", "CC", "DP"].includes(type) && (!o.tiers || !(S.cur.tiers[o.tiers]))) throw new Error("Choisissez " + (type === "CC" ? "le client." : "le fournisseur."));
     const lignes = (o.lignes || []).map(l => ({ ...l, qte: E.num(l.qte), pu: E.num(l.pu), remise: E.num(l.remise) })); if (["CF", "CC", "DA", "DP"].includes(type) && !lignes.length) throw new Error("Ajoutez au moins une ligne.");
     for (const l of lignes) if (!(l.qte > 0)) throw new Error("Quantité invalide sur « " + (l.des || "") + " ».");
-    const doc = { type, num: num(type), date: o.date || E.today(), tiers: o.tiers || "", depot: verifDepot(o.depot || CM.depotDefaut()), objet: o.objet || "", lignes, statut: "Brouillon", ...(o.source ? { source: o.source } : {}), ...(o.livraisonPrevue ? { livraisonPrevue: o.livraisonPrevue } : {}), ...(o.reserveJusqu ? { reserveJusqu: o.reserveJusqu } : {}), historique: [] };
-    return sauver(doc, "Création");
+    const doc = { type, num: num(type), date: o.date || E.today(), tiers: o.tiers || "", depot: verifDepot(o.depot || CM.depotDefaut()), objet: o.objet || "", lignes, statut: "Brouillon", ...(o.source ? { source: o.source } : {}), ...(o.livraisonPrevue ? { livraisonPrevue: o.livraisonPrevue } : {}), ...(o.reserveJusqu ? { reserveJusqu: o.reserveJusqu } : {}), ...(o.portail ? { portail: o.portail } : {}), historique: [] };
+    return sauver(doc, o.portail ? "Création depuis le portail clients" : "Création");
   };
   CM.valider = id => { const d = CM.doc(id); if (!d) throw new Error("Document introuvable."); if (d.statut !== "Brouillon") throw new Error("Seul un brouillon se valide.");
     return sauver({ ...d, statut: "Validée" }, "Validation"); };
@@ -254,7 +258,16 @@
     const r = S.put("reglements", { sens: "Encaissement", date: o.date || E.today(), tiers: c.tiers, mode: mo.lib, moyen: mo.id, famille: mo.famille, compteTreso: o.compte || CM.compteMoyen(mo, sess, D), montant: m, lib: "Acompte sur commande " + c.num, ref: o.ref || "", ...(o.ref ? { refTransaction: o.ref } : {}),
       commande: c.id, acompte: true, imputations: [{ compte: ca, montant: m, num: c.num, lib: "Acompte " + c.num }], ...(sess && sess.statut === "Ouverte" ? { session: sess.id } : {}), ...(mo.aConfirmer ? { aConfirmer: true } : {}) });
     const pc = S.posterAuto(E.regEcriture(D, r), { type: "Règlement", id: r.id, num: c.num }); S.put("reglements", { ...D.reglements[r.id], piece: pc.id }, { silent: true });
+    // CGI : la TVA des prestations de services est exigible à l'encaissement, acomptes compris ; celle des biens à la livraison
+    const tv = CM.tvaAcompte(c, m, D); if (tv > 0) { const lib = "TVA exigible sur l'acompte " + c.num + " (prestations de services)";
+      const po = S.posterAuto({ jrn: E.jrnDefaut(D, "od"), date: r.date, lib, lignes: [{ compte: CM.compteTVAAttente(D), d: tv, c: 0, lib }, { compte: E.liaison(D, 3), d: 0, c: tv, lib }] }, { type: "TVA sur acompte", id: r.id, num: c.num });
+      S.put("reglements", { ...D.reglements[r.id], tvaExigible: tv, pieceTva: po.id }, { silent: true }); }
     sauver({ ...CM.doc(c.id) }, "Acompte reçu", E.fmt(m) + " · " + mo.lib); return D.reglements[r.id]; };
+  CM.compteTVAAttente = () => "4458"; // SYSCOHADA : taxes sur le chiffre d'affaires à régulariser ou en attente
+  // part de TVA des prestations de services contenue dans un acompte (au prorata du TTC de la commande)
+  CM.tvaAcompte = (c, m, D = D0()) => { if ((D.fiscal || {}).assujettiTVA === false) return 0; const t = E.facTotaux(D, { tvaDef: E.tvaDefaut(D), aib: 0, lignes: c.lignes.map(l => ({ ...l })) });
+    const serv = E.facTotaux(D, { tvaDef: E.tvaDefaut(D), aib: 0, lignes: c.lignes.filter(l => { const a = D.articles[l.article]; return a ? !!a.service : !l.article; }).map(l => ({ ...l })) });
+    const tvaS = serv.vent.reduce((x, v) => x + E.num(v.montant), 0); if (!(tvaS > 0) || !(t.ttc > 0)) return 0; return E.round(m * tvaS / t.ttc, E.dec(D)); };
   // imputation : D 4191 / C 411 du client, en opérations diverses, rattachée à la facture (elle diminue son reste à payer)
   CM.imputerAcompte = (factureId, o = {}) => { const D = S.cur; const f = D.factures[factureId]; if (!f || f._del || f.type !== "V" || f.nature !== "FAC") throw new Error("Facture de vente introuvable.");
     if (f.statut !== "Comptabilisée") throw new Error("Comptabilisez d'abord la facture."); const ccId = o.commande || f.commande; if (!ccId) throw new Error("Cette facture ne vient pas d'une commande.");
@@ -262,7 +275,15 @@
     const c = CM.doc(ccId, D) || { num: "" }; const ca = compteAcompte(D); const ct = E.tiersCompte(D, f.tiers, E.liaison(D, 1)); const lib = "Imputation de l'acompte " + c.num + " sur " + f.num;
     const r = S.put("reglements", { sens: "Encaissement", date: f.date, tiers: f.tiers, facture: f.id, mode: "Acompte", compteTreso: ca, montant: m, lib, imputationAcompte: ccId });
     const pc = S.posterAuto({ jrn: E.jrnDefaut(D, "od"), date: f.date, lib, lignes: [{ compte: ca, tiers: f.tiers, d: m, c: 0, lib }, { compte: ct, tiers: f.tiers, d: 0, c: m, lib }] }, { type: "Règlement", id: r.id, num: f.num });
-    S.put("reglements", { ...D.reglements[r.id], piece: pc.id }, { silent: true }); return D.reglements[r.id]; };
+    S.put("reglements", { ...D.reglements[r.id], piece: pc.id }, { silent: true });
+    // TVA déjà déclarée sur l'acompte : la facture la reprend en entier, on solde donc la TVA en attente au prorata de l'acompte imputé
+    const acs = CM.acomptesDe(ccId); const totA = acs.reduce((t, x) => t + E.num(x.montant), 0); const tvA = acs.reduce((t, x) => t + E.num(x.tvaExigible), 0);
+    const dejaR = S.vals("reglements").filter(x => x.imputationAcompte === ccId && x.id !== r.id).reduce((t, x) => t + E.num(x.tvaRegularisee), 0);
+    const tvR = totA > 0 ? E.round(Math.min(tvA - dejaR, tvA * m / totA), E.dec(D)) : 0;
+    if (tvR > 0) { const l2 = "Régularisation de la TVA de l'acompte " + c.num + " sur " + f.num;
+      const po = S.posterAuto({ jrn: E.jrnDefaut(D, "od"), date: f.date, lib: l2, lignes: [{ compte: E.liaison(D, 3), d: tvR, c: 0, lib: l2 }, { compte: CM.compteTVAAttente(D), d: 0, c: tvR, lib: l2 }] }, { type: "TVA sur acompte", id: r.id + "-tva", num: f.num });
+      S.put("reglements", { ...D.reglements[r.id], tvaRegularisee: tvR, pieceTva: po.id }, { silent: true }); }
+    return D.reglements[r.id]; };
   // appelé par la comptabilisation d'une facture : l'acompte de sa commande s'impute tout seul
   CM.apresFacture = f => { try { if (f && f.type === "V" && f.nature === "FAC" && f.commande && CM.acompteDisponible(f.commande) > 0) CM.imputerAcompte(f.id); } catch (e) { console.warn(e); } };
   CM.receptionner = (cfId, o = {}) => { const c = CM.doc(cfId); if (!c || c.type !== "CF") throw new Error("Commande fournisseur introuvable."); if (c.statut !== "Validée") throw new Error("Validez d'abord la commande.");
@@ -277,7 +298,144 @@
     const br = sauver({ type: "BR", num: num("BR"), date, tiers: c.tiers, depot, lignes: L, statut: "Validée", source: { id: c.id, num: c.num, type: "CF" }, ...(ecarts.length ? { ecarts } : {}), ...(o.bonFournisseur ? { bonFournisseur: o.bonFournisseur } : {}), historique: [] }, "Réception validée", c.num + (ecarts.length ? " · écart de quantité" : ""));
     L.forEach((l, k) => { const qs = qteStock(l); const cout = r6(E.num(l.pu) * (1 - E.num(l.remise) / 100) / (E.num(l.conv) || 1));
       S.put("mouvements", { date, article: l.article, type: "Entrée", qte: qs, cout, coutReception: cout, conv: E.num(l.conv) || 1, ref: br.num, origine: br.id, depot, ligne: k, ...(l.lot ? { lot: l.lot } : {}), ...(l.peremption ? { peremption: l.peremption } : {}), ...(l.series ? { series: l.series } : {}), _t: Date.now() }); });
+    Object.values(D.factures || {}).filter(f => f && !f._del && f.commande === c.id && f.attenteBL && f.statut !== "Comptabilisée").forEach(f => CM.completerAttenteBL(f.id)); // facture qui attendait ce BL
     return br; };
+
+  // ---------- circuit d'achat : commande → bon de commande envoyé → proforma reçue et validée → BL du fournisseur comparé → facture comparée ----------
+  CM.ETAPES_ACHAT = ["Brouillon", "Envoyée", "Proforma reçue", "Validée", "Partiellement reçue", "Reçue", "Facturée"];
+  CM.etapeAchat = (c, D = D0()) => { if (c.statut === "Annulée") return "Annulée"; if (c.statut === "Brouillon") return c.proforma ? "Proforma reçue" : c.envoyee ? "Envoyée" : "Brouillon";
+    const s = CM.suivi(c, D); const st = s.filter(x => !x.service); const recu = st.some(x => x.fait > 0); const tout = st.every(x => x.reste <= 1e-9);
+    const fac = s.every(x => (x.resteFacture || 0) <= 1e-9) && Object.values(D.factures || {}).some(f => f && !f._del && f.commande === c.id && f.statut === "Comptabilisée");
+    return fac ? "Facturée" : tout && st.length ? "Reçue" : recu ? "Partiellement reçue" : "Validée"; };
+  const peutAcheter = () => ["Propriétaire", "Administrateur", "Comptable", "Responsable de magasin", "Magasinier"].includes(role());
+  const valideAchat = () => ["Propriétaire", "Administrateur", "Comptable", "Responsable de magasin"].includes(role());
+  // tous les documents du circuit d'achat sont joints : bon de commande (produit par le logiciel), proforma, BL et facture du fournisseur
+  const joindre = async (pid, fic, nom) => { if (!fic || !fic.data) return false; await S.joindreJustif(pid, fic.data, { nom: fic.nom || nom, type: fic.type || "", le: Date.now() }); return true; };
+  const exigerPiece = (fic, quoi) => { if (!fic || !fic.data) throw new Error("Joignez " + quoi + " (photo ou PDF) : tous les documents d'achat sont gardés avec la commande."); };
+  CM.envoyerCommande = async (cfId, o = {}) => { const c = CM.doc(cfId); if (!c || c.type !== "CF") throw new Error("Commande fournisseur introuvable."); if (c.statut !== "Brouillon") throw new Error("Seule une commande en brouillon s'envoie au fournisseur.");
+    if (!peutAcheter()) throw new Error("Votre rôle ne permet pas d'envoyer une commande."); if (!c.lignes.length) throw new Error("La commande est vide.");
+    const pid = "bc-" + c.id; const bc = await joindre(pid, o.document, "Bon de commande " + c.num);
+    return sauver({ ...CM.doc(c.id), envoyee: { le: o.date || E.today(), par: utilisateur(), mode: o.mode || "impression", ...(o.email ? { email: o.email } : {}), ...(bc ? { piece: pid } : {}) } }, "Bon de commande envoyé", (o.mode === "email" ? "par e-mail" : "imprimé") + (bc ? " · joint" : "")); };
+  // proforma du fournisseur : prix et TVA proposés, comparés à la commande ; la pièce est jointe (gardée sur l'appareil et déposée en ligne)
+  CM.recevoirProforma = async (cfId, o = {}) => { const c = CM.doc(cfId); if (!c || c.type !== "CF") throw new Error("Commande fournisseur introuvable."); if (c.statut !== "Brouillon") throw new Error("La commande est déjà validée.");
+    if (!c.envoyee) throw new Error("Envoyez d'abord le bon de commande au fournisseur."); if (!String(o.ref || "").trim()) throw new Error("Indiquez la référence de la proforma.");
+    const lignes = c.lignes.map((l, i) => { const x = (o.lignes || [])[i] || {}; const pu = x.pu === undefined || x.pu === "" ? E.num(l.pu) : E.num(x.pu); const qte = x.qte === undefined || x.qte === "" ? E.num(l.qte) : E.num(x.qte);
+      return { pu, qte, ...(x.tva !== undefined && x.tva !== "" ? { tva: String(x.tva) } : {}), ecartPrix: E.round(pu - E.num(l.pu), 6), ecartQte: E.round(qte - E.num(l.qte), 6) }; });
+    exigerPiece(o.fichier, "la proforma"); const n = ((c.proformas || []).length) + 1; const pid = "proforma-" + c.id + "-" + n; await joindre(pid, o.fichier, "proforma");
+    const pf = { ref: String(o.ref).trim(), date: o.date || E.today(), lignes, validite: o.validite || "", ...(o.fichier && o.fichier.data ? { piece: pid, nomFichier: o.fichier.nom || "" } : {}), recuPar: utilisateur(), recuLe: Date.now() };
+    const ec = lignes.filter(l => l.ecartPrix || l.ecartQte).length;
+    return sauver({ ...CM.doc(c.id), proforma: pf, proformas: [...(c.proformas || []), pf] }, "Proforma reçue", pf.ref + (ec ? " · " + ec + " écart(s) avec la commande" : " · conforme à la commande")); };
+  // validation de la proforma : ses prix et quantités deviennent ceux de la commande, qui est alors validée (elle peut être réceptionnée)
+  CM.validerProforma = (cfId, o = {}) => { const c = CM.doc(cfId); if (!c || c.type !== "CF" || !c.proforma) throw new Error("Aucune proforma à valider."); if (c.statut !== "Brouillon") throw new Error("La commande est déjà validée.");
+    if (!valideAchat()) throw new Error("Seul un responsable valide la proforma.");
+    const L = c.lignes.map((l, i) => { const x = c.proforma.lignes[i] || {}; return { ...l, pu: x.pu, qte: x.qte, ...(x.tva !== undefined ? { tva: x.tva } : {}) }; }).filter(l => E.num(l.qte) > 0);
+    if (!L.length) throw new Error("La proforma ne contient aucune quantité.");
+    sauver({ ...c, lignes: L, proforma: { ...c.proforma, validee: true, valideePar: utilisateur(), valideeLe: Date.now() } }, "Proforma validée", c.proforma.ref + (o.motif ? " · " + o.motif : ""));
+    return CM.valider(c.id); };
+  // BL du fournisseur comparé à la commande : quantité livrée par ligne, écarts (manquant, excédent, article hors commande)
+  CM.comparerBL = (cfId, bl = {}, D = D0()) => { const c = CM.doc(cfId, D); if (!c || c.type !== "CF") throw new Error("Commande fournisseur introuvable."); const s = CM.suivi(c, D);
+    const lignes = c.lignes.map((l, i) => { if (s[i].service) return null; const blq = bl.qtes && bl.qtes[i] !== undefined && bl.qtes[i] !== "" ? E.num(bl.qtes[i]) : 0;
+      const reste = s[i].reste; const ecart = E.round(blq - reste, 6); return { ligne: i, article: l.article, des: l.des, commande: E.num(l.qte), dejaRecu: E.round(E.num(l.qte) - reste, 6), reste, bl: blq, ecart, etat: Math.abs(ecart) < 1e-9 ? "conforme" : ecart < 0 ? (blq ? "manquant" : "non livré") : "excédent" }; }).filter(Boolean);
+    const hors = (bl.horsCommande || []).filter(x => E.num(x.qte) > 0).map(x => ({ des: x.des, qte: E.num(x.qte), etat: "hors commande" }));
+    const ecarts = lignes.filter(l => l.etat !== "conforme" && !(l.etat === "non livré" && bl.partiel)).concat(hors);
+    return { lignes, hors, ecarts, conforme: !ecarts.length }; };
+  // réception à partir du BL : l'utilisateur valide les quantités réellement reçues (par défaut celles du BL) ; les écarts sont notifiés et gardés
+  CM.receptionnerBL = async (cfId, o = {}) => { const c = CM.doc(cfId); const D = S.cur; if (!String(o.refBL || "").trim()) throw new Error("Indiquez le numéro du BL du fournisseur."); exigerPiece(o.fichier, "le BL du fournisseur");
+    const cmp = CM.comparerBL(cfId, { qtes: o.qtesBL, horsCommande: o.horsCommande, partiel: o.partiel }, D);
+    const qtes = c.lignes.map((l, i) => o.qtesRecues && o.qtesRecues[i] !== undefined && o.qtesRecues[i] !== "" ? E.num(o.qtesRecues[i]) : E.num((o.qtesBL || [])[i] || 0));
+    for (const l of cmp.lignes) if (qtes[l.ligne] > l.bl + 1e-9) throw new Error("« " + l.des + " » : " + E.fmt(qtes[l.ligne], 2) + " reçu(s) pour " + E.fmt(l.bl, 2) + " sur le BL. Corrigez le BL ou la quantité reçue.");
+    const br = CM.receptionner(cfId, { ...o, qtes, bonFournisseur: String(o.refBL).trim(), accepterExcedent: !!o.accepterExcedent });
+    const ecR = cmp.lignes.filter(l => Math.abs(qtes[l.ligne] - l.bl) > 1e-9).map(l => ({ des: l.des, bl: l.bl, recu: qtes[l.ligne], etat: "écart BL / reçu" }));
+    const pid = "blf-" + br.id; if (o.fichier && o.fichier.data) await S.joindreJustif(pid, o.fichier.data, { nom: o.fichier.nom || "BL fournisseur", type: o.fichier.type || "", le: Date.now() });
+    const ecarts = [...cmp.ecarts.map(x => ({ des: x.des, commande: x.reste, bl: x.bl !== undefined ? x.bl : x.qte, etat: x.etat })), ...ecR];
+    const out = sauver({ ...CM.doc(br.id), blFournisseur: { ref: String(o.refBL).trim(), date: o.dateBL || br.date, lignes: cmp.lignes.map(l => ({ ligne: l.ligne, qte: l.bl })), ...(o.fichier && o.fichier.data ? { piece: pid } : {}) }, ...(ecarts.length ? { ecartsBL: ecarts } : {}) }, "BL fournisseur rapproché", ecarts.length ? ecarts.length + " écart(s)" : "conforme");
+    if (ecarts.length) sauver({ ...CM.doc(cfId) }, "Écarts à la réception", br.num + " : " + ecarts.map(x => x.des + " (" + x.etat + ")").join(", "));
+    return { br: out, ecarts }; };
+  // facture du fournisseur (lue par le scanner ou saisie) comparée à ce qui a été reçu et pas encore facturé
+  CM.comparerFactureAchat = (cfId, fa = {}, D = D0()) => { const c = CM.doc(cfId, D); if (!c || c.type !== "CF") throw new Error("Commande fournisseur introuvable.");
+    const cand = CM.aFacturer(cfId, D); const parLigne = {}; cand.forEach(x => { const i = x.cmdl; (parLigne[i] = parLigne[i] || { recu: 0, pu: E.num(x.pu), cands: [] }); parLigne[i].recu = E.round(parLigne[i].recu + x.max, 6); parLigne[i].cands.push(x); });
+    const s = CM.suivi(c, D);
+    const lignes = c.lignes.map((l, i) => { const x = (fa.lignes || [])[i] || {}; const q = E.num(x.qte); const pu = x.pu === undefined || x.pu === "" ? E.num(l.pu) : E.num(x.pu); const pl = parLigne[i] || { recu: 0, cands: [] };
+      const attenduRestant = s[i].service ? 0 : E.round(s[i].reste, 6); const ecQ = E.round(q - pl.recu, 6); const ecP = E.round(pu - E.num(l.pu), 6);
+      const etat = !q && !pl.recu ? "" : Math.abs(ecQ) < 1e-9 ? (Math.abs(ecP) < 1e-6 ? "conforme" : "écart de prix") : ecQ < 0 ? "facture partielle" : ecQ <= attenduRestant + 1e-9 ? "en attente de BL" : "facturé non commandé";
+      return { ligne: i, des: l.des, recuNonFacture: pl.recu, facture: q, pu, puCommande: E.num(l.pu), ecartQte: ecQ, ecartPrix: ecP, etat, attenduRestant }; }).filter(l => l.etat);
+    const attente = lignes.filter(l => l.etat === "en attente de BL"), alertes = lignes.filter(l => ["facturé non commandé", "écart de prix"].includes(l.etat));
+    return { lignes, partielle: lignes.some(l => l.etat === "facture partielle"), attente, alertes, conforme: lignes.every(l => l.etat === "conforme") }; };
+  // création de la facture d'achat rattachée aux réceptions : quantités et prix de la facture du fournisseur, pièce jointe, règles du scanner pour la TVA et l'AIB
+  CM.facturerAchat = async (cfId, o = {}) => { const D = S.cur; const c = CM.doc(cfId); if (!String(o.refFournisseur || "").trim()) throw new Error("Indiquez le numéro de la facture du fournisseur."); exigerPiece(o.fichier, "la facture du fournisseur");
+    if (Object.values(D.factures).some(f => f && !f._del && f.type === "A" && f.tiers === c.tiers && String(f.refFournisseur || "").trim().toLowerCase() === String(o.refFournisseur).trim().toLowerCase())) throw new Error("La facture " + o.refFournisseur + " de ce fournisseur est déjà enregistrée.");
+    const cmp = CM.comparerFactureAchat(cfId, o, D);
+    if (cmp.alertes.length && !o.accepterEcarts) throw new Error("Écarts avec la commande : " + cmp.alertes.map(l => l.des + " (" + l.etat + ")").join(", ") + ". Faites corriger la facture par le fournisseur, ou acceptez les écarts.");
+    if (cmp.attente.length && !o.marchandiseAttendue) throw new Error("La facture compte plus que ce qui a été reçu : " + cmp.attente.map(l => l.des).join(", ") + ". Si le reste de la marchandise doit encore arriver, cochez « marchandise attendue » : la facture attendra le BL.");
+    const qtes = {}, prix = {}; const cand = CM.aFacturer(cfId, D);
+    for (const l of cmp.lignes) { let q = Math.min(l.facture, l.recuNonFacture); for (const x of cand.filter(y => y.cmdl === l.ligne)) { const k = Math.min(q, x.max); qtes[x.cle] = k; prix[x.cle] = l.pu; q = E.round(q - k, 6); } }
+    cand.forEach(x => { if (qtes[x.cle] === undefined) qtes[x.cle] = 0; });
+    const f = CM.facturer(cfId, { qtes, prix, refFournisseur: String(o.refFournisseur).trim(), date: o.date, frais: o.frais, notes: o.notes });
+    // règles du scanner : TVA déductible seulement sur facture normalisée au nom de l'entreprise, sinon dans le coût ; AIB facturé par le fournisseur
+    const motifs = CM.motifsTVAAchat(D, o.scan || { codeMecef: o.codeMecef || "" }); const aib = o.aib !== undefined ? E.num(o.aib) : 0;
+    const extra = { ...(motifs.length ? { tvaNonDeductible: true, motifTVA: motifs.join(" ") } : {}), ...(aib ? { aib } : {}), ...(o.codeMecef ? { codeMecefFournisseur: o.codeMecef } : {}), comparaison: { lignes: cmp.lignes.map(l => ({ des: l.des, recu: l.recuNonFacture, facture: l.facture, etat: l.etat })), partielle: cmp.partielle } };
+    if (cmp.attente.length) extra.attenteBL = cmp.attente.map(l => ({ ligne: l.ligne, des: l.des, qte: E.round(l.facture - l.recuNonFacture, 6), pu: l.pu }));
+    S.put("factures", { ...D.factures[f.id], ...extra });
+    if (o.fichier && o.fichier.data) { await S.joindreJustif(f.id, o.fichier.data, { nom: o.fichier.nom || "Facture fournisseur", type: o.fichier.type || "", le: Date.now() }); }
+    sauver({ ...CM.doc(cfId) }, "Facture fournisseur rapprochée", o.refFournisseur + (cmp.partielle ? " · partielle" : "") + (cmp.attente.length ? " · en attente de BL" : ""));
+    return { facture: D.factures[f.id], comparaison: cmp }; };
+  // après une nouvelle réception, une facture en attente de BL reçoit les lignes enfin livrées
+  CM.completerAttenteBL = (factureId) => { const D = S.cur; const f = D.factures[factureId]; if (!f || !f.attenteBL || f.statut === "Comptabilisée") return f; const cand = CM.aFacturer(f.commande, D); const L = f.lignes.slice(); const reste = [];
+    for (const a of f.attenteBL) { let q = a.qte; for (const x of cand.filter(y => y.cmdl === a.ligne)) { if (q <= 1e-9) break; const k = Math.min(q, x.max); const { cle, doc, max, src, ...l } = x; L.push({ ...l, qte: k, pu: a.pu, compte: "" }); q = E.round(q - k, 6); } if (q > 1e-9) reste.push({ ...a, qte: q }); }
+    const g = { ...f, lignes: L }; if (reste.length) g.attenteBL = reste; else delete g.attenteBL; S.put("factures", g); return D.factures[factureId]; };
+  // lignes lues par le scanner (désignation, quantité, montant) rapprochées des lignes de la commande par les mots de la désignation
+  CM.lignesDepuisScan = (cfId, a = {}, D = D0()) => { const c = CM.doc(cfId, D); const mots = x => new Set(String(x || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 2));
+    const out = c.lignes.map(() => ({})); const pris = new Set();
+    for (const ld of a.lignesDetail || []) { const m = mots(ld.des); let best = -1, sc = 0;
+      c.lignes.forEach((l, i) => { if (pris.has(i)) return; const ar = D.articles[l.article] || {}; const ref = mots(l.des + " " + (ar.code || "")); let n = 0; m.forEach(w => { if (ref.has(w)) n++; }); if (n > sc) { sc = n; best = i; } });
+      if (best >= 0) { pris.add(best); const q = E.num(ld.qte) || 1; out[best] = { qte: q, pu: ld.montant ? E.round(E.num(ld.montant) / q, 6) : "" }; } }
+    return out; };
+  // ---------- lecture directe des documents du fournisseur (scanner) et traitement sans saisie ----------
+  CM.typeDocumentAchat = (a = {}) => { const t = [a.typeDocument, a.texte, a.libelle, a.numero].filter(Boolean).join(" ");
+    if (/pro.?forma|devis|cotation|offre de prix/i.test(t)) return "proforma";
+    if (/bon de livraison|bordereau de livraison|\bBL\b|delivery note|bon de r[ée]ception/i.test(t) && !a.codeMecef) return "bl";
+    return "facture"; };
+  CM.lireDocumentAchat = async (fichier, D = D0()) => { if (!window.SCAN || !SCAN.analyser) throw new Error("Le scanner n'est pas disponible sur ce poste.");
+    const x = await SCAN.analyser(D, fichier.brut || fichier, { sens: "achat" }); const a = (x && (x.analyse || x)) || {};
+    const tiers = SCAN.trouverTiers ? SCAN.trouverTiers(D, a) : ""; const ref = String(a.numero || "").trim();
+    const aibPct = E.num(a.aib) && E.num(a.ht) ? E.round(E.num(a.aib) / E.num(a.ht) * 100, 0) : 0;
+    return { type: CM.typeDocumentAchat(a), ref, date: a.date || "", codeMecef: a.codeMecef || "", tiers, aib: E.tauxAIB(D).includes(aibPct) ? aibPct : 0, lignesDetail: a.lignesDetail || [], numCommande: ((a.texte || "").match(/CF-\d{6}/) || [])[0] || "", analyse: a }; };
+  // commande concernée : le numéro CF lu sur le document, sinon la seule commande du fournisseur qui attend ce document
+  CM.commandePourDocument = (doc, D = D0()) => { const L = CM.docs("CF", D).filter(c => c.statut !== "Annulée");
+    if (doc.numCommande) { const c = L.find(x => x.num === doc.numCommande); if (c) return c; }
+    const attend = c => doc.type === "proforma" ? c.statut === "Brouillon" && !!c.envoyee : doc.type === "bl" ? c.statut === "Validée" && CM.suivi(c, D).some(x => !x.service && x.reste > 1e-9) : c.statut === "Validée" && (CM.aFacturer(c.id, D).length > 0);
+    const cand = L.filter(c => (!doc.tiers || c.tiers === doc.tiers) && attend(c)); return cand.length === 1 ? cand[0] : null; };
+  CM.autoAchats = (D = D0()) => !!((D.commercial || {}).achatsAuto);
+  CM.reglerAutoAchats = v => { if (!CM.peutConfigurer()) throw new Error("Seul le propriétaire, un administrateur ou le comptable règle le traitement automatique des documents d'achat."); S.setMeta({ commercial: { ...(S.cur.commercial || {}), achatsAuto: !!v } }); };
+  // un document déposé : lu, rattaché à sa commande, appliqué ; appliqué tout seul s'il est conforme et que le traitement automatique est activé,
+  // sinon renvoyé prérempli pour que l'utilisateur valide (écarts, lot à indiquer, commande introuvable)
+  CM.traiterDocumentAchat = async (fichier, o = {}) => { const D = S.cur; const doc = o.lu || await CM.lireDocumentAchat(fichier, D);
+    const c = o.commande ? CM.doc(o.commande) : CM.commandePourDocument(doc, D); const res = { doc, commande: c ? c.id : null, num: c ? c.num : "", type: doc.type };
+    if (!c) return { ...res, aValider: true, raison: "Commande non trouvée : choisissez la commande concernée." };
+    const lignes = CM.lignesDepuisScan(c.id, doc.analyse, D); const auto = o.auto !== undefined ? o.auto : CM.autoAchats(D); res.lignes = lignes;
+    if (!doc.ref) return { ...res, aValider: true, raison: "Numéro du document non lu : complétez-le." };
+    if (doc.type === "proforma") { if (c.statut !== "Brouillon" || !c.envoyee) return { ...res, aValider: true, raison: "La commande n'attend pas de proforma." };
+      const x = await CM.recevoirProforma(c.id, { ref: doc.ref, date: doc.date, lignes, fichier }); const ec = x.proforma.lignes.filter(l => l.ecartPrix || l.ecartQte).length;
+      if (auto && !ec && valideAchat()) { CM.validerProforma(c.id, { motif: "Proforma conforme, validée automatiquement" }); return { ...res, fait: "Proforma " + doc.ref + " jointe, conforme : commande validée" }; }
+      return { ...res, fait: "Proforma " + doc.ref + " jointe" + (ec ? " · " + ec + " écart(s) à valider" : " · à valider"), aValiderEtape: "val" }; }
+    if (doc.type === "bl") { const qtes = c.lignes.map((l, i) => lignes[i] && lignes[i].qte !== undefined ? lignes[i].qte : 0); const cmp = CM.comparerBL(c.id, { qtes }, D);
+      const lot = c.lignes.some((l, i) => qtes[i] > 0 && (art(l.article, D) || {}).suiviLot || (art(l.article, D) || {}).suiviSerie);
+      if (auto && cmp.conforme && !lot) { const r = await CM.receptionnerBL(c.id, { refBL: doc.ref, dateBL: doc.date, qtesBL: qtes, fichier }); return { ...res, fait: "BL " + doc.ref + " joint, conforme : réception " + r.br.num + " validée, stock entré" }; }
+      return { ...res, aValider: true, qtesBL: qtes, raison: lot ? "Articles suivis par lot ou numéro de série : indiquez-les." : cmp.conforme ? "Réception à valider." : cmp.ecarts.length + " écart(s) avec la commande : validez ce qui a été reçu." }; }
+    const fl = c.lignes.map((l, i) => lignes[i] || {}); const cmp = CM.comparerFactureAchat(c.id, { lignes: fl }, D);
+    if (auto && cmp.conforme) { const r = await CM.facturerAchat(c.id, { refFournisseur: doc.ref, date: doc.date, codeMecef: doc.codeMecef, aib: doc.aib, lignes: fl, fichier, scan: doc.analyse });
+      P().facPoster(S.cur.factures[r.facture.id]); return { ...res, fait: "Facture " + doc.ref + " jointe, conforme : " + r.facture.num + " comptabilisée" + (S.cur.factures[r.facture.id].tvaNonDeductible ? " (TVA non déductible : pas de facture normalisée)" : "") }; }
+    return { ...res, aValider: true, raison: cmp.conforme ? "Facture conforme, à enregistrer." : "Écarts avec les réceptions : " + cmp.lignes.filter(l => l.etat !== "conforme").map(l => l.des + " (" + l.etat + ")").join(", ") }; };
+  // documents joints d'une commande fournisseur, dans l'ordre du circuit
+  CM.piecesAchat = (c, D = D0()) => { const L = []; if (c.envoyee && c.envoyee.piece) L.push({ pid: c.envoyee.piece, lib: "Bon de commande " + c.num });
+    (c.proformas || []).forEach(p => { if (p.piece) L.push({ pid: p.piece, lib: "Proforma " + p.ref }); });
+    CM.docs("BR", D).filter(b => b.source && b.source.id === c.id && b.blFournisseur && b.blFournisseur.piece).forEach(b => L.push({ pid: b.blFournisseur.piece, lib: "BL " + b.blFournisseur.ref + " (" + b.num + ")" }));
+    Object.values(D.factures || {}).filter(f => f && !f._del && f.type === "A" && f.commande === c.id && S.aJustif(f.id)).forEach(f => L.push({ pid: f.id, lib: "Facture " + (f.refFournisseur || f.num) }));
+    return L; };
+  CM.motifsTVAAchat = (D, a = {}) => { const m = []; if ((D.fiscal || {}).assujettiTVA === false) return m; // non assujetti : déjà traité par la comptabilisation
+    if (window.SCAN && SCAN.regle && SCAN.regle(D).facture && !a.codeMecef && !(a.douane && a.douane.justifie !== false)) m.push("Pas de facture normalisée : la TVA n'est pas déductible (CGI).");
+    if (a.derogations && a.derogations.ifu) m.push("Facture sans l'IFU de l'entreprise : TVA non déductible.");
+    return m; };
 
   // ---------- facturation depuis les livraisons ou réceptions (même facture, pas de nouveau mouvement de stock) ----------
   // lignes candidates : lignes de BL/BR pas encore facturées, et lignes de service de la commande pas encore facturées
@@ -300,14 +458,14 @@
     sauver({ ...CM.doc(cmdId) }, "Facture créée", f.num); return f; };
 
   // contrôle avant comptabilisation : une ligne rattachée à un bon ne peut pas dépasser ce que le bon a livré ou reçu (sinon une partie échapperait au stock)
-  CM.verifierFacture = (f, D = D0()) => { for (const l of f.lignes || []) { if (!l.mvt) continue; const k = l.bl ? "bl" : "br"; const b = CM.doc(l[k], D); const bl = b && b.lignes[l[k + "l"]];
+  CM.verifierFacture = (f, D = D0()) => { if (f.type === "A" && f.attenteBL && f.attenteBL.length) throw new Error("Facture en attente de BL : " + f.attenteBL.map(l => l.des + " (" + E.fmt(l.qte, 2) + ")").join(", ") + " pas encore reçu(s). Réceptionnez le BL, ou retirez ces lignes."); for (const l of f.lignes || []) { if (!l.mvt) continue; const k = l.bl ? "bl" : "br"; const b = CM.doc(l[k], D); const bl = b && b.lignes[l[k + "l"]];
       if (!b || b.statut !== "Validée" || !bl) throw new Error("« " + l.des + " » : le bon d'origine n'existe plus ou est annulé.");
       if (bl.article !== l.article) throw new Error("« " + l.des + " » : l'article ne correspond plus à celui du bon " + b.num + ".");
       const autres = Object.values(D.factures).filter(x => x && !x._del && x.id !== f.id && x.nature === "FAC").reduce((s2, x) => s2 + x.lignes.filter(y => y[k] === b.id && y[k + "l"] === l[k + "l"]).reduce((t, y) => t + E.num(y.qte), 0), 0);
       if (E.num(l.qte) > E.num(bl.qte) - autres + 1e-9) throw new Error("« " + l.des + " » : " + E.fmt(E.num(l.qte), 2) + " facturé(s) pour " + E.fmt(E.num(bl.qte) - autres, 2) + " sur le bon " + b.num + ". Pour facturer plus, livrez ou réceptionnez d'abord le complément."); } };
 
   // ---------- transferts entre magasins (sortie + entrée au même coût : la valeur globale du stock ne bouge pas) ----------
-  CM.transferer = (o) => { const D = S.cur, date = o.date || E.today(); if (!o.de || !o.vers || o.de === o.vers) throw new Error("Choisissez deux magasins différents."); verifDepot(o.de, D); verifDepot(o.vers, D);
+  CM.transferer = (o) => { if (["Caissier", "Vendeur", "Auditeur"].includes(role())) throw new Error("Votre rôle ne permet pas de transférer du stock : demandez au magasinier ou à un responsable."); const D = S.cur, date = o.date || E.today(); if (!o.de || !o.vers || o.de === o.vers) throw new Error("Choisissez deux magasins différents."); verifDepot(o.de, D); verifDepot(o.vers, D);
     const L = (o.lignes || []).filter(l => E.num(l.qte) > 0); if (!L.length) throw new Error("Ajoutez au moins un article.");
     for (const l of L) { const a = art(l.article, D); if (!stocke(a)) throw new Error("« " + ((a || {}).des || "?") + " » n'est pas un article stocké."); }
     const need = {}; L.forEach(l => need[l.article] = (need[l.article] || 0) + E.num(l.qte)); for (const a in need) controleSortie(D, a, o.de, need[a], date);
@@ -328,6 +486,65 @@
     L.forEach((l, i) => { if (Math.abs(l.ecart) < 1e-9) return; if (l.ecart < 0) controleSortie(D, l.article, depot, -l.ecart, date); const cm = E.stockEtat(D, l.article, date).cmup;
       S.put("mouvements", { date, article: l.article, type: "Ajustement", qte: l.ecart, cout: cm, ref: "Inventaire " + inv.num, origine: inv.id, depot, ligne: i, motif: o.motif, ...(l.lot ? { lot: l.lot } : {}), _t: Date.now() }); });
     return inv; };
+
+  // ---------- campagnes d'inventaire (inventaire physique) ----------
+  // AUDCIF (droit comptable OHADA) : inventaire physique au moins une fois par exercice, à reporter au livre d'inventaire ; SYSCOHADA révisé :
+  // stocks évalués au coût (ici le CMUP), dépréciation (compte 39 par 659) quand la valeur actuelle est inférieure au coût (produit abîmé,
+  // périmé) ; avec l'inventaire intermittent, la variation de stock (603) est passée à la clôture à partir de cet inventaire.
+  // Étapes : Préparée → En comptage (stock théorique figé à la date du comptage) → Comptage terminé → Validée (ajustements et dépréciations).
+  CM.NATURES_INV = { annuel: "Inventaire annuel (fin d'exercice)", tournant: "Inventaire tournant", ponctuel: "Contrôle ponctuel" };
+  CM.ETATS_ART = { bon: "Bon état", abime: "Abîmé", perime: "Périmé" };
+  CM.campagne = (o = {}) => { if (!CM.peutInventaire()) throw new Error("Votre rôle ne permet pas d'organiser un inventaire.");
+    const depot = verifDepot(o.depot || PRINC); const date = o.date || E.today(); if (!CM.NATURES_INV[o.nature || "tournant"]) throw new Error("Nature d'inventaire inconnue.");
+    if (CM.docs("CI").some(x => x.depot === depot && ["Préparée", "En comptage", "Comptage terminé"].includes(x.statut))) throw new Error("Un inventaire est déjà en cours dans « " + CM.nomDepot(depot) + " » : terminez-le d'abord.");
+    return sauver({ type: "CI", num: num("CI"), date, depot, nature: o.nature || "tournant", categories: o.categories || [], articles: o.articles || [], doubleComptage: !!o.doubleComptage, aveugle: o.aveugle !== false,
+      equipe: String(o.equipe || "").trim(), responsable: utilisateur(), lignes: [], statut: "Préparée", historique: [] }, "Campagne préparée", CM.NATURES_INV[o.nature || "tournant"]); };
+  CM.peutInventaire = () => CM.responsable() || role() === "Magasinier";
+  const ciDoc = id => { const c = CM.doc(id); if (!c || c.type !== "CI") throw new Error("Campagne d'inventaire introuvable."); return c; };
+  // ouverture du comptage : liste des articles (et de leurs lots) avec le stock théorique et le coût moyen à la date, figés
+  CM.ouvrirComptage = id => { const c = ciDoc(id); if (c.statut !== "Préparée") throw new Error("Le comptage est déjà ouvert."); const D = S.cur;
+    const arts = Object.values(D.articles || {}).filter(a => a && !a._del && stocke(a) && (!c.articles.length || c.articles.includes(a.id)) && (!c.categories.length || c.categories.includes(a.categorie || ""))).sort((a, b) => (a.categorie || "").localeCompare(b.categorie || "") || (a.des || "").localeCompare(b.des || ""));
+    const L = []; for (const a of arts) { const cm = E.round(E.stockEtat(D, a.id, c.date).cmup, 6); const lots = CM.suitLots(a, D) ? CM.lots(D, a.id, c.depot, c.date) : [];
+      if (lots.length) for (const x of lots) L.push({ article: a.id, code: a.code || "", des: a.des, unite: a.unite || "", categorie: a.categorie || "", lot: x.lot, peremption: x.peremption, theo: x.qte, cmup: cm, c1: null, c2: null, c3: null, etat: x.peremption && x.peremption < c.date ? "perime" : "bon" });
+      else L.push({ article: a.id, code: a.code || "", des: a.des, unite: a.unite || "", categorie: a.categorie || "", lot: null, theo: CM.stockDepot(D, a.id, c.depot, c.date), cmup: cm, c1: null, c2: null, c3: null, etat: "bon" }); }
+    if (!L.length) throw new Error("Aucun article stocké dans le périmètre de l'inventaire.");
+    return sauver({ ...c, lignes: L, statut: "En comptage", ouvertLe: Date.now(), valeurTheorique: E.round(L.reduce((t, l) => t + l.theo * l.cmup, 0), 2) }, "Comptage ouvert", L.length + " ligne(s) · stock théorique figé au " + c.date.split("-").reverse().join("/")); };
+  CM.retenu = (l, c) => c.doubleComptage ? (l.c3 != null ? l.c3 : l.c1 != null && l.c2 != null && Math.abs(l.c1 - l.c2) < 1e-9 ? l.c1 : null) : (l.c3 != null ? l.c3 : l.c1);
+  CM.aRecompter = (l, c) => c.doubleComptage && l.c1 != null && l.c2 != null && Math.abs(l.c1 - l.c2) > 1e-9 && l.c3 == null;
+  CM.saisirComptage = (id, i, o = {}) => { const c = ciDoc(id); if (c.statut !== "En comptage") throw new Error("Le comptage n'est pas ouvert."); const l = c.lignes[i]; if (!l) throw new Error("Ligne introuvable.");
+    const n = { ...l }; for (const k of ["c1", "c2", "c3"]) if (o[k] !== undefined) { if (o[k] === "" || o[k] === null) n[k] = null; else { const q = E.num(o[k]); if (!(q >= 0)) throw new Error("Quantité comptée invalide."); n[k] = r6(q); } }
+    if (o.c2 !== undefined && !c.doubleComptage) throw new Error("Cet inventaire n'a pas de second comptage.");
+    if (o.etat !== undefined) { if (!CM.ETATS_ART[o.etat]) throw new Error("État inconnu."); n.etat = o.etat; } if (o.motif !== undefined) n.motif = String(o.motif || "");
+    if (o.deprec !== undefined) { const p = E.num(o.deprec); if (p < 0 || p > 100) throw new Error("Dépréciation entre 0 et 100 %."); n.deprec = p; }
+    if (o.compteur !== undefined) n.compteur = o.compteur; const L = c.lignes.slice(); L[i] = n; return S.put("commerce", { ...c, lignes: L }); };
+  // lecture d'un code-barres pendant le comptage : ajoute la quantité (unité du code : carton = 24) au comptage choisi
+  CM.compterParCode = (id, code, qte = 1, passage = "c1") => { const c = ciDoc(id); const pc = CM.parCode(code); if (!pc) throw new Error("Code-barres inconnu : " + code + ".");
+    const i = c.lignes.findIndex(l => l.article === pc.article); if (i < 0) throw new Error("Cet article n'est pas dans le périmètre de l'inventaire.");
+    if (c.lignes.filter(l => l.article === pc.article).length > 1) throw new Error("Article suivi par lot : saisissez la quantité sur la ligne du lot.");
+    const coef = CM.unite(art(pc.article), pc.uv).coef; const l = c.lignes[i]; return CM.saisirComptage(id, i, { [passage]: r6(E.num(l[passage]) + E.num(qte) * coef) }); };
+  CM.ecartsInventaire = (c) => c.lignes.map(l => { const q = CM.retenu(l, c); const ec = q == null ? null : r6(q - l.theo); return { ...l, retenu: q, ecart: ec, valeurEcart: ec == null ? null : E.round(ec * l.cmup, 2), valeurReelle: q == null ? null : E.round(q * l.cmup, 2),
+    depreciation: q == null ? 0 : E.round(q * l.cmup * (l.etat === "perime" ? (l.deprec ?? 100) : l.etat === "abime" ? (l.deprec ?? 50) : 0) / 100, 2) }; });
+  CM.terminerComptage = id => { const c = ciDoc(id); if (c.statut !== "En comptage") throw new Error("Le comptage n'est pas ouvert."); const L = CM.ecartsInventaire(c);
+    const non = L.filter(l => l.retenu == null && !CM.aRecompter(l, c)), rec = L.filter(l => CM.aRecompter(l, c));
+    if (rec.length) throw new Error(rec.length + " ligne(s) avec deux comptages différents : faites un recomptage (" + rec.slice(0, 3).map(l => l.des).join(", ") + ").");
+    if (non.length) throw new Error(non.length + " ligne(s) non comptée(s) (" + non.slice(0, 3).map(l => l.des).join(", ") + ") : saisissez 0 si l'article est absent.");
+    return sauver({ ...c, statut: "Comptage terminé", termineLe: Date.now() }, "Comptage terminé", L.filter(l => Math.abs(l.ecart) > 1e-9).length + " écart(s)"); };
+  CM.rouvrirComptage = id => { const c = ciDoc(id); if (c.statut !== "Comptage terminé") throw new Error("Seul un comptage terminé se rouvre."); return sauver({ ...c, statut: "En comptage" }, "Comptage rouvert"); };
+  // validation (responsable) : un ajustement de stock par écart (au CMUP, daté du comptage) ; dépréciation des articles abîmés ou périmés.
+  // Écarts importants : motif obligatoire. Le tout une seule fois.
+  CM.validerInventaire = (id, o = {}) => { if (!CM.responsable()) throw new Error("Seul un responsable valide un inventaire."); const c = ciDoc(id); if (c.statut !== "Comptage terminé") throw new Error("Terminez d'abord le comptage."); const D = S.cur;
+    const L = CM.ecartsInventaire(c); const seuil = E.num(o.seuil ?? 0); const sansMotif = L.filter(l => Math.abs(l.ecart) > 1e-9 && Math.abs(l.valeurEcart) >= seuil && !String(l.motif || o.motif || "").trim());
+    if (sansMotif.length) throw new Error(sansMotif.length + " écart(s) sans explication : indiquez un motif sur chaque ligne ou un motif général.");
+    if (S.vals("mouvements").some(m => m.origine === c.id)) throw new Error("Cet inventaire a déjà ses ajustements.");
+    const t0 = Date.now(); let k = 0; for (const l of L) { if (Math.abs(l.ecart) < 1e-9) continue; if (l.ecart < 0) controleSortie(D, l.article, c.depot, -l.ecart, c.date);
+      S.put("mouvements", { date: c.date, article: l.article, type: "Ajustement", qte: l.ecart, cout: l.cmup, ref: "Inventaire " + c.num, origine: c.id, depot: c.depot, ligne: k++, motif: l.motif || o.motif || "", ...(l.lot ? { lot: l.lot } : {}), ...(l.peremption ? { peremption: l.peremption } : {}), _t: t0 + k }); }
+    const dep = E.round(L.reduce((t, l) => t + l.depreciation, 0), 2); let piece = "";
+    if (dep > 0.5) { const dot = E.compte(D, "6593") || E.parentConnu(D, "6593") ? "6593" : "659", prov = E.compte(D, "391") || E.parentConnu(D, "391") ? "391" : "39"; const lib = "Dépréciation des stocks · inventaire " + c.num;
+      piece = S.posterAuto({ jrn: E.jrnDefaut(D, "od"), date: c.date, lib, lignes: [{ compte: dot, d: dep, c: 0, lib }, { compte: prov, d: 0, c: dep, lib }] }, { type: "Dépréciation des stocks", id: c.id, num: c.num }).id; }
+    const ecPos = L.filter(l => l.ecart > 0).reduce((t, l) => t + l.valeurEcart, 0), ecNeg = L.filter(l => l.ecart < 0).reduce((t, l) => t + l.valeurEcart, 0);
+    return sauver({ ...c, lignes: L.map(({ retenu, ecart, valeurEcart, valeurReelle, depreciation, ...l }) => ({ ...l, retenu, ecart, valeurEcart, depreciation })), statut: "Validée", valideLe: Date.now(), validePar: utilisateur(), motif: o.motif || "", observations: o.observations || "",
+      valeurReelle: E.round(L.reduce((t, l) => t + (l.valeurReelle || 0), 0), 2), excedents: E.round(ecPos, 2), manquants: E.round(ecNeg, 2), depreciation: dep, pieceDepreciation: piece }, "Inventaire validé", "écart net " + E.fmt(ecPos + ecNeg) + (dep ? " · dépréciation " + E.fmt(dep) : "")); };
+  CM.annulerCampagne = (id, motif) => { const c = ciDoc(id); if (c.statut === "Validée") throw new Error("Un inventaire validé ne s'annule pas : faites un nouvel inventaire."); if (!String(motif || "").trim()) throw new Error("Indiquez le motif."); return sauver({ ...c, statut: "Annulée", motifAnnulation: motif }, "Annulation", motif); };
 
   // ---------- retours : avoir rattaché à la facture d'origine (le mécanisme existant fait l'entrée ou la sortie de stock) ----------
   CM.retour = (factureId, o = {}) => { const D = S.cur; const f = D.factures[factureId]; if (!f || f._del || f.nature !== "FAC") throw new Error("Facture d'origine introuvable.");
@@ -360,7 +577,7 @@
   CM.actif = (k, D = D0()) => { const c = CM.config(D); return !c || !!(c.fonctions || {})[k]; };
   // pages masquées quand la fonction n'est pas retenue (jamais de données supprimées)
   CM.pageVisible = (page, D = D0()) => { if (!CM.config(D)) return true;
-    if (page === "pos" || page === "cse") return CM.actif("comptoir", D) || CM.actif("libre", D);
+    if (page === "pos" || page === "cse" || page === "vnn") return CM.actif("comptoir", D) || CM.actif("libre", D);
     if (page === "vcc") return CM.actif("commandes", D) || CM.actif("livraison", D);
     return true; };
   // une fonction ne se désactive pas tant qu'une opération qui en dépend est en cours
@@ -451,9 +668,14 @@
   CM.NATURES_MC = { entree: "Entrée de fonds", sortie: "Sortie de fonds", depense: "Dépense payée en espèces", versement: "Versement en banque" };
   const posterMC = (mc) => { const D = S.cur; if (mc.piece || S.vals("pieces").some(p => p.origine && p.origine.id === mc.id)) throw new Error("Ce mouvement de caisse est déjà comptabilisé.");
     const sess = CM.doc(mc.session); const caisse = CM.compteEspeces(sess, D); const lib = CM.NATURES_MC[mc.nature] + " · " + mc.motif + " · " + mc.num; const m = E.num(mc.montant);
-    const L = mc.nature === "entree" ? [{ compte: caisse, d: m, c: 0, lib }, { compte: mc.compte, d: 0, c: m, lib }] : [{ compte: mc.compte, d: m, c: 0, lib }, { compte: caisse, d: 0, c: m, lib }];
+    const tva = mc.nature === "depense" ? E.num(mc.tva) : 0;
+    const L = mc.nature === "entree" ? [{ compte: caisse, d: m, c: 0, lib }, { compte: mc.compte, d: 0, c: m, lib }]
+      : tva > 0 ? [{ compte: mc.compte, d: E.round(m - tva, E.dec(D)), c: 0, lib }, { compte: CM.compteTVADeductible(D, mc.compte), d: tva, c: 0, lib: "TVA déductible · facture normalisée " + mc.refNormalisee }, { compte: caisse, d: 0, c: m, lib }]
+      : [{ compte: mc.compte, d: m, c: 0, lib }, { compte: caisse, d: 0, c: m, lib }];
     const pc = S.posterAuto({ jrn: E.journalTreso(D, caisse), date: mc.date, lib, lignes: L }, { type: "Mouvement de caisse", id: mc.id, num: mc.num });
     return sauver({ ...CM.doc(mc.id), statut: "Autorisé", piece: pc.id, autorisePar: utilisateur(), autoriseLe: Date.now() }, "Autorisation et comptabilisation", pc.num); };
+  // SYSCOHADA : 4452 TVA récupérable sur achats (comptes 60), 4454 sur services extérieurs (61 à 63)
+  CM.compteTVADeductible = (D = D0(), charge = "") => { const pref = /^6[1-3]/.test(String(charge)) ? ["4454", "4452", "445"] : ["4452", "445"]; for (const c of pref) if (E.compte(D, c)) return c; return pref[0]; };
   CM.mouvementCaisse = (o = {}) => { const D = S.cur; const sess = CM.doc(o.session); if (!sess || sess.type !== "SC" || sess.statut !== "Ouverte") throw new Error("La caisse n'est pas ouverte.");
     if (!CM.NATURES_MC[o.nature]) throw new Error("Nature du mouvement inconnue."); const m = E.round(E.num(o.montant), E.dec(D)); if (!(m > 0)) throw new Error("Montant invalide.");
     if (!String(o.motif || "").trim()) throw new Error("Indiquez le motif du mouvement de caisse.");
@@ -462,7 +684,11 @@
     if (o.nature === "depense" && !/^6/.test(compte)) throw new Error("Une dépense se passe dans un compte de charge (classe 6).");
     if (compte !== virement && !E.compte(D, compte) && !E.parentConnu(D, compte)) throw new Error("Compte " + compte + " inconnu du plan.");
     if (o.nature !== "entree") { const dispo = CM.etatCaisse(sess.id, D).theorique["Espèces"] || 0; if (m > dispo + 0.005) throw new Error("Espèces insuffisantes dans la caisse (" + E.fmt(dispo) + ")."); }
-    const mc = sauver({ type: "MC", num: num("MC"), date: o.date || E.today(), session: sess.id, depot: sess.depot, caisse: sess.caisse || "", nature: o.nature, montant: m, compte, motif: String(o.motif).trim(), justificatif: o.justificatif || "", par: utilisateur(), statut: "En attente", historique: [] }, "Demande : " + CM.NATURES_MC[o.nature], E.fmt(m));
+    // CGI : la TVA d'une dépense n'est déductible que sur facture normalisée (code MECeF) au nom de l'entreprise ; sinon elle reste en charge
+    let tva = 0; if (o.nature === "depense" && E.num(o.tva) > 0) { if (!String(o.refNormalisee || "").trim()) throw new Error("TVA déductible : indiquez le code MECeF de la facture normalisée du fournisseur. Sans facture normalisée, la TVA reste dans la charge.");
+      if ((D.fiscal || {}).assujettiTVA === false) throw new Error("Le dossier n'est pas assujetti à la TVA : la TVA reste dans la charge.");
+      tva = E.round(E.num(o.tva), E.dec(D)); if (tva >= m) throw new Error("La TVA doit être inférieure au montant payé."); }
+    const mc = sauver({ type: "MC", num: num("MC"), ...(tva ? { tva, refNormalisee: String(o.refNormalisee).trim() } : {}), date: o.date || E.today(), session: sess.id, depot: sess.depot, caisse: sess.caisse || "", nature: o.nature, montant: m, compte, motif: String(o.motif).trim(), justificatif: o.justificatif || "", par: utilisateur(), statut: "En attente", historique: [] }, "Demande : " + CM.NATURES_MC[o.nature], E.fmt(m));
     return CM.responsable() ? posterMC(mc) : mc; };
   CM.autoriserMouvement = id => { if (!CM.responsable()) throw new Error("Seul un responsable autorise un mouvement de caisse."); const mc = CM.doc(id); if (!mc || mc.type !== "MC") throw new Error("Mouvement introuvable."); if (mc.statut !== "En attente") throw new Error("Ce mouvement n'est plus en attente.");
     const sess = CM.doc(mc.session); if (mc.nature !== "entree" && sess.statut === "Ouverte") { const dispo = CM.etatCaisse(sess.id).theorique["Espèces"] || 0; if (E.num(mc.montant) > dispo + 0.005) throw new Error("Espèces insuffisantes dans la caisse (" + E.fmt(dispo) + ")."); }
@@ -505,7 +731,7 @@
     return sauver({ type: "PA", num: num("PA"), date: E.today(), session: "", depot: dep, vendeur: utilisateur(), tiers: panier.client || "", lignes: panier.lignes, note: panier.note || "", statut: "En attente", historique: [] }, "Panier envoyé à la caisse", CM.nomDepot(dep)); };
   CM.paniersAttente = (sess, D = D0()) => CM.docs("PA", D).filter(x => x.statut === "En attente" && (x.session === sess.id || (!x.session && (x.depot || PRINC) === sess.depot)));
   CM.reprendre = id => { const p = CM.doc(id); if (!p || p.statut !== "En attente") throw new Error("Panier introuvable ou déjà repris."); sauver({ ...p, statut: "Repris" }, "Panier repris"); return { client: p.tiers, lignes: p.lignes, vendeur: p.vendeur || "" }; };
-  CM.totauxPanier = (lignes, D = D0()) => E.facTotaux(D, { tvaDef: E.tvaDefaut(D), aib: 0, lignes: lignes.map(l => ({ ...l })) });
+  CM.totauxPanier = (lignes, D = D0(), aib = 0) => E.facTotaux(D, { tvaDef: E.tvaDefaut(D), aib: E.num(aib), lignes: lignes.map(l => ({ ...l })) });
   const PAIE_MECEF = { "Espèces": "ESPECES", "Mobile Money": "MOBILEMONEY", "Banque": "VIREMENT", "Carte": "CARTEBANCAIRE", "Chèque": "CHEQUES" };
   // vente au comptoir : une seule facture, normalisée (si demandé) puis comptabilisée, puis encaissée ; jamais deux fois
   CM.vendre = async (o) => {
@@ -524,17 +750,19 @@
     const date = o.date || E.today(), depot = sess.depot; const need = {}; lignes.forEach(l => { if (stocke(art(l.article, D))) need[l.article] = (need[l.article] || 0) + CM.qteStock(l); });
     for (const a in need) { controleSortie(D, a, depot, need[a], date); const dispo = CM.disponible(D, a, depot); if (dispo + 1e-9 < need[a]) throw new Error("« " + art(a, D).des + " » : " + E.fmt(dispo, 2) + " disponible(s) hors quantités réservées pour des commandes."); }
     const passage = !o.client; const tiers = passage ? CM.clientPassage().id : o.client;
-    const tot = CM.totauxPanier(lignes, D); const pay = (o.paiements || []).filter(p => E.num(p.montant) > 0).map(p => { const m = CM.moyen(p.mode, D); if (!m) throw new Error("Moyen de paiement inconnu : " + p.mode + "."); return { ...p, m }; });
+    const aib = E.num(o.aib || 0); if (aib) { if (passage) throw new Error("L'AIB ne s'applique qu'à un client identifié (avec ou sans IFU)."); if (!(aib > 0) || !E.tauxAIB(D).includes(aib)) throw new Error("Taux d'AIB non prévu par le paramétrage fiscal : " + aib + " %."); }
+    const tot = CM.totauxPanier(lignes, D, aib); const pay = (o.paiements || []).filter(p => E.num(p.montant) > 0).map(p => { const m = CM.moyen(p.mode, D); if (!m) throw new Error("Moyen de paiement inconnu : " + p.mode + "."); return { ...p, m }; });
     for (const p of pay) { if (p.ref && refPrise(p.m, p.ref)) throw new Error("La référence " + p.ref + " (" + p.m.lib + ") est déjà utilisée par un autre paiement."); }
     { const refs = pay.filter(p => p.ref).map(p => p.m.id + "|" + String(p.ref).trim().toLowerCase()); if (new Set(refs).size !== refs.length) throw new Error("La même référence de transaction est saisie deux fois."); }
     const recu = pay.reduce((s, p) => s + E.num(p.montant), 0); const especes = pay.filter(p => p.m.famille === "especes").reduce((s, p) => s + E.num(p.montant), 0);
     let rendu = E.round(Math.max(0, recu - tot.net), E.dec(D)); if (rendu > especes + 0.005) throw new Error("Le trop-perçu ne peut être rendu qu'en espèces.");
     const du = E.round(Math.min(recu, tot.net), E.dec(D)); const credit = E.round(tot.net - du, E.dec(D));
     if (credit > 0.005) { if (!o.credit) throw new Error("Paiement incomplet : il manque " + E.fmt(credit) + ". Cochez « vente à crédit » si c'est voulu."); if (passage) throw new Error("Une vente à crédit exige un client identifié."); if (!CM.peutCredit()) throw new Error("Votre rôle ne permet pas la vente à crédit."); }
-    const normalisee = o.document === "normalisee";
-    if (normalisee && !(window.EMECEF && EMECEF.actif(D))) throw new Error("La facture normalisée n'est pas activée pour ce dossier (page Facture normalisée).");
+    // CGI : un assujetti équipé de l'e-MECeF émet toujours une facture normalisée ; sans e-MECeF, la facture ordinaire est la seule possible
+    const mecefActif = !!(window.EMECEF && EMECEF.actif(D)); const normalisee = mecefActif;
+    if (o.document === "normalisee" && !mecefActif) throw new Error("La facture normalisée n'est pas activée pour ce dossier (page Facture normalisée).");
     const t = D.tiers[tiers] || {};
-    let f = S.put("factures", { type: "V", nature: "FAC", num: P().facNumero("V", "FAC"), date, echeance: E.addDays(date, credit > 0 ? E.num(t.delai) || 30 : 0), tiers, objet: "Vente au comptoir", tvaDef: E.tvaDefaut(D), aib: 0, depot, canal: "comptoir", session: sess.id, vendeur: o.vendeur || sess.caissier, pos: o.posId || E.uid(), documentFiscal: normalisee ? "normalisee" : "simple",
+    let f = S.put("factures", { type: "V", nature: "FAC", num: P().facNumero("V", "FAC"), date, echeance: E.addDays(date, credit > 0 ? E.num(t.delai) || 30 : 0), tiers, objet: "Vente au comptoir", tvaDef: E.tvaDefaut(D), aib, depot, canal: "comptoir", session: sess.id, vendeur: o.vendeur || sess.caissier, pos: o.posId || E.uid(), documentFiscal: normalisee ? "normalisee" : "simple",
       lignes: lignes.map(l => ({ ...l, compte: "" })),
       statut: "Brouillon", notes: "" });
     if (window.REGLES) { const R = REGLES.controler({ D, lignes: E.facEcriture(D, f).lignes, date, lib: "Vente au comptoir", source: "caisse" }); const ko = R.find(m => m.niveau === "ko"); if (ko) { S.del("factures", f.id); throw new Error(ko.message); } }
@@ -543,19 +771,80 @@
     // montant réellement imputé à chaque moyen (le rendu de monnaie est retiré des espèces) : il sert aux règlements et à la DGI
     const imputes = []; { let reste = du; for (const p of pay) { const m = E.round(Math.min(E.num(p.montant) - (p.m.famille === "especes" ? Math.min(rendu, E.num(p.montant)) : 0), reste), E.dec(D)); if (m <= 0) continue; reste = E.round(reste - m, E.dec(D)); imputes.push({ ...p, applique: m }); if (p.m.famille === "especes") rendu = E.round(rendu - Math.min(rendu, E.num(p.montant)), E.dec(D)); } }
     rendu = E.round(Math.max(0, recu - tot.net), E.dec(D));
+    // vente validée : avec l'e-MECeF, la marchandise sort du stock tout de suite (le client l'emporte) ; ni normalisation ni écriture à ce stade.
+    // La normalisation (bouton « Normaliser ») passe ensuite l'écriture seulement (CM.apresNormalisation) ; les modes de paiement sont gardés pour la DGI.
     if (normalisee) { const par = {}; for (const p of imputes) { const k = PAIE_FAM[p.m.famille] || "AUTRE"; par[k] = E.round((par[k] || 0) + p.applique, E.dec(D)); } if (credit > 0.005) par.CREDIT = E.round((par.CREDIT || 0) + credit, E.dec(D));
       const m = Object.entries(par).map(([name, amount]) => ({ name, amount })); const m1 = m.length === 1 ? m[0].name : m.length ? m : "ESPECES";
-      try { const r = await EMECEF.normaliserOuAttendre(f, m1, D); f = D.factures[f.id]; if (!r.ok) U().toast(r.message, "info"); }
-      catch (e) { throw Object.assign(new Error("Normalisation refusée : " + e.message + " Le ticket " + f.num + " reste en brouillon : corrigez puis reprenez-le (rien n'est comptabilisé ni sorti du stock)."), { facture: f.id }); } }
-    P().facPoster(D.factures[f.id]);
+      f = S.put("factures", { ...D.factures[f.id], valideCaisse: true, valideLe: Date.now(), validePar: utilisateur(), mecefPaiement: m1 });
+      CM.sortieCaisse(D.factures[f.id], D); f = D.factures[f.id]; }
+    else P().facPoster(D.factures[f.id]);
     for (const p of imputes) { const r = window.METIER.encaisser({ facture: f.id, date, montant: p.applique, mode: p.m.lib, compteTreso: p.compte || CM.compteMoyen(p.m, sess, D), ref: p.ref || "" });
       S.put("reglements", { ...D.reglements[r.id], session: sess.id, moyen: p.m.id, famille: p.m.famille, ...(p.ref ? { refTransaction: String(p.ref).trim() } : {}), ...(p.m.aConfirmer ? { aConfirmer: true } : {}) }, { silent: true }); }
-    sauver({ ...CM.doc(sess.id) }, "Ticket " + f.num, E.fmt(tot.net) + (credit > 0 ? " dont crédit " + E.fmt(credit) : ""));
-    return { facture: D.factures[f.id], rendu, credit };
+    sauver({ ...CM.doc(sess.id) }, "Ticket " + f.num + (normalisee ? " validé, à normaliser" : ""), E.fmt(tot.net) + (credit > 0 ? " dont crédit " + E.fmt(credit) : ""));
+    return { facture: D.factures[f.id], rendu, credit, aNormaliser: normalisee };
   };
+  // sortie de stock d'une vente validée (unités, kits, lots FEFO, séries), au coût moyen, une seule fois
+  CM.sortieCaisse = (f, D = D0()) => { if (f.stockSorti || S.vals("mouvements").some(m => m.origine === f.id)) return; const L = CM.mouvementsVente(f, D); let t = Date.now();
+    for (const sp of L) S.put("mouvements", { date: f.date, ...sp, cout: E.stockEtat(D, sp.article, f.date).cmup, ref: f.num + " (vente validée)", origine: f.id, sortieCaisse: true, depot: f.depot || PRINC, _t: t++ });
+    S.put("factures", { ...D.factures[f.id], stockSorti: true }); };
+  // ---------- ventes validées non normalisées : stock sorti sans pièce fiscale ; règles de fin d'exercice ----------
+  // CGI art. 224-2 et 235-1-d : la livraison transfère la propriété et rend la TVA exigible ; art. 481-482 : toute vente donne lieu à une facture normalisée (amende art. 502).
+  // SYSCOHADA révisé, chap. 6 § 6.3 et 6.5 : marchandise livrée non facturée à la clôture = produit à recevoir (4181 / 70x / 4435), contrepassé au premier jour de l'exercice suivant.
+  // Conséquence pour le stock : une marchandise livrée n'est plus dans le stock de l'entreprise (elle n'y rentre pas à l'inventaire) ; elle n'y revient que si la vente n'a pas eu lieu (annulation).
+  CM.estNormalisee = f => !!(f && ((f.mecef && f.mecef.code) || (f.statut === "Comptabilisée" && !f.valideCaisse) || (f.statut === "Comptabilisée" && window.EMECEF && EMECEF.normalisee(f))));
+  CM.etatFiscalSortie = (m, D = D0()) => { const f = (D.factures || {})[m.origine]; if (!f || f.type !== "V") return ""; if (m.sortieCaisse && !CM.estNormalisee(f) && !f._del) return f.regulCloture ? "non normalisée · facture à établir" : "non normalisée"; return f.mecef && f.mecef.code ? "normalisée" : f.statut === "Comptabilisée" ? "facture" : ""; };
+  const sortiesDe = (f, D) => S.vals("mouvements").filter(m => m.origine === f.id && m.sortieCaisse);
+  CM.ventesNonNormalisees = (D = D0(), o = {}) => CM.ticketsANormaliser(D).filter(f => f.stockSorti && (!o.jusqu || f.date <= o.jusqu) && (!o.depuis || f.date >= o.depuis)).map(f => { const t = E.facTotaux(D, f); const M = sortiesDe(f, D);
+    return { id: f.id, num: f.num, date: f.date, tiers: f.tiers, client: ((D.tiers || {})[f.tiers] || {}).nom || "", depot: f.depot || PRINC, ht: t.ht, tva: E.round(t.ttc - t.ht, E.dec(D)), ttc: t.ttc, net: t.net, aib: t.aib,
+      encaisse: Object.values(D.reglements || {}).filter(r => r && !r._del && r.facture === f.id).reduce((x, r) => x + E.num(r.montant), 0), qte: M.reduce((x, m) => x + E.num(m.qte), 0), cout: E.round(M.reduce((x, m) => x + E.num(m.qte) * E.num(m.cout), 0), E.dec(D)),
+      age: Math.round((Date.parse(E.today()) - Date.parse(f.date)) / 864e5), etat: f.mecef && f.mecef.code ? "normalisée, comptabilisée à l'ouverture du nouvel exercice" : f.mecefEtat === "erreur" ? "refusée par la DGI" : f.mecefEtat === "en_attente" ? "en attente du réseau" : "à normaliser", regul: f.regulCloture || null }; });
+  // valorisation à une date : stock en magasin (au CMUP) et, à part, marchandises sorties par des ventes non normalisées
+  CM.valorisationStock = (D = D0(), date = E.today()) => S.vals("articles").filter(a => !a._del && stocke(a)).map(a => { const st = E.stockEtat(D, a.id, date);
+    const M = S.vals("mouvements").filter(m => m.article === a.id && m.sortieCaisse && m.date <= date && CM.ticketsANormaliser(D).some(f => f.id === m.origine && f.stockSorti));
+    return { article: a.id, code: a.code || "", des: a.des, qte: st.qte, cmup: st.cmup, valeur: E.round(st.qte * st.cmup, E.dec(D)), qteNN: M.reduce((x, m) => x + E.num(m.qte), 0), valeurNN: E.round(M.reduce((x, m) => x + E.num(m.qte) * E.num(m.cout), 0), E.dec(D)) }; });
+  // fin d'exercice : une vente livrée qui ne peut pas être normalisée avant l'arrêté des comptes est constatée en facture à établir, contrepassée à l'ouverture
+  CM.regulariserCloture = (ids, o = {}) => { const D = S.cur; if (!CM.peutConfigurer()) throw new Error("Seul le propriétaire, un administrateur ou le comptable passe les écritures de clôture.");
+    const fin = o.date || D.exoFin; if (!fin) throw new Error("Exercice inconnu."); if (E.verrou(D) && fin <= E.verrou(D)) throw new Error("L'exercice est déjà clôturé au " + E.fdate(E.verrou(D)) + ".");
+    const L = CM.ventesNonNormalisees(D, { jusqu: fin }).filter(x => !x.regul && (!ids || ids.includes(x.id))); if (!L.length) throw new Error("Aucune vente non normalisée à régulariser au " + E.fdate(fin) + ".");
+    const cf = E.compte(D, "4181") || E.parentConnu(D, "4181") ? "4181" : "418", ctva = E.compte(D, "4435") || E.parentConnu(D, "4435") ? "4435" : "443"; const ouv = E.addDays(fin, 1); const out = [];
+    for (const x of L) { const f = D.factures[x.id]; const ecr = E.facEcriture(D, f); const cli = E.tiersCompte(D, f.tiers, E.liaison(D, 1)); const tvaC = new Set(E.facTotaux(D, f).vent.map(v => E.compteTVA(D, "V", v.taux)));
+      const lib = "Facture à établir · vente " + f.num + " livrée le " + E.fdate(f.date) + ", non normalisée";
+      // la TVA sur facture à établir va en 4435 ; l'AIB n'est pas constaté (il naît avec la facture normalisée)
+      let lignes = ecr.lignes.filter(l => !/^447/.test(l.compte)).map(l => ({ ...l, lib, compte: l.compte === cli ? cf : tvaC.has(l.compte) ? ctva : l.compte }));
+      const aib = E.num(x.aib); if (aib) lignes = lignes.map(l => l.compte === cf ? { ...l, d: E.round(l.d - Math.max(aib, 0), 6), c: E.round(l.c + Math.max(-aib, 0), 6) } : l);
+      const pc = S.posterAuto({ jrn: E.jrnDefaut(D, "od"), date: fin, lib, lignes }, { type: "Facture à établir", id: f.id + "-fae", num: f.num });
+      const inv = S.posterAuto({ jrn: E.jrnDefaut(D, "od"), date: ouv, lib: "Contrepassation · " + lib, lignes: lignes.map(l => ({ ...l, d: l.c, c: l.d, lib: "Contrepassation · " + lib })) }, { type: "Contrepassation facture à établir", id: f.id + "-faec", num: f.num });
+      S.put("factures", { ...D.factures[f.id], regulCloture: { date: fin, piece: pc.id, contrepassation: inv.id, le: Date.now(), par: utilisateur() } }); out.push(f.num); }
+    S.audit("Ventes non normalisées constatées en factures à établir", "factures", { id: "fae-" + fin, lib: out.join(", ") }); return out; };
+  // normalisation d'un ticket validé : la DGI attribue le code MECeF, puis l'écriture est passée (une seule fois) ; le stock est déjà sorti
+  CM.normaliserTicket = async (factureId) => { const D = S.cur; const f = D.factures[factureId]; if (!f || f._del || !f.valideCaisse) throw new Error("Ticket introuvable.");
+    if (f.statut === "Comptabilisée") return { ok: true, facture: f, deja: true };
+    if (window.EMECEF && EMECEF.normalisee(f)) { CM.apresNormalisation(f, D); return { ok: true, facture: D.factures[f.id] }; }
+    if (!f.stockSorti) CM.mouvementsVente(f, D); // ancien ticket sans sortie : stock, lots et séries contrôlés avant d'envoyer à la DGI
+    const r = await EMECEF.normaliserOuAttendre(f, f.mecefPaiement || "ESPECES", D); return { ...r, facture: D.factures[f.id] }; };
+  CM.normaliserTout = async (sessionId) => { const L = CM.ticketsANormaliser().filter(f => !sessionId || f.session === sessionId); let ok = 0, attente = 0; const err = [];
+    for (const f of L) { try { const r = await CM.normaliserTicket(f.id); if (r.ok) ok++; else if (r.attente) attente++; } catch (e) { err.push(f.num + " : " + e.message); } } return { ok, attente, erreurs: err }; };
+  // ventes constatées en factures à établir puis normalisées avant l'ouverture du nouvel exercice : comptabilisées dès qu'il est ouvert
+  CM.comptabiliserEnAttente = (D = D0()) => { let n = 0; for (const f of Object.values(D.factures || {})) { if (!f || f._del || !f.valideCaisse || f.statut === "Comptabilisée" || !f.regulCloture || !(f.mecef && f.mecef.code)) continue;
+      if (!E.dansExo(D, E.addDays(f.regulCloture.date, 1))) continue; try { CM.apresNormalisation(f, D); n++; } catch (e) { S.put("factures", { ...D.factures[f.id], erreurComptabilisation: e.message }); } } return n; };
+  CM.apresNormalisation = (f, D = D0()) => { if (!f || !f.valideCaisse || f.statut === "Comptabilisée" || !(window.EMECEF && EMECEF.normalisee(f))) return null; const g = D.factures[f.id];
+    // constatée en facture à établir à la clôture : la vente est comptabilisée dans l'exercice suivant, après la contrepassation
+    P().facPoster(g.regulCloture ? { ...g, date: g.date > g.regulCloture.date ? g.date : E.addDays(g.regulCloture.date, 1) } : g); S.put("factures", { ...D.factures[f.id], erreurComptabilisation: "" }); return D.factures[f.id]; };
+  // ticket validé mais pas encore normalisé : il n'a rien de fiscal ni de comptable ; un responsable peut l'annuler, les paiements sont rendus
+  CM.annulerTicket = (factureId, motif) => { if (!CM.responsable()) throw new Error("Seul un responsable annule un ticket."); const D = S.cur; const f = D.factures[factureId];
+    if (!f || f._del || !f.valideCaisse) throw new Error("Ticket introuvable."); if (f.statut === "Comptabilisée" || (window.EMECEF && EMECEF.normalisee(f))) throw new Error("Ce ticket est normalisé : annulez la vente par un avoir.");
+    if (!String(motif || "").trim()) throw new Error("Indiquez le motif."); const R = Object.values(D.reglements || {}).filter(r => r && !r._del && r.facture === f.id);
+    for (const r of R) { const pc = r.piece && D.pieces[r.piece]; if (pc && E.verrou(D) && pc.date <= E.verrou(D)) throw new Error("Période clôturée."); }
+    for (const r of R) { if (r.piece && D.pieces[r.piece] && !D.pieces[r.piece]._del) S.del("pieces", r.piece); S.del("reglements", r.id); }
+    // la marchandise revient en stock par des mouvements inverses (les sorties restent visibles dans l'historique)
+    { let t = Date.now(); S.vals("mouvements").filter(m => m.origine === f.id && m.sortieCaisse && !S.vals("mouvements").some(x => x.annulationDe === m.id)).forEach(m => { const { id, _u, _c, ...x } = m;
+      S.put("mouvements", { ...x, type: "Entrée", ref: f.num + " annulé · " + motif, origine: "annul-" + f.id, annulationDe: m.id, sortieCaisse: false, date: E.today() < m.date ? m.date : E.today(), _t: t++ }); }); }
+    S.put("factures", { ...f, annule: true, motifAnnulation: motif, annulePar: utilisateur() }); S.del("factures", f.id);
+    if (f.session && CM.doc(f.session)) sauver({ ...CM.doc(f.session) }, "Ticket annulé avant normalisation", f.num + " · " + motif); return R.reduce((t, r) => t + E.num(r.montant), 0); };
   // reprise d'un ticket resté en brouillon après un refus de normalisation : la même facture, jamais une nouvelle
   CM.reprendreTicket = async (factureId, paiements, o = {}) => { const D = S.cur; const f = D.factures[factureId]; if (!f || f.canal !== "comptoir") throw new Error("Ticket introuvable.");
     if (f.statut === "Comptabilisée") throw new Error("Ce ticket est déjà validé.");
+    if (f.valideCaisse) { const r = await CM.normaliserTicket(f.id); if (!r.ok) U().toast(r.message, "info"); return D.factures[f.id]; }
     if (f.documentFiscal === "normalisee" && !(window.EMECEF && EMECEF.normalisee(f))) { const r = await EMECEF.normaliserOuAttendre(f, f.mecefPaiement || "ESPECES", D); if (!r.ok) U().toast(r.message, "info"); }
     P().facPoster(D.factures[f.id]); let reste = E.facReste(D, D.factures[f.id]);
     for (const p of paiements || []) { const m = Math.min(E.num(p.montant), reste); if (m <= 0) continue; reste -= m; const mo = CM.moyen(p.mode, D) || CM.moyen("ESP", D); const r = window.METIER.encaisser({ facture: f.id, date: f.date, montant: m, mode: mo.lib, compteTreso: p.compte || CM.compteMoyen(mo, CM.doc(f.session), D) }); S.put("reglements", { ...D.reglements[r.id], session: f.session, moyen: mo.id, famille: mo.famille }, { silent: true }); }
@@ -579,11 +868,18 @@
     if (s.caissier !== utilisateur() && !CM.responsable()) throw new Error("Seul le caissier de la session ou un responsable ferme cette caisse.");
     if (CM.docs("MC", D).some(x => x.session === sessionId && x.statut === "En attente")) throw new Error("Des mouvements de caisse attendent l'autorisation d'un responsable.");
     const st = CM.etatCaisse(sessionId); const compte = o.compte || {}; const ecarts = {}; for (const m of Object.keys({ ...st.theorique, ...compte })) ecarts[m] = E.round(E.num(compte[m] ?? st.theorique[m]) - E.num(st.theorique[m]), E.dec(D));
-    const brouillons = st.tickets.filter(f => f.statut !== "Comptabilisée"); if (brouillons.length && !o.forcer) throw new Error(brouillons.length + " ticket(s) non validé(s) : reprenez-les ou annulez-les avant la fermeture.");
+    const brouillons = st.tickets.filter(f => f.statut !== "Comptabilisée"); if (brouillons.length && !o.forcer) throw new Error(brouillons.length + " ticket(s) pas encore normalisé(s) ni comptabilisé(s) : normalisez-les (ou un responsable les annule) avant la fermeture.");
     let piece = "", aValider = false; const e = ecarts["Espèces"] || 0;
     // un responsable qui ferme valide l'écart en même temps ; fermé par un caissier, l'écart attend la validation d'un responsable
     if (Math.abs(e) >= 0.5) { if (CM.responsable()) piece = posterEcart(s, e, o.date || E.today()); else aValider = true; }
     return sauver({ ...s, statut: "Fermée", fermeture: Date.now(), fermePar: utilisateur(), compte, theorique: st.theorique, attente: st.attente, ecarts, pieceEcart: piece, motifEcart: o.motif || "", ...(aValider ? { ecartAValider: true } : piece ? { ecartValide: true } : {}) }, "Fermeture de caisse", Object.entries(ecarts).filter(([, v]) => v).map(([m, v]) => m + " " + E.fmt(v)).join(", ") || "sans écart"); };
+
+  // ---------- stock d'un article dans les autres magasins (proposition de transfert) ; stocks négatifs après synchronisation ----------
+  CM.stockAilleurs = (D, artId, depot) => CM.depotsVente(D).filter(x => x.id !== depot).map(x => ({ depot: x.id, nom: x.nom, qte: CM.disponible(D, artId, x.id) })).filter(x => x.qte > 1e-9);
+  CM.peutTransferer = () => CM.responsable() || role() === "Magasinier";
+  // deux caisses hors ligne peuvent vendre la même dernière unité : après fusion, le stock d'un magasin peut devenir négatif.
+  // Il n'est jamais corrigé automatiquement : le responsable le régularise par un inventaire (Magasin › Inventaires).
+  CM.stocksNegatifs = (D = D0()) => { const out = []; for (const a of Object.values(D.articles || {})) { if (!a || a._del || !stocke(a)) continue; for (const dp of CM.depots(D)) { const q = CM.stockDepot(D, a.id, dp.id); if (q < -1e-9) out.push({ article: a.id, des: a.des, depot: dp.id, nom: dp.nom, qte: q }); } } return out; };
 
   // ---------- annulation d'une vente : avoir total rattaché au ticket, remboursement de ce qui a été payé ----------
   CM.annulerVente = async (factureId, o = {}) => { if (!CM.responsable()) throw new Error("Seul un responsable annule une vente validée."); const D = S.cur; const f = D.factures[factureId];
@@ -640,7 +936,7 @@
     const stock = (f.lignes || []).filter(l => stocke(art(l.article, D))); const mv = Object.values(D.mouvements || {}).filter(m => m && !m._del && (m.origine === f.id));
     const pc = f.piece && D.pieces[f.piece]; const vente = f.type === "V" && ["FAC", "AV"].includes(f.nature);
     const nrm = !vente ? "Sans objet" : window.EMECEF && EMECEF.normalisee(f) ? "Normalisée" : f.mecefEtat === "en_attente" ? "En attente" : f.mecefEtat === "erreur" ? "Erreur" : f.documentFiscal === "simple" ? "Non normalisée (choix)" : window.EMECEF && EMECEF.actif(D) ? "À normaliser" : "Non requise";
-    return { commercial: f.nature === "DV" ? "Devis" : f.statut === "Comptabilisée" ? "Validée" : "Brouillon",
+    return { commercial: f.nature === "DV" ? "Devis" : f.statut === "Comptabilisée" || f.valideCaisse ? "Validée" : "Brouillon",
       livraison: !stock.length ? "Sans objet" : stock.every(l => l.mvt) ? "Livrée par bon" : f.statut === "Comptabilisée" ? "Livrée à la facture" : "À livrer",
       paiement: f.nature === "DV" ? "Sans objet" : reste <= 0.005 ? "Réglée" : reste < tot.net - 0.005 ? "Partielle" : "Non réglée",
       normalisation: nrm, stock: !stock.length ? "Aucun mouvement" : stock.every(l => l.mvt) ? "Mouvement du bon" : mv.length ? mv.length + " mouvement(s)" : "Pas encore",

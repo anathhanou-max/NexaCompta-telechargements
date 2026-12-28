@@ -712,6 +712,8 @@
   Y.consulterPiece = async (b) => { if (!Y.lectureEnLigne()) return null; if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "consulter", ...b }, true); };
   Y.preciserPiece = async (b) => { if (!Y.lectureEnLigne()) throw new Error(Y.MSG_LECTURE); if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "preciser", ...b }, true); };
   Y.verifierMecef = async (b) => { if (!Y.lectureEnLigne()) return null; if (!navigator.onLine || !Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "verifier_mecef", ...b }, true); };
+  // portail des clients : appels aux fonctions nexa_portail_* du compte en ligne (dossier partagé en ligne)
+  Y.portail = async (fn, args) => { if (!/^nexa_portail_[a-z_]+$/.test(fn)) throw new Error("Fonction inconnue."); if (!Y.cloud() || !Y.connecte()) throw new Error("Connectez-vous à votre compte en ligne pour utiliser le portail des clients."); return SupaB.rpc(fn, args || {}); };
   Y.peutAnalyser = () => Y.lectureEnLigne() && !!(Y.cloud() && cfg().token && S.session && S.session.compte);
   // relais e-MECeF (API de la DGI du Bénin)
   Y.emecef = async (env, methode, chemin, corps, jeton) => {

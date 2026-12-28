@@ -29,6 +29,9 @@
   // ce n'est pas un article ; son montant va dans « taxSpecific » de l'article qui la précède (montant total pour la ligne, manuel e-MECeF)
   M.ligneTaxe = (D, f, l) => E.ligneTaxeEtat(D, f, l);
   // corps de la requête : prix unitaires TTC (règle e-MCF) ; une remise est envoyée avec le prix d'origine et son libellé
+  // paiement mixte (caisse) : un montant par mode, dont la somme est exactement le total de la facture (l'arrondi va au dernier mode)
+  M.paiementMixte = (L, net, dec) => { const out = L.filter(x => x && x.name && E.num(x.amount) > 0).map(x => ({ name: x.name, amount: E.round(E.num(x.amount), dec) })); if (!out.length) return [{ name: "ESPECES", amount: E.round(net, dec) }];
+    const ecart = E.round(E.round(net, dec) - out.reduce((s, x) => s + x.amount, 0), dec); out[out.length - 1].amount = E.round(out[out.length - 1].amount + ecart, dec); return out; };
   M.corps = (D, f, paiement) => {
     const ti = D.tiers[f.tiers] || {}; const dec = E.facDec(D, f); const av = f.nature === "AV";
     const items = []; let tsSans = 0;
@@ -46,7 +49,7 @@
     const tot = E.facTotaux(D, f);
     const o = { ifu: String(D.ifu || "").replace(/\D/g, ""), type: (ti.pays && ti.pays !== "BJ" ? "E" : "F") + (av ? "A" : "V"), items,
       client: { ifu: String(ti.nif || "").replace(/\D/g, "") || undefined, name: ti.nom || undefined, contact: ti.tel || undefined, address: ti.adresse || undefined },
-      operator: { name: (S.session && S.session.nom) || "Opérateur" }, payment: [{ name: paiement || "ESPECES", amount: E.round(tot.net, dec) }] };
+      operator: { name: (S.session && S.session.nom) || "Opérateur" }, payment: Array.isArray(paiement) && paiement.length ? M.paiementMixte(paiement, tot.net, dec) : [{ name: (typeof paiement === "string" && paiement) || "ESPECES", amount: E.round(tot.net, dec) }] };
     if (aib && E.num(f.aib) > 0) o.aib = aib;
     if (av) { const ori = D.factures[f.origine]; if (!M.normalisee(ori)) throw new Error("Avoir : choisissez la facture d'origine normalisée (son code MECeF est obligatoire)."); o.reference = ori.mecef.code; }
     return o;

@@ -106,6 +106,7 @@
           const a = D.articles[id], l = f.lignes[i]; l.article = id || "";
           if (a) {
             l.des = a.des; l.pu = type === "V" ? a.prix : (a.coutAchat == null || a.coutAchat === "" ? a.cout : a.coutAchat);
+            if (type === "V" && window.COMMERCE && f.tiers) { const pr = COMMERCE.prix(a.id, { client: f.tiers, qte: l.qte || 1, date: f.date }, D); l.pu = pr.pu; if (pr.remise) l.remise = pr.remise; }
             if (a.tva !== "" && a.tva != null) l.tva = a.tva;
             const s = E.stockEtat(D, a.id);
             md.querySelector("#stk").textContent = `Stock disponible ${a.code} : ${E.fmt(s.qte, 2)} ${a.unite || ""}${a.uniteAchat && E.conversionAchat(a) > 1 ? ` · achat en ${a.uniteAchat}, ${E.conversionAchat(a)} unité(s) vendue(s) par unité d'achat` : ""}`;
@@ -169,13 +170,19 @@
   P.facPoster = (f) => {
     const D = d(); if (f.nature === "DV") throw new Error("Un devis ne se comptabilise pas : transformez-le en facture.");
     if (f.statut === "Comptabilisée") throw new Error("Déjà comptabilisée.");
+    // second verrou : une écriture ou des mouvements de stock déjà rattachés à ce document ne sont jamais refaits
+    if (S.vals("pieces").some(p => p.origine && p.origine.id === f.id && ["Vente", "Achat"].includes(p.origine.type))) throw new Error("Une écriture existe déjà pour " + f.num + " : elle n'est pas refaite.");
+    if (S.vals("mouvements").some(m => m.origine === f.id)) throw new Error("Des mouvements de stock existent déjà pour " + f.num + " : ils ne sont pas refaits.");
     if (!f.tiers || !D.tiers[f.tiers]) throw new Error("Choisissez un tiers.");
     const sortie = (f.type === "V") !== (f.nature === "AV");
     // quantité en unités de stock : coefficient d'achat figé sur la ligne quand il y est (document commercial), sinon celui de l'article
-    const qteSt = (a, l) => f.type === "A" ? E.num(l.qte) * (E.num(l.conv) || E.conversionAchat(a)) : E.num(l.qte);
+    // vente : unité vendue × coefficient figé sur la ligne (carton de 24 → 24 unités de stock) ; ancienne ligne sans coefficient : 1
+    const venteCM = f.type === "V" && !!window.COMMERCE; // vente : unités, kits, lots (FEFO) et séries calculés par la gestion commerciale
+        const qteSt = (a, l) => f.type === "A" ? E.num(l.qte) * (E.num(l.conv) || E.conversionAchat(a)) : E.num(l.qte) * (E.num(l.coef) || 1);
     // ligne déjà livrée ou réceptionnée par un bon (l.mvt) : le mouvement de stock existe, la facture ne le refait pas
-    if (sortie) { const need = {}; f.lignes.filter(l => !l.mvt && l.article && D.articles[l.article] && !D.articles[l.article].service).forEach(l => { const a = D.articles[l.article], q = qteSt(a, l); need[l.article] = (need[l.article] || 0) + q; }); for (const a in need) { const dispo = E.stockDisponible(D, a, f.date); if (dispo + 1e-9 < need[a]) throw new Error("Stock insuffisant pour " + D.articles[a].code + " au " + E.fdate(f.date) + " (disponible " + E.fmt(dispo, 2) + ", demandé " + E.fmt(need[a], 2) + ")."); if (f.depot && window.COMMERCE) COMMERCE.controleSortie(D, a, f.depot, need[a], f.date); } }
+    if (sortie && !venteCM) { const need = {}; f.lignes.filter(l => !l.mvt && l.article && D.articles[l.article] && !D.articles[l.article].service).forEach(l => { const a = D.articles[l.article], q = qteSt(a, l); need[l.article] = (need[l.article] || 0) + q; }); for (const a in need) { const dispo = E.stockDisponible(D, a, f.date); if (dispo + 1e-9 < need[a]) throw new Error("Stock insuffisant pour " + D.articles[a].code + " au " + E.fdate(f.date) + " (disponible " + E.fmt(dispo, 2) + ", demandé " + E.fmt(need[a], 2) + ")."); if (f.depot && window.COMMERCE) COMMERCE.controleSortie(D, a, f.depot, need[a], f.date); } }
     if (window.COMMERCE) COMMERCE.verifierFacture(f, D);
+    const mvV = venteCM ? COMMERCE.mouvementsVente(f, D) : null; // contrôles de stock, lots et séries avant l'écriture
     const ecr = E.facEcriture(D, f); const err = E.verifierPiece(D, ecr); if (err.length) throw new Error(err[0]);
     if (f.projet) E.imputer(D, ecr, f.projet, f.lb);
     const pc = S.posterAuto(ecr, { type: f.type === "V" ? "Vente" : "Achat", id: f.id, num: f.num });
@@ -183,11 +190,13 @@
     const stockees = f.lignes.filter(l => D.articles[l.article] && !D.articles[l.article].service), baseFrais = stockees.reduce((x, l) => x + E.ligneHT(l, 6), 0);
     const frais = f.type === "A" && f.nature === "FAC" ? f.lignes.filter(l => l.fraisAccessoires).reduce((x, l) => x + E.ligneHT(l, 6), 0) * E.facTaux(D, f) : 0;
     const coutAchat = (l, q) => (E.ligneHT(l, 6) * E.facTaux(D, f) + (baseFrais > 0 ? frais * E.ligneHT(l, 6) / baseFrais : 0)) / q;
-    for (const l of f.lignes) { const a = D.articles[l.article]; if (!a || a.service) continue; const st = E.stockEtat(D, a.id, f.date), qteStock = qteSt(a, l); if (!qteStock) continue;
+    if (mvV) { let t = Date.now(); for (const sp of mvV) S.put("mouvements", { date: f.date, ...sp, cout: E.stockEtat(D, sp.article, f.date).cmup /* vente et retour client : au coût moyen, jamais au prix de vente */, ref: f.num, origine: f.id, ...(f.depot ? { depot: f.depot } : {}), _t: t++ }); }
+    else for (const l of f.lignes) { const a = D.articles[l.article]; if (!a || a.service) continue; const st = E.stockEtat(D, a.id, f.date), qteStock = qteSt(a, l); if (!qteStock) continue;
       // achat facturé après réception : le coût réel de la facture remplace celui de la commande sur le mouvement de la réception
       if (l.mvt) { if (f.type === "A" && f.nature === "FAC" && l.br) { const m = S.vals("mouvements").find(x => x.origine === l.br && x.ligne === l.brl && x.article === a.id); if (m) S.put("mouvements", { ...m, cout: E.round(coutAchat(l, qteStock), 6), factureCout: f.id }); } continue; }
       S.put("mouvements", { date: f.date, article: a.id, type: sortie ? "Sortie" : "Entrée", qte: qteStock, cout: sortie || f.type === "V" ? st.cmup /* retour d'un client : au coût moyen, jamais au prix de vente */ : coutAchat(l, qteStock), ref: f.num, origine: f.id, ...(f.depot ? { depot: f.depot } : {}), ...(f.type === "A" ? { conv: qteStock / (E.num(l.qte) || 1) } : {}), _t: Date.now() }); }
     S.put("factures", { ...D.factures[f.id], statut: "Comptabilisée", piece: pc.id });
+    if (window.COMMERCE && COMMERCE.apresFacture) COMMERCE.apresFacture(D.factures[f.id]); // acompte reçu sur la commande : imputé sur la facture
     U.toast(NATURE[f.nature] + " " + f.num + " comptabilisée : écriture " + pc.num + (pc.statut === "valide" ? "." : " en brouillon, à valider dans Comptabilité › Brouillons."));
   };
   P.facDepost = async (f) => {
@@ -504,15 +513,15 @@
     host.innerHTML = A.entete("Stock", "Valorisation au coût moyen unitaire pondéré (CMUP)", "") + `<div class="tabs"><button class="${tab === 0 ? "on" : ""}" data-tab="0">Articles (${arts.length})</button><button class="${tab === 1 ? "on" : ""}" data-tab="1">Mouvements</button></div>` +
       `<div class="kpis"><div class="card kpi"><small>Valeur du stock</small><b>${U.m(valeur)}</b><span>${arts.filter(a => !a.service).length} article(s)</span></div><div class="card kpi"><small>Sous le seuil</small><b class="o">${arts.filter(a => a.al === "Sous le seuil").length}</b><span>à réapprovisionner</span></div><div class="card kpi"><small>En rupture</small><b class="r">${arts.filter(a => a.al === "Rupture").length}</b><span>stock nul</span></div><div class="card kpi"><small>Compte de stock</small><b>${U.m(E.solde(D, [E.liaison(D, 14).slice(0, 2)], D.exoFin))}</b><span>solde comptable ${U.esc(E.liaison(D, 14).slice(0, 2))}</span></div></div>`;
     if (tab === 0) {
-      host.insertAdjacentHTML("beforeend", `<div class="tbtns left">${U.btn("+ Nouvel article", "pri", "new")}${U.btn("Modifier", "sec", "edit")}${U.btn("+ Mouvement", "sec", "mvt")}${U.btn("Inventaire (ajuster)", "sec", "inv")}${U.btn("Comptabiliser la variation de stock", "sec", "var")}${U.btn("Fiche de stock", "sec", "fiche")}${U.btn("Supprimer", "dan", "del")}</div><div class="cbzone"><input class="cbchamp" placeholder="Code-barres : scannez ou saisissez, puis Entrée" aria-label="Code-barres" autocomplete="off"><button class="b sec sm" data-cb>Appareil photo</button></div><div id="tb"></div>`);
+      host.insertAdjacentHTML("beforeend", `<div class="tbtns left">${U.btn("+ Nouvel article", "pri", "new")}${U.btn("Modifier", "sec", "edit")}${U.btn("+ Mouvement", "sec", "mvt")}${U.btn("Inventaire (ajuster)", "sec", "inv")}${window.COMMERCE ? U.btn("Unités et tarifs", "sec", "tar") : ""}${U.btn("Comptabiliser la variation de stock", "sec", "var")}${U.btn("Fiche de stock", "sec", "fiche")}${U.btn("Supprimer", "dan", "del")}</div><div class="cbzone"><input class="cbchamp" placeholder="Code-barres : scannez ou saisissez, puis Entrée" aria-label="Code-barres" autocomplete="off"><button class="b sec sm" data-cb>Appareil photo</button></div><div id="tb"></div>`);
       const champ = host.querySelector(".cbchamp"); champ.onkeydown = e => { if (e.key === "Enter" && champ.value.trim()) { e.preventDefault(); const c = champ.value; champ.value = ""; A.action(() => P.stk.code(c)); } };
       host.querySelector("[data-cb]").onclick = () => A.action(async () => { const c = await CODEBARRE.camera(); if (c) return P.stk.code(c); });
-      const T = U.table(host.querySelector("#tb"), { titre: "articles", rows: arts, cols: [{ k: "code", t: "Code", mono: 1 }, { k: "des", t: "Désignation" }, { k: "codeBarres", t: "Code-barres", mono: 1 }, { k: "unite", t: "Unité" }, { k: "qte", t: "En stock", al: "r", f: r => r.service ? "" : E.fmt(r.qte, 2).replace(/,00$/, "") }, { k: "cmup", t: "CMUP", al: "r", f: r => U.m(r.cmup) }, { k: "valeur", t: "Valeur", al: "r", f: r => U.m(r.valeur) }, { k: "prix", t: "Prix de vente", al: "r", f: r => U.mz(r.prix) }, { k: "seuil", t: "Seuil", al: "r" }, { k: "al", t: "Alerte", al: "c", f: r => U.pill(r.al) }], onOpen: id => P.artForm(id), foot: rs => ["", "Total", "", "", "", "", U.m(rs.reduce((s, r) => s + r.valeur, 0)), "", "", ""] });
+      const T = U.table(host.querySelector("#tb"), { titre: "articles", rows: arts, cols: [{ k: "code", t: "Code", mono: 1 }, { k: "des", t: "Désignation" }, { k: "codeBarres", t: "Code-barres", mono: 1 }, { k: "unite", t: "Unité" }, { k: "qte", t: "En stock", al: "r", f: r => r.service ? "" : E.fmt(r.qte, 2).replace(/,00$/, "") }, { k: "cmup", t: "CMUP", al: "r", f: r => U.m(r.cmup) }, { k: "valeur", t: "Valeur", al: "r", f: r => U.m(r.valeur) }, { k: "prix", t: "Prix de vente", al: "r", f: r => U.mz(r.prix) }, { k: "seuil", t: "Seuil", al: "r" }, { k: "al", t: "Alerte", al: "c", f: r => U.pill(r.al) }].filter(c => !(window.COMMERCE && !COMMERCE.voitCouts() && ["cmup", "valeur"].includes(c.k))), onOpen: id => P.artForm(id), foot: rs => ["", "Total", "", "", "", "", U.m(rs.reduce((s, r) => s + r.valeur, 0)), "", "", ""] });
       host.querySelector(".tbtns.left").onclick = e => A.action(async () => {
         const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
         if (a === "new") return P.artForm(); if (a === "var") return P.stk.variation();
         const id = T.one(); if (!id) throw new Error("Sélectionnez un article.");
-        if (a === "edit") return P.artForm(id); if (a === "mvt") return P.mvtForm(null, id); if (a === "inv") return P.mvtForm(null, id, true);
+        if (a === "edit") return P.artForm(id); if (a === "tar") return P.artTarifs(id); if (a === "mvt") return P.mvtForm(null, id); if (a === "inv") return P.mvtForm(null, id, true);
         if (a === "fiche") { const ar = D.articles[id]; const mv = S.vals("mouvements").filter(m => m.article === id).sort((x, y) => x.date < y.date ? -1 : 1); let q = 0; U.imprimer("Fiche de stock " + ar.code, `<p>${U.esc(ar.des)} · unité : ${U.esc(ar.unite || "")}</p><table><thead><tr><th>Date</th><th>Type</th><th>Référence</th><th class="r">Quantité</th><th class="r">Coût unit.</th><th class="r">Stock</th></tr></thead><tbody>${mv.map(m => { q += m.type === "Sortie" ? -E.num(m.qte) : E.num(m.qte); return `<tr><td>${U.d(m.date)}</td><td>${m.type}</td><td>${U.esc(m.ref || "")}</td><td class="r">${E.fmt(m.qte, 2)}</td><td class="r">${U.m(m.cout)}</td><td class="r">${E.fmt(q, 2)}</td></tr>`; }).join("")}</tbody></table>`); }
         if (a === "del") { if (S.vals("mouvements").some(m => m.article === id)) throw new Error("Article mouvementé : impossible de le supprimer."); if (await U.confirm("Supprimer l'article ?", "Supprimer", true)) { S.del("articles", id); A.route(); } }
       });

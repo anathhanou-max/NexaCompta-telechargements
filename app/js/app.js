@@ -24,12 +24,12 @@
       ["#", "Consultation"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["txt", "Textes de référence"],
       ["#", "États et contrôles"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["cso", "Consolidation"],
       ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"]]],
-    ["com", "Ventes et achats", I.com, [["pos", "Caisse (vente au comptoir)"], ["ven", "Ventes"], ["vcc", "Commandes et livraisons"], ["ach", "Achats"], ["acf", "Commandes et réceptions"], ["tie", "Clients et fournisseurs"], ["fne", "Facture normalisée (e-MECeF)"]]],
+    ["com", "Ventes et achats", I.com, [["pos", "Caisse (vente au comptoir)"], ["cse", "Sessions de caisse"], ["ctd", "Tableau de bord commercial"], ["ven", "Ventes"], ["vcc", "Commandes et livraisons"], ["ach", "Achats"], ["acf", "Commandes et réceptions"], ["tie", "Clients et fournisseurs"], ["fne", "Facture normalisée (e-MECeF)"]]],
     ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et pointage"], ["rap", "Rapprochement bancaire"]]],
     ["ges", "Gestion", I.ges, [["stk", "Stock"], ["mag", "Magasins et transferts"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
-    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["dgi", "Liaison DGI"], ["cor", "Corbeille"]]],
+    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["cmc", "Activité commerciale"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["dgi", "Liaison DGI"], ["cor", "Corbeille"]]],
     ["aid", "Assistance", "M12 21a9 9 0 1 0-8-4.9L3 21l4.9-1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4M12 16.2v.1", null],
   ];
   const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => s[0] !== "#" && MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
@@ -42,21 +42,24 @@
   APP.estAdmin = () => (window.NEXA_CONFIG && NEXA_CONFIG.adminEmails || []).some(email => String(email).trim().toLowerCase() === String(S.session && S.session.email || "").trim().toLowerCase());
 
   // ---------- droits ----------
-  const ROLES = ["Propriétaire", "Administrateur", "Comptable", "Aide-comptable", "Caissier", "Gestionnaire paie", "Responsable projets", "Auditeur"];
+  const ROLES = ["Propriétaire", "Administrateur", "Comptable", "Aide-comptable", "Responsable de magasin", "Caissier", "Vendeur", "Magasinier", "Gestionnaire paie", "Responsable projets", "Auditeur"];
   APP.ROLES = ROLES;
   const DROITS = {
     "Propriétaire": "*", "Administrateur": "*",
-    "Comptable": ["acc", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud", "pos", "vcc", "acf", "mag"],
+    "Comptable": ["acc", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud", "pos", "vcc", "acf", "mag", "cmc", "cse", "ctd"],
     "Aide-comptable": ["acc", "prs", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp", "pos", "vcc", "acf", "mag"],
     "Responsable projets": ["acc", "txt", "prj", "pbl", "pbu", "pdp", "pfo", "gl", "syn", "bud", "ana"],
-    "Caissier": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "bnq", "rap", "tie", "syn", "pos"],
+    "Caissier": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "bnq", "rap", "tie", "syn", "pos", "cse"],
+    "Responsable de magasin": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "tie", "syn", "stk", "pos", "vcc", "acf", "mag", "cse", "ctd"],
+    "Vendeur": ["acc", "txt", "tie", "syn", "stk", "pos", "vcc"],
+    "Magasinier": ["acc", "txt", "syn", "stk", "mag", "vcc", "acf"],
     "Gestionnaire paie": ["acc", "txt", "pai", "tie", "syn", "dec"],
-    "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud", "vcc", "acf", "mag"],
+    "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud", "vcc", "acf", "mag", "cse", "ctd"],
   };
   APP.DROITS = DROITS;
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
-  APP.peut = page => { if (page === "aid" || page === "tel" || page === "dgi") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; return a === "*" || (a || []).includes(page); };
-  APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier"].includes(APP.role());
+  APP.peut = page => { if (page === "aid" || page === "tel" || page === "dgi") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; if (window.COMMERCE && S.cur && !COMMERCE.pageVisible(page)) return false; return a === "*" || (a || []).includes(page); };
+  APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier", "Vendeur", "Magasinier"].includes(APP.role());
   APP.DUREE_ESSAI = 30; // ancien essai gratuit : seuls les comptes créés avant le 18/12/2026 le gardent jusqu'à son terme
   APP.FIN_ESSAIS = "2026-12-19"; // les comptes créés depuis le 18/12/2026 16 h (vérifié sur le serveur) ou à partir de cette date, aucun essai : une licence est nécessaire
   // rôle Auditeur, ou exercice clos ouvert en consultation
@@ -668,9 +671,11 @@
     await U.modal({ title: "Nouveau dossier", sub: "Le plan comptable, les taxes et les états du pays sont chargés automatiquement, adaptés au type d'entreprise", w: 760,
       fields: [{ k: "nom", l: "Raison sociale", req: 1, w: "full" },
         ...(SE ? [{ k: "secteur", l: "Type d'activité", t: "sel", o: [{ v: "", t: "— Choisir l'activité —" }, ...opt.secteurs], v: "", w: "half" }, { k: "forme", l: "Forme juridique", t: "sel", o: [{ v: "", t: "— Choisir la forme —" }, ...opt.formes], v: "", w: "half" }] : []),
+        ...(window.COMMERCE ? [{ k: "profilCom", l: "Activité commerciale (facultatif)", t: "sel", o: [{ v: "", t: "— À régler plus tard (Paramètres › Activité commerciale) —" }, ...Object.entries(COMMERCE.PROFILS).map(([k, p]) => ({ v: k, t: p.lib + " (" + p.ex + ")" }))], v: "", w: "full" }] : []),
         { k: "pays", l: "Pays", t: "sel", o: pays, v: "BJ" }, { k: "ref", l: "Référentiel comptable", t: "sel", o: [{ v: "", t: SE ? "Selon l'activité et le pays (conseillé)" : "Celui du pays" }, ...Object.keys(window.SEED.plans).map(r => ({ v: r, t: libRef(r) }))] }, { k: "exoDebut", l: "Début d'exercice", t: "date", v: y + "-01-01" }, { k: "exoFin", l: "Fin d'exercice", t: "date", v: y + "-12-31" }, { k: "ifu", l: "IFU / identifiant fiscal (Bénin : 13 chiffres, obligatoire)", w: "half", ph: "13 chiffres" }, { k: "tel", l: "Téléphone" }, { k: "adresse", l: "Adresse", w: "full" }],
       after: SE ? `<div class="card secteur-box" id="secRes" hidden></div>` : "",
-      onChange: (n, val, md) => { if (!SE) return; const v = U.formVals(md); const box = md.querySelector("#secRes"); if (!box) return;
+      onChange: (n, val, md) => { const pc = md.querySelector("[name=profilCom]"); if (pc) { const v0 = U.formVals(md); const sc = SE && SE.secteur ? SE.secteur(v0.secteur) : null; const montrer = !!(sc && (sc.id === "commerce" || (sc.modules || []).includes("stocks"))); pc.closest(".f").hidden = !montrer; if (!montrer) pc.value = ""; }
+        if (!SE) return; const v = U.formVals(md); const box = md.querySelector("#secRes"); if (!box) return;
         const ref = SE.referentiel({ ref: v.ref, secteur: v.secteur, forme: v.forme }, (window.SEED.pays.find(p => p[0] === v.pays) || [])[3]);
         const h = SE.resume(v.secteur, v.forme, ref, v.pays); box.hidden = !h; box.innerHTML = h; },
       ok: "Créer le dossier",

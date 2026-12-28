@@ -2,7 +2,7 @@
 (function () {
   const E = window.ENGINE;
   const COLS = ["plan", "journaux", "rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "taxes", "users", "sections", "budgets", "patients", "praticiens", "tarifs", "lits", "rdv", "visites", "beneficiaires", "activites", "membres", "dons", "missions", "classes", "eleves", "notes", "absences", "comptesmb", "operations", "credits", "collectes", "fiches", "opsmetier", "commerce"];
-  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso", "recurrences", "comptesNature", "secteur", "formeCode", "forme", "typeEntite", "depots", "caisse"];
+  const META_KEYS = ["nom", "sigle", "pays", "ref", "devise", "decimales", "exoDebut", "exoFin", "ifu", "rccm", "adresse", "tel", "email", "cloture", "verrou", "arrete", "liaison", "liaisonsOperation", "liaisonIndividuels", "bareme", "notesFacture", "mode", "soldesReleve", "seq", "exercicesClos", "jrnDefaut", "fiscal", "activite", "extournes", "repartitions", "emecef", "numerosLiberes", "correctionsAnterieures", "prevTreso", "recurrences", "comptesNature", "secteur", "formeCode", "forme", "typeEntite", "depots", "caisse", "commercial", "caisses"];
   const DONNEES = ["rapprochements", "projets", "versements", "liasses", "declarations", "tiers", "pieces", "factures", "reglements", "articles", "mouvements", "immos", "employes", "bulletins", "releves", "pointages", "sections", "budgets", "patients", "praticiens", "tarifs", "lits", "rdv", "visites", "beneficiaires", "activites", "membres", "dons", "missions", "classes", "eleves", "notes", "absences", "comptesmb", "operations", "credits", "collectes", "fiches", "opsmetier", "commerce"];
   let idb = null;
   const S = { cur: null, app: null, listeners: [], dirty: false, saving: null };
@@ -83,6 +83,8 @@
     for (const j of E.journauxDefaut(d)) d.journaux[j.id] = { ...j, _u: Date.now() };
     // type d'entreprise (secteur, forme juridique) : comptes de détail, journaux, sections, taxes et réglages fiscaux
     if (window.SECTEURS && (p.secteur || p.forme)) window.SECTEURS.preparer(d, p);
+    // activité commerciale choisie à la création (facultatif) : profil principal et fonctions pré-cochées
+    if (p.profilCom && window.COMMERCE) { const c = window.COMMERCE.configInitiale(p.profilCom); if (c) d.commercial = c; }
     d.users[owner.email] = { id: owner.email, email: owner.email, nom: owner.nom, role: "Propriétaire", actif: true };
     S.app.dossiers[d.id] = { id: d.id, nom: d.nom, pays: d.pays, ref: d.ref, devise: d.devise, exo: d.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: false, ...(S.proprio() ? { compte: S.proprio() } : {}) };
     await put("dossiers", d.id, d); await put("oplog", d.id, []); await S.saveApp();

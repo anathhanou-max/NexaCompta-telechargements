@@ -327,3 +327,29 @@ header{padding-top:env(safe-area-inset-top)}
 .apercu-barre .b[disabled]{opacity:.45;pointer-events:none}
 .apercu-page{flex:1;overflow:auto;padding:24px 12px}
 .apercu-page iframe{display:block;margin:0 auto;width:820px;max-width:100%;min-height:1100px;border:0;background:#fff;box-shadow:0 6px 30px rgba(0,0,0,.35)}
+
+/* caisse (vente au comptoir) */
+.pos{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(340px,1fr);gap:14px;align-items:start}
+.pos-q{width:100%;font-size:16px;padding:10px 12px;margin-bottom:10px}
+.pos-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;max-height:62vh;overflow:auto}
+.pos-art{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px;border:1px solid var(--line,#dde3ea);border-radius:10px;background:var(--card,#fff);cursor:pointer;min-height:84px}
+.pos-art:hover{border-color:var(--pri,#1d4ed8);box-shadow:0 2px 8px rgba(29,78,216,.12)}
+.pos-art b{font-size:13px;line-height:1.25}.pos-art span{font-weight:600;color:var(--pri,#1d4ed8)}.pos-art small{color:var(--mut,#64748b);font-size:11px}
+.pos-art.vide{opacity:.5}
+.pos-panier .pos-lignes td{vertical-align:middle}
+.pos-tot{margin-top:8px}.pos-tot .tot td{font-size:18px}
+.pos-doc{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0;padding:8px 10px;background:var(--bg2,#f4f6f9);border-radius:8px}
+.pos-pay{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:8px;align-items:end}
+.pos-pay .f label{font-size:12px}.pos-pay input{width:100%}
+.pos-reste{margin:8px 0;font-size:15px}.pos-reste.o{color:#b45309}
+.pos-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+.pos-btns [data-act=encaisser]{font-size:16px;padding:10px 18px}
+.pos>*{min-width:0}.pos-q{box-sizing:border-box}.pos-qte{width:52px}.pos-rem{width:56px}
+/* téléphone : chaque ligne du panier sur deux rangs (désignation, puis quantité, remise, montant, retrait), sans défilement horizontal */
+@media (max-width:900px){.pos{grid-template-columns:minmax(0,1fr)}.pos-grille{max-height:none;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pos-pay{grid-template-columns:repeat(3,minmax(0,1fr))}.pos-pay [data-act=tout]{grid-column:1/-1}
+  .pos-lignes,.pos-lignes tbody{display:block;width:100%}.pos-lignes thead{display:none}
+  .pos-lignes tr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:6px 8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#e5e7eb)}
+  .pos-lignes td{display:block;border:0!important;padding:0!important;min-width:0}.pos-lignes td.pos-des{grid-column:1/-1}.pos-lignes td[colspan]{grid-column:1/-1}
+  .pos-lignes td:nth-child(2){white-space:nowrap}.pos-lignes .pos-mt{font-weight:600}.pos-qte{width:44px}.pos-rem{width:62px}
+  .pos-tot{width:100%}.pos-btns{justify-content:stretch}.pos-btns .b{flex:1 1 auto}.pos-btns [data-act=encaisser]{flex-basis:100%}}

@@ -24,9 +24,9 @@
       ["#", "Consultation"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["txt", "Textes de référence"],
       ["#", "États et contrôles"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["cso", "Consolidation"],
       ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"]]],
-    ["com", "Ventes et achats", I.com, [["ven", "Ventes"], ["ach", "Achats"], ["tie", "Clients et fournisseurs"], ["fne", "Facture normalisée (e-MECeF)"]]],
+    ["com", "Ventes et achats", I.com, [["pos", "Caisse (vente au comptoir)"], ["ven", "Ventes"], ["vcc", "Commandes et livraisons"], ["ach", "Achats"], ["acf", "Commandes et réceptions"], ["tie", "Clients et fournisseurs"], ["fne", "Facture normalisée (e-MECeF)"]]],
     ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et pointage"], ["rap", "Rapprochement bancaire"]]],
-    ["ges", "Gestion", I.ges, [["stk", "Stock"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
+    ["ges", "Gestion", I.ges, [["stk", "Stock"], ["mag", "Magasins et transferts"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Analytique"], ["bud", "Budget annuel"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
     ["par", "Paramètres", I.par, [["par", "Société et licence"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["dgi", "Liaison DGI"], ["cor", "Corbeille"]]],
@@ -46,12 +46,12 @@
   APP.ROLES = ROLES;
   const DROITS = {
     "Propriétaire": "*", "Administrateur": "*",
-    "Comptable": ["acc", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud"],
-    "Aide-comptable": ["acc", "prs", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp"],
+    "Comptable": ["acc", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud", "pos", "vcc", "acf", "mag"],
+    "Aide-comptable": ["acc", "prs", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp", "pos", "vcc", "acf", "mag"],
     "Responsable projets": ["acc", "txt", "prj", "pbl", "pbu", "pdp", "pfo", "gl", "syn", "bud", "ana"],
-    "Caissier": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "bnq", "rap", "tie", "syn"],
+    "Caissier": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "bnq", "rap", "tie", "syn", "pos"],
     "Gestionnaire paie": ["acc", "txt", "pai", "tie", "syn", "dec"],
-    "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud"],
+    "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud", "vcc", "acf", "mag"],
   };
   APP.DROITS = DROITS;
   APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };

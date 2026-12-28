@@ -171,11 +171,22 @@
     if (f.statut === "Comptabilisée") throw new Error("Déjà comptabilisée.");
     if (!f.tiers || !D.tiers[f.tiers]) throw new Error("Choisissez un tiers.");
     const sortie = (f.type === "V") !== (f.nature === "AV");
-    if (sortie) { const need = {}; f.lignes.filter(l => l.article && D.articles[l.article] && !D.articles[l.article].service).forEach(l => { const a = D.articles[l.article], q = f.type === "A" ? E.qteStockAchat(a, l.qte) : E.num(l.qte); need[l.article] = (need[l.article] || 0) + q; }); for (const a in need) { const dispo = E.stockDisponible(D, a, f.date); if (dispo + 1e-9 < need[a]) throw new Error("Stock insuffisant pour " + D.articles[a].code + " au " + E.fdate(f.date) + " (disponible " + E.fmt(dispo, 2) + ", demandé " + E.fmt(need[a], 2) + ")."); } }
+    // quantité en unités de stock : coefficient d'achat figé sur la ligne quand il y est (document commercial), sinon celui de l'article
+    const qteSt = (a, l) => f.type === "A" ? E.num(l.qte) * (E.num(l.conv) || E.conversionAchat(a)) : E.num(l.qte);
+    // ligne déjà livrée ou réceptionnée par un bon (l.mvt) : le mouvement de stock existe, la facture ne le refait pas
+    if (sortie) { const need = {}; f.lignes.filter(l => !l.mvt && l.article && D.articles[l.article] && !D.articles[l.article].service).forEach(l => { const a = D.articles[l.article], q = qteSt(a, l); need[l.article] = (need[l.article] || 0) + q; }); for (const a in need) { const dispo = E.stockDisponible(D, a, f.date); if (dispo + 1e-9 < need[a]) throw new Error("Stock insuffisant pour " + D.articles[a].code + " au " + E.fdate(f.date) + " (disponible " + E.fmt(dispo, 2) + ", demandé " + E.fmt(need[a], 2) + ")."); if (f.depot && window.COMMERCE) COMMERCE.controleSortie(D, a, f.depot, need[a], f.date); } }
+    if (window.COMMERCE) COMMERCE.verifierFacture(f, D);
     const ecr = E.facEcriture(D, f); const err = E.verifierPiece(D, ecr); if (err.length) throw new Error(err[0]);
     if (f.projet) E.imputer(D, ecr, f.projet, f.lb);
     const pc = S.posterAuto(ecr, { type: f.type === "V" ? "Vente" : "Achat", id: f.id, num: f.num });
-    for (const l of f.lignes) { const a = D.articles[l.article]; if (!a || a.service) continue; const st = E.stockEtat(D, a.id, f.date), qteStock = f.type === "A" ? E.qteStockAchat(a, l.qte) : E.num(l.qte); if (!qteStock) continue; S.put("mouvements", { date: f.date, article: a.id, type: sortie ? "Sortie" : "Entrée", qte: qteStock, cout: sortie || f.type === "V" ? st.cmup /* retour d'un client : au coût moyen, jamais au prix de vente */ : E.ligneHT(l, 6) * E.facTaux(D, f) / qteStock, ref: f.num, origine: f.id, _t: Date.now() }); }
+    // frais accessoires d'achat (transport, manutention… ligne fraisAccessoires) : répartis sur le coût des articles stockés, au prorata du montant HT
+    const stockees = f.lignes.filter(l => D.articles[l.article] && !D.articles[l.article].service), baseFrais = stockees.reduce((x, l) => x + E.ligneHT(l, 6), 0);
+    const frais = f.type === "A" && f.nature === "FAC" ? f.lignes.filter(l => l.fraisAccessoires).reduce((x, l) => x + E.ligneHT(l, 6), 0) * E.facTaux(D, f) : 0;
+    const coutAchat = (l, q) => (E.ligneHT(l, 6) * E.facTaux(D, f) + (baseFrais > 0 ? frais * E.ligneHT(l, 6) / baseFrais : 0)) / q;
+    for (const l of f.lignes) { const a = D.articles[l.article]; if (!a || a.service) continue; const st = E.stockEtat(D, a.id, f.date), qteStock = qteSt(a, l); if (!qteStock) continue;
+      // achat facturé après réception : le coût réel de la facture remplace celui de la commande sur le mouvement de la réception
+      if (l.mvt) { if (f.type === "A" && f.nature === "FAC" && l.br) { const m = S.vals("mouvements").find(x => x.origine === l.br && x.ligne === l.brl && x.article === a.id); if (m) S.put("mouvements", { ...m, cout: E.round(coutAchat(l, qteStock), 6), factureCout: f.id }); } continue; }
+      S.put("mouvements", { date: f.date, article: a.id, type: sortie ? "Sortie" : "Entrée", qte: qteStock, cout: sortie || f.type === "V" ? st.cmup /* retour d'un client : au coût moyen, jamais au prix de vente */ : coutAchat(l, qteStock), ref: f.num, origine: f.id, ...(f.depot ? { depot: f.depot } : {}), ...(f.type === "A" ? { conv: qteStock / (E.num(l.qte) || 1) } : {}), _t: Date.now() }); }
     S.put("factures", { ...D.factures[f.id], statut: "Comptabilisée", piece: pc.id });
     U.toast(NATURE[f.nature] + " " + f.num + " comptabilisée : écriture " + pc.num + (pc.statut === "valide" ? "." : " en brouillon, à valider dans Comptabilité › Brouillons."));
   };
@@ -187,6 +198,8 @@
     if (!(await U.confirm("Supprimer l'écriture " + (pc ? pc.num : "") + " et remettre le document en brouillon ?"))) return;
     if (pc) S.del("pieces", pc.id);
     S.vals("mouvements").filter(m => m.origine === f.id).forEach(m => S.del("mouvements", m.id));
+    // coût des réceptions remis à celui de la commande (la facture qui l'avait fixé n'est plus comptabilisée)
+    S.vals("mouvements").filter(m => m.factureCout === f.id).forEach(m => { const { factureCout, ...x } = m; S.put("mouvements", { ...x, cout: E.num(m.coutReception) }); });
     S.put("factures", { ...f, statut: "Brouillon", piece: "" }); U.toast("Document remis en brouillon.");
   };
   // valider une facture : au Bénin, une facture de vente ou un avoir est normalisé par la DGI (e-MECeF) au moment où il est émis, puis comptabilisé

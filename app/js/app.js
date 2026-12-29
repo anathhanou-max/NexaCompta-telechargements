@@ -25,7 +25,7 @@
     ["cpt", "Comptabilité", I.cpt, [["#", "Traitement"], ["scan", "Scanner une pièce"], ["qs", "Saisie rapide"], ["ecr", "Écritures"], ["bro", "Brouillons"], ["rep", "Opérations mensuelles"],
       ["#", "Consultation"], ["jrn", "Journaux"], ["gl", "Grand livre"], ["bal", "Balance"], ["edt", "Éditions"], ["txt", "Textes de référence"],
       ["#", "États et contrôles"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["cso", "Consolidation"],
-      ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"],
+      ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"], ["rev", "Révision et questions"],
       ["#", "Modules spécialisés"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Comptabilité analytique"], ["bud", "Budget annuel"]]],
     ["gven", "Ventes", I.com, [["pos", "Caisse"], ["cse", "Sessions de caisse"], ["vnn", "Ventes à normaliser"], ["ven", "Factures de vente"], ["vcc", "Commandes clients"], ["pcl", "Portail clients"], ["ctd", "Tableau de bord commercial"], ["tkt", "Anciens tickets de caisse"], ["cmd", "Anciennes commandes et acomptes"]]],
     ["gach", "Achats", I.ach, [["acf", "Commandes fournisseurs"], ["ach", "Factures fournisseurs"]]],
@@ -34,7 +34,9 @@
     ["ges", "Gestion", I.ges, [["cli", "Clients"], ["frn", "Fournisseurs"], ["fne", "Factures normalisées (e-MECeF)"]]],
     ["prj", "Projets", I.prj, [["prj", "Projets et budgets"], ["pbl", "Bailleurs"], ["pbu", "Suivi budgétaire"], ["pdp", "Dépenses imputées"], ["pfo", "Fonds reçus"]]],
     ["fsc", "Fiscalité", I.fsc, [["dec", "Déclarations fiscales"], ["ait", "Autres impôts et taxes"], ["isc", "Résultat fiscal et IS"], ["lia", "Liasse fiscale"], ["pst", "Postes des états financiers"], ["fis", "Taxes et barèmes"]]],
-    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["cmc", "Activité commerciale"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["dgi", "Liaison DGI"], ["cor", "Corbeille"]]],
+    ["par", "Paramètres", I.par, [["par", "Société et licence"], ["cmc", "Activité commerciale"], ["pln", "Plan comptable"], ["syn", "Synchronisation"], ["tel", "Mon téléphone"], ["prs", "Catalogue des prestations"], ["dgi", "Liaison DGI"], ["cab", "Cabinet comptable"], ["cor", "Corbeille"]]],
+    // 3.37 : espace des cabinets comptables (visible pour les membres d'un cabinet)
+    ["gcab", "Cabinet", I.ges, [["cpf", "Portefeuille"], ["cec", "Échéancier fiscal"], ["cmi", "Missions et honoraires"], ["ctp", "Temps passés"], ["ceq", "Équipe du cabinet"]]],
     ["aid", "Assistance", "M12 21a9 9 0 1 0-8-4.9L3 21l4.9-1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4M12 16.2v.1", null],
   ];
   const MENU = []; GROUPES.forEach(g => g[3] ? g[3].forEach(s => s[0] !== "#" && MENU.push([s[0], s[1], g[2]])) : MENU.push([g[0], g[1], g[2]]));
@@ -52,27 +54,34 @@
   APP.ROLES = ROLES;
   const DROITS = {
     "Propriétaire": "*", "Administrateur": "*",
-    "Comptable": ["acc", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "edt", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud", "pos", "vcc", "acf", "mag", "cmc", "cse", "ctd"],
-    "Aide-comptable": ["acc", "prs", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "edt", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp", "pos", "vcc", "acf", "mag"],
+    "Comptable": ["acc", "rev", "cab", "prs", "rep", "cor", "txt", "scan", "fne", "qs", "ecr", "eqv", "isc", "pst", "cso", "bro", "jrn", "rap", "gl", "bal", "edt", "eta", "ven", "ach", "reg", "bnq", "stk", "imm", "tie", "pln", "fis", "clo", "ran", "syn", "par", "sai", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ana", "bud", "pos", "vcc", "acf", "mag", "cmc", "cse", "ctd"],
+    "Aide-comptable": ["acc", "rev", "prs", "txt", "scan", "qs", "ecr", "eqv", "bro", "jrn", "gl", "bal", "edt", "ven", "ach", "reg", "stk", "tie", "syn", "sai", "pbu", "pdp", "pos", "vcc", "acf", "mag"],
     "Responsable projets": ["acc", "txt", "prj", "pbl", "pbu", "pdp", "pfo", "gl", "syn", "bud", "ana"],
     "Caissier": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "bnq", "rap", "tie", "syn", "pos", "cse"],
     "Responsable de magasin": ["acc", "txt", "scan", "fne", "qs", "ven", "reg", "tie", "syn", "stk", "pos", "vcc", "acf", "mag", "cse", "ctd"],
     "Vendeur": ["acc", "txt", "tie", "syn", "stk", "pos", "vcc"],
     "Magasinier": ["acc", "txt", "syn", "stk", "mag", "vcc", "acf"],
     "Gestionnaire paie": ["acc", "txt", "pai", "tie", "syn", "dec"],
+    // 3.37 : cabinet comptable affecté au dossier (rôle donné par le serveur) : comptabilité, fiscalité, paie, clôture, révision ;
+    // ventes, achats, caisse, stock et règlements en consultation seulement
+    "Expert-comptable": ["acc", "txt", "scan", "qs", "ecr", "bro", "rep", "jrn", "gl", "bal", "edt", "eta", "eqv", "cso", "ran", "clo", "rev", "pai", "imm", "ana", "bud", "dec", "ait", "isc", "lia", "pst", "fis", "pln", "fne", "reg", "bnq", "rap", "ven", "ach", "vnn", "cse", "vcc", "acf", "stk", "inv", "tie", "cli", "frn", "prj", "pbu", "pdp", "syn", "cab"],
     "Auditeur": ["acc", "prs", "rep", "txt", "fne", "ecr", "eqv", "isc", "pst", "jrn", "rap", "gl", "bal", "edt", "eta", "ven", "ach", "reg", "bnq", "stk", "pai", "imm", "tie", "pln", "fis", "par", "prj", "pbl", "pbu", "pdp", "pfo", "dec", "ait", "lia", "ran", "ana", "bud", "vcc", "acf", "mag", "cse", "ctd"],
   };
   APP.DROITS = DROITS;
-  APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); return (u && !u._del && u.role) || (s.email === "local" ? "Propriétaire" : "Auditeur"); };
+  APP.role = () => { const d = S.cur; const s = S.session || {}; const u = d && d.users && (d.users[s.email] || (s.email === "local" ? Object.values(d.users).find(x => x.role === "Propriétaire") : null)); if (u && !u._del && u.role) return u.role; if (s.email === "local") return "Propriétaire";
+    // 3.37 : membre d'un cabinet à qui l'entreprise a confié le dossier : rôle renvoyé par le serveur (il n'est pas un utilisateur de l'entreprise)
+    const m = d && S.app && S.app.dossiers && S.app.dossiers[d.id]; return m && m.roleServeur === "Expert-comptable" ? "Expert-comptable" : "Auditeur"; };
   // pages de la 3.26 : mêmes droits que la page dont elles viennent ; anciens tickets visibles seulement s'il y en a
   const ALIAS = { cli: "tie", frn: "tie", inv: "stk", pcl: "vcc", vnn: "cse" };
   const ancien = type => !!(S.cur && Object.values(S.cur.opsmetier || {}).some(o => o && !o._del && o.type === type));
-  APP.peut = page => { if ((page === "tkt" || page === "cmd") && !(window.PAGES && PAGES[page] && ancien(page))) return false; if (ALIAS[page]) page = ALIAS[page]; if (page === "aid" || page === "tel" || page === "dgi") return true; if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; if (window.COMMERCE && S.cur && !COMMERCE.pageVisible(page)) return false; return a === "*" || (a || []).includes(page); };
+  APP.peut = page => { if ((page === "tkt" || page === "cmd") && !(window.PAGES && PAGES[page] && ancien(page))) return false; if (ALIAS[page]) page = ALIAS[page]; if (page === "aid" || page === "tel" || page === "dgi") return true; if (window.CABINET && CABINET.PAGES.includes(page)) return CABINET.membre(); if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; if (window.COMMERCE && S.cur && !COMMERCE.pageVisible(page)) return false; return a === "*" || (a || []).includes(page); };
   APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier", "Vendeur", "Magasinier"].includes(APP.role());
   APP.DUREE_ESSAI = 30; // ancien essai gratuit : seuls les comptes créés avant le 18/12/2026 le gardent jusqu'à son terme
   APP.FIN_ESSAIS = "2026-12-19"; // les comptes créés depuis le 18/12/2026 16 h (vérifié sur le serveur) ou à partir de cette date, aucun essai : une licence est nécessaire
   // rôle Auditeur, ou exercice clos ouvert en consultation
-  APP.lectureSeule = () => APP.role() === "Auditeur" || !!S.consultation;
+  // l'expert-comptable du cabinet consulte les pages commerciales sans pouvoir vendre, acheter, encaisser ni toucher au stock (le serveur refuse aussi)
+  APP.PAGES_COMMERCIALES = ["pos", "cse", "vnn", "ven", "vcc", "pcl", "ctd", "tkt", "cmd", "acf", "ach", "stk", "mag", "inv", "reg", "cli", "frn", "tie", "prj", "pbu", "pdp"];
+  APP.lectureSeule = () => APP.role() === "Auditeur" || !!S.consultation || (APP.role() === "Expert-comptable" && APP.PAGES_COMMERCIALES.includes(APP.pageCourante ? APP.pageCourante() : ""));
   // avant d'enregistrer un document ouvert : avertit s'il a été modifié ailleurs entre-temps (synchronisation)
   APP.controlerConflit = async (col, id, u0, quoi) => {
     const m = S.modifieDepuis(col, id, u0); if (!m) return true;
@@ -137,7 +146,7 @@
   // garde centrale : aucune écriture hors licence / en lecture seule
   const rawPut = S.put, rawDel = S.del, rawMeta = S.setMeta;
   APP._systeme = false; // écritures internes (rattachement du propriétaire) : pas soumises à la garde
-  const garde = () => { if (APP._systeme) return; if (S.consultation) throw new Error("Exercice clos ouvert en consultation : consultez et exportez, mais aucune modification n'est possible."); if (APP.lectureSeule()) throw new Error("Accès en lecture seule (rôle Auditeur)."); if (!L.ecritureAutorisee()) throw new Error(L.etat().type === "compte_requis" ? "Connectez-vous à votre compte, puis activez une licence." : "Licence requise : activez votre licence dans Paramètres › Licence. Vos données restent consultables et exportables."); };
+  const garde = () => { if (APP._systeme) return; if (S.consultation) throw new Error("Exercice clos ouvert en consultation : consultez et exportez, mais aucune modification n'est possible."); if (APP.lectureSeule()) throw new Error(APP.role() === "Expert-comptable" ? "Le cabinet consulte cette page : ventes, achats, caisse, stock et règlements restent à l'entreprise." : "Accès en lecture seule (rôle Auditeur)."); if (!L.ecritureAutorisee()) throw new Error(L.etat().type === "compte_requis" ? "Connectez-vous à votre compte, puis activez une licence." : "Licence requise : activez votre licence dans Paramètres › Licence. Vos données restent consultables et exportables."); };
   S.put = (...a) => { garde(); return rawPut(...a); };
   S.del = (...a) => { garde(); return rawDel(...a); };
   S.setMeta = (...a) => { garde(); return rawMeta(...a); };

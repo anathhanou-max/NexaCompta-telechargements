@@ -90,7 +90,7 @@
   PO.auto = () => { clearTimeout(PO._t); PO._t = setTimeout(() => { if (PO.disponible() && !window.PORTAIL_SIMU_SANS_AUTO) PO.synchroDocs().catch(() => {}); }, 8000); };
   if (window.STORE && STORE.listeners) STORE.listeners.push(PO.auto);
 
-  PO.pillDoc = x => `<span class="pill ${x.etat === "À signer" || x.etat === "À accepter" ? "warn" : x.etat === "Refusée" || (x.reponse && x.reponse.conforme === false) ? "err" : "ok"}">${U.esc(x.etat === "Signé" && x.reponse && x.reponse.conforme === false ? "Signé avec réserve" : x.etat)}</span>`;
+  PO.pillDoc = x => `<span class="pill ${x.etat === "À signer" || x.etat === "À accepter" ? "po" : x.etat === "Refusée" || (x.reponse && x.reponse.conforme === false) ? "pr" : "pg"}">${U.esc(x.etat === "Signé" && x.reponse && x.reponse.conforme === false ? "Signé avec réserve" : x.etat)}</span>`;
   const telecharger = (nom, type, data) => { const a = document.createElement("a"); a.href = "data:" + type + ";base64," + data; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); };
 
   // onglet « Documents » du portail, côté entreprise

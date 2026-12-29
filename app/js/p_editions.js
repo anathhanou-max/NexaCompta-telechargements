@@ -40,7 +40,7 @@
   const ORDRE = ["Comptabilité", "Analytique et budget", "Tiers", "Ventes", "Achats", "Stock", "Immobilisations", "Trésorerie", "Fiscalité", "Projets", "Activité", "Paramètres", "Archives"];
   // 3.35 : toutes les autres pages du menu qui impriment ou affichent une liste ont leur état ici (« auto » : leur impression, sinon leur liste)
   const FAMILLE_MENU = { cpt: "Comptabilité", gven: "Ventes", gach: "Achats", gmag: "Stock", tre: "Trésorerie", ges: "Tiers", prj: "Projets", fsc: "Fiscalité", par: "Paramètres" };
-  const SANS_ETAT = ["edt", "pos", "scan", "qs", "txt", "syn", "tel", "dgi", "par", "cmc", "aid", "clo", "acc", "rep", "cso", "isc", "fis", "pst"];
+  const SANS_ETAT = ["edt", "pos", "cab", "scan", "qs", "txt", "syn", "tel", "dgi", "par", "cmc", "aid", "clo", "acc", "rep", "cso", "isc", "fis", "pst"];
   const automatiques = () => { const deja = new Set(CAPT.map(e => e.page).concat(Object.keys(P.EDITION_DE_PAGE || {}))); const out = []; const vus = new Set();
     const ajouter = (code, lib, g) => { if (vus.has(code) || deja.has(code) || SANS_ETAT.includes(code) || !P[code] || typeof P[code].render !== "function") return; vus.add(code);
       out.push({ g, id: "pg-" + code, t: lib, d: "Ce qu'affiche la page « " + lib + " » : son impression, ou sa liste.", page: code, print: "auto", csv: "table", auto: true }); };

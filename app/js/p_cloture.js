@@ -231,8 +231,18 @@
 
   // ---------- corps : liasse et expert ----------
   const corpsExpert = host => { const D = d(), C = P.dossierCloture(D); const x = C.expert || {};
+    // 3.37 : l'expert-comptable du cabinet (dossier confié) valide lui-même la liasse et la clôture, ou demande des corrections
+    if (A.role() === "Expert-comptable") { const cab = window.CABINET && CABINET.courant ? CABINET.courant() : null;
+      host.innerHTML = `<div class="card"><div class="ch">Validation par le cabinet</div><p class="mut sm">Contrôlez la liasse (<a href="#/lia">Liasse fiscale</a>) et les étapes de la clôture, puis validez, ou demandez des corrections : l'entreprise les voit ici et dans Révision et questions.</p>
+        <dl><dt>État</dt><dd>${x.statut ? U.esc(x.statut) + (x.le ? " le " + U.d(x.le) : "") + (x.note ? " · « " + U.esc(x.note) + " »" : "") : "pas encore validée"}</dd></dl>
+        <div class="tbtns left">${U.btn("Valider la liasse et la clôture", "pri", "xval")}${U.btn("Demander des corrections", "sec", "xcor")}</div></div>`;
+      host.onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+        const v = await U.modal({ title: a === "xval" ? "Valider la liasse et la clôture" : "Demander des corrections", w: 520, fields: [{ k: "note", l: a === "xval" ? "Commentaire (facultatif)" : "Corrections à faire", t: "area", req: a === "xcor", w: "full" }], ok: a === "xval" ? "Valider" : "Envoyer" }); if (!v) return;
+        const statut = a === "xval" ? "Validée" : "Corrections demandées"; sauver({ expert: { ...(P.dossierCloture(D).expert || {}), nom: (cab && cab.nom) || qui(), statut, le: E.today(), note: v.note || "", par: qui(), parCabinet: true } });
+        if (a === "xcor") S.put("revision", { type: "Point de révision", cible: { type: "general", ref: "" }, texte: "Clôture " + D.exoFin.slice(0, 4) + " : corrections demandées. " + v.note, cote: "cabinet", auteur: qui(), le: Date.now(), statut: "Ouverte", reponses: [] });
+        U.toast(a === "xval" ? "Liasse et clôture validées par le cabinet." : "Corrections demandées : l'entreprise les voit dans la clôture et dans Révision et questions."); A.route(); }); return; }
     host.innerHTML = `<div class="card"><div class="ch">Envoyer à l'expert-comptable ou au cabinet</div>
-      <p class="mut sm">1. Téléchargez le dossier complet de la liasse (Excel et PDF). 2. Préparez l'e-mail : il s'ouvre dans votre messagerie, joignez le fichier téléchargé. 3. Notez la réponse de l'expert. Le portail des cabinets (accès en ligne de l'expert) arrive dans la version suivante.</p>
+      <p class="mut sm">1. Téléchargez le dossier complet de la liasse (Excel et PDF). 2. Préparez l'e-mail : il s'ouvre dans votre messagerie, joignez le fichier téléchargé. 3. Notez la réponse de l'expert. Si votre dossier est confié à un cabinet (Paramètres › Cabinet comptable), l'expert valide directement ici, en ligne.</p>
       <div class="fg"><div class="f half"><label>Expert ou cabinet</label><input name="ex_nom" value="${U.esc(x.nom || D.expertNom || "")}"></div><div class="f half"><label>E-mail</label><input name="ex_email" type="email" value="${U.esc(x.email || D.expertEmail || "")}"></div></div>
       <div class="tbtns left"><a class="b sec" href="#/lia">Ouvrir la liasse fiscale</a><a class="b sec" href="#/edt/liasse">Télécharger le dossier complet (Éditions)</a>${A.lectureSeule() ? "" : U.btn("Préparer l'e-mail à l'expert", "pri", "mail")}</div>
       <dl style="margin-top:10px"><dt>Envoi</dt><dd>${x.envoyeLe ? new Date(x.envoyeLe).toLocaleString("fr-FR") + " à " + U.esc(x.email || "") : "pas encore"}</dd><dt>Réponse</dt><dd>${x.statut ? U.esc(x.statut) + (x.le ? " le " + U.d(x.le) : "") + (x.note ? " · « " + U.esc(x.note) + " »" : "") : "en attente"}</dd></dl>

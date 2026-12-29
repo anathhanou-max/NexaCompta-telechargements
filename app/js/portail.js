@@ -38,7 +38,7 @@
     return out; };
   PO.etatInterne = c => { const cc = CM.docs("CC").find(x => x.portail === c.id); return cc ? { cc, etat: CM.etatCommande(cc) } : null; };
 
-  const pillEtat = s => `<span class="pill ${["Refusée", "Annulée"].includes(s) ? "err" : s === "Réceptionnée" ? "ok" : s === "Envoyée" ? "warn" : ""}">${U.esc(s)}</span>`;
+  const pillEtat = s => `<span class="pill ${["Refusée", "Annulée"].includes(s) ? "pr" : s === "Réceptionnée" ? "pg" : s === "Envoyée" ? "po" : "pb"}">${U.esc(s)}</span>`;
   P.pcl = { async render(host) { const D = d(); const tab = P._pclTab || 0; const resp = CM.responsable();
     host.innerHTML = A.entete("Portail clients", "Vos clients commandent en ligne, suivent leurs commandes, reçoivent leurs documents et confirment la réception", "") +
       `<div class="tabs">${["Commandes en ligne", "Clients invités", "Catalogue publié", "Documents"].map((t, i) => `<button class="${i === tab ? "on" : ""}" data-tab="${i}">${t}</button>`).join("")}</div><div id="pcl"><p class="mut">Chargement…</p></div>`;

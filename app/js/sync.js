@@ -558,6 +558,7 @@
         if (j && j.refuses && window.UI) window.UI.toast(j.refuses + " modification(s) refusée(s) par le serveur : votre rôle (" + (j.role || "?") + ") ne permet pas de les enregistrer dans ce dossier.", "err");
         S.oplog.splice(0, lot.length);
         if (j.ops && j.ops.length) { const c = S.appliquerDistant(D, j.ops); recu += j.ops.filter(o => o.dev !== S.app.device.id).length; if (c.length) Y.conflits = Y.conflits.concat(c).slice(-50); }
+        if (j && j.role && m.roleServeur !== j.role) { m.roleServeur = j.role; if (window.APP && APP.majEntete) setTimeout(() => APP.majEntete(), 0); } // 3.37 : rôle d'expert-comptable du cabinet
         m.cursor = j.cursor; if (j.membre === false) throw new Error((await Y.logicielSuspendu()) ? "Votre accès au logiciel NexaCompta est suspendu par l'éditeur : la synchronisation est arrêtée. Vos données restent sur cet appareil." : "Vous n'avez plus accès à ce dossier.");
         if (!j.plus && !S.oplog.length) break;
       } while (true);
@@ -565,6 +566,7 @@
       if (!memeDossier()) return;
       if (recu) m.activiteAutres = Date.now();
       setTimeout(() => Y.verifierCoherence(D).catch(() => {}), 1500);
+      if (window.CABINET) setTimeout(() => { CABINET.publierResume(D).catch(() => {}); CABINET.mes().catch(() => {}); }, 3000); // résumé du dossier pour le portefeuille du cabinet
       if (recu && !document.querySelector(".modal") && !location.hash.startsWith("#/sai")) { U.majDatalists(); APP.refresh(); }
       else APP.majSync();
     } catch (e) { Y.erreur = e.message; APP.majSync(); if (force) throw e; }
@@ -627,7 +629,7 @@
       let cursor = 0; do { const r = await Bd().sync({ dossier: info.id, cursor, ops: [], device: "__nouveau__" }); S.appliquerDistant(D, r.ops.map(o => ({ ...o, dev: "__distant__" })), []); cursor = r.cursor; if (!r.plus) break; } while (true);
       if (!D.exoDebut) throw new Error("Dossier incomplet sur le serveur.");
       await S.rawPut("dossiers", D.id, D); await S.rawPut("oplog", D.id, []);
-      S.app.dossiers[D.id] = { id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, devise: D.devise, exo: D.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: true, cible: Y.cible() || "ligne", codePoste: jj.codePoste, cursor, ...(S.proprio() ? { compte: S.proprio() } : {}) };
+      S.app.dossiers[D.id] = { id: D.id, nom: D.nom, pays: D.pays, ref: D.ref, devise: D.devise, exo: D.exoDebut.slice(0, 4), creeLe: E.today(), ouvertLe: new Date().toISOString(), partage: true, cible: Y.cible() || "ligne", codePoste: jj.codePoste, cursor, ...(info.role ? { roleServeur: info.role } : {}), ...(S.proprio() ? { compte: S.proprio() } : {}) };
       await S.saveApp(); U.toast("Dossier « " + D.nom + " » récupéré."); APP._attentes.clear(); APP.ouvrirDossier(D.id);
     }
   };
@@ -719,6 +721,8 @@
   Y.preciserPiece = async (b) => { if (!Y.lectureEnLigne()) throw new Error(Y.MSG_LECTURE); if (!Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "preciser", ...b }, true); };
   Y.verifierMecef = async (b) => { if (!Y.lectureEnLigne()) return null; if (!navigator.onLine || !Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "verifier_mecef", ...b }, true); };
   // portail des clients : appels aux fonctions nexa_portail_* du compte en ligne (dossier partagé en ligne)
+  // 3.37 : fonctions de l'espace des cabinets (le serveur vérifie les droits de chaque appel)
+  Y.cabinet = async (fn, args) => { if (!/^nexa_(cabinet_[a-z_]+|mes_cabinets|dossier_(confier|retirer_cabinet|cabinet)|resume_publier)$/.test(fn)) throw new Error("Fonction inconnue."); if (!Y.cloud() || !Y.connecte()) throw new Error("Connectez-vous à votre compte en ligne pour utiliser l'espace cabinet."); return SupaB.rpc(fn, args || {}); };
   Y.portail = async (fn, args) => { if (!/^nexa_portail_[a-z_]+$/.test(fn)) throw new Error("Fonction inconnue."); if (!Y.cloud() || !Y.connecte()) throw new Error("Connectez-vous à votre compte en ligne pour utiliser le portail des clients."); return SupaB.rpc(fn, args || {}); };
   Y.peutAnalyser = () => Y.lectureEnLigne() && !!(Y.cloud() && cfg().token && S.session && S.session.compte);
   // relais e-MECeF (API de la DGI du Bénin)

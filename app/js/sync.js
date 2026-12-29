@@ -115,6 +115,7 @@
     erreur(j, r) { const m = j.msg || j.error_description || j.message || j.erreur || j.error || ("Erreur " + r.status); return SupaB.fr(m, r.status); },
     // messages du service d'authentification traduits
     fr(m, st) { const t = String(m || "");
+      if (/banned/i.test(t)) return "Ce compte est bloqué par l'éditeur de NexaCompta : contactez-le (anath.hanou@gmail.com · +229 01 63 15 78 94).";
       if (/rate limit|too many|over_email_send_rate|429/i.test(t) || st === 429) return "Trop d'e-mails envoyés à cette adresse pour le moment (limite du service). Si vous avez déjà confirmé votre adresse, reconnectez-vous simplement ; sinon réessayez dans une heure.";
       if (/security purposes.*after (\d+) seconds/i.test(t)) return "Par sécurité, attendez " + t.match(/after (\d+) seconds/i)[1] + " secondes avant de redemander un e-mail.";
       if (/invalid login|invalid credentials/i.test(t)) return "E-mail ou mot de passe incorrect.";
@@ -415,15 +416,20 @@
     }
     await S.saveApp(); if (c.attenteEnLigne) Y.planifier(); return { email, nom: c.nom, mode: Y.connecte() && cfg().email === email ? "cloud" : "local", compte: true, info };
   };
+  // vrai seulement sur une réponse claire du serveur (fonction absente, autre serveur ou panne : faux, rien n'est bloqué)
+  Y.logicielSuspendu = async () => { try { return cfg().mode === "supabase" && (await SupaB.rpc("nexa_moi_suspendu", {})) === true; } catch (e) { return false; } };
   Y.connecter = async ({ email, mdp, url }) => {
     email = (email || "").toLowerCase().trim(); if (!email || !mdp) throw new Error("Renseignez l'e-mail et le mot de passe.");
     const c = Y.comptes()[email]; let info = "";
     if (enLigneDispo() && (!c || c.synchro !== false)) {
       try {
         const j = await relier(email, mdp, c && c.nom, false, url);
+        // 3.33 : accès au logiciel suspendu par l'éditeur (le portail clients reste ouvert) : la session est refermée, rien n'est ouvert
+        if (await Y.logicielSuspendu()) { Object.assign(cfg(), { token: "", refresh: "", exp: 0 }); await S.saveApp(); const x = new Error("Votre accès au logiciel NexaCompta est suspendu par l'éditeur. Si une entreprise vous a invité à son portail clients, il reste ouvert : https://nexacompta.app/portail"); x.code = "suspendu"; throw x; }
         const cc = await memoriser(email, mdp, (c && c.nom) || nomEnLigne(j), { enLigne: true, synchro: true }); await oublierSecret(email); delete cc.erreurEnLigne;
         await S.saveApp(); return { email, nom: cc.nom, mode: "cloud", compte: true };
       } catch (e) {
+        if (e.code === "suspendu") throw e;
         const localOk = await bonMdp(c, mdp);
         if (e.reseau && localOk) { info = "Service en ligne injoignable : vous travaillez hors ligne, la sauvegarde reprendra quand la connexion reviendra."; if (!c.enLigne) await garderSecret(email, mdp); }
         else if (localOk && (e.code === "confirmer" || !c.enLigne)) { info = e.message; if (e.code === "confirmer" || !c.enLigne) await garderSecret(email, mdp); }
@@ -552,7 +558,7 @@
         if (j && j.refuses && window.UI) window.UI.toast(j.refuses + " modification(s) refusée(s) par le serveur : votre rôle (" + (j.role || "?") + ") ne permet pas de les enregistrer dans ce dossier.", "err");
         S.oplog.splice(0, lot.length);
         if (j.ops && j.ops.length) { const c = S.appliquerDistant(D, j.ops); recu += j.ops.filter(o => o.dev !== S.app.device.id).length; if (c.length) Y.conflits = Y.conflits.concat(c).slice(-50); }
-        m.cursor = j.cursor; if (j.membre === false) throw new Error("Vous n'avez plus accès à ce dossier.");
+        m.cursor = j.cursor; if (j.membre === false) throw new Error((await Y.logicielSuspendu()) ? "Votre accès au logiciel NexaCompta est suspendu par l'éditeur : la synchronisation est arrêtée. Vos données restent sur cet appareil." : "Vous n'avez plus accès à ce dossier.");
         if (!j.plus && !S.oplog.length) break;
       } while (true);
       m.derniereSynchro = new Date().toISOString(); Y.erreur = ""; S.dirty = true; await S.flush(); await S.saveApp(); // les données d'abord, le repère de synchronisation ensuite

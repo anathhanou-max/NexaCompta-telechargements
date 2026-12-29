@@ -17,7 +17,7 @@
 
   // ---------- appels ----------
   const auth = async (chemin, corps) => { const r = await fetch(C.supabaseUrl + "/auth/v1/" + chemin, { method: "POST", headers: { apikey: C.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify(corps) }); const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(/expired|invalid/i.test(j.msg || j.error_description || "") ? "Code invalide ou expiré : demandez un nouveau code." : /rate|seconds/i.test(j.msg || "") ? "Patientez une minute avant de redemander un code." : (j.msg || j.error_description || "Connexion impossible.")); return j; };
+    if (!r.ok) throw new Error(/banned/i.test(j.msg || j.error_description || j.error_code || "") ? "Ce compte est suspendu : contactez votre fournisseur." : /expired|invalid/i.test(j.msg || j.error_description || "") ? "Code invalide ou expiré : demandez un nouveau code." : /rate|seconds/i.test(j.msg || "") ? "Patientez une minute avant de redemander un code." : (j.msg || j.error_description || "Connexion impossible.")); return j; };
   const session = j => { S.jeton = j.access_token; S.refresh = j.refresh_token || ""; S.exp = Date.now() + (j.expires_in || 3600) * 1000; S.email = (j.user && j.user.email) || S.email; garder(); };
   const rafraichir = async () => { if (!S.refresh) throw new Error("Session expirée : reconnectez-vous."); session(await auth("token?grant_type=refresh_token", { refresh_token: S.refresh })); };
   const rpc = async (fn, args) => { if (window.PORTAIL_SIMU) return window.PORTAIL_SIMU(fn, args, S.email);
@@ -36,7 +36,7 @@
   // lien reçu par e-mail (#access_token=…)
   const h = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
   // lien périmé ou déjà utilisé : message clair sur la page de connexion du portail
-  const errLien = h.get("error_description") || h.get("error"); if (errLien && !h.get("access_token")) { history.replaceState(null, "", location.pathname); S.jeton = null; garder(); setTimeout(() => connexion("Ce lien n'est plus valable (déjà utilisé ou expiré) : demandez un nouveau code ci-dessous."), 0); }
+  const errLien = h.get("error_description") || h.get("error"); if (errLien && !h.get("access_token")) { history.replaceState(null, "", location.pathname); S.jeton = null; garder(); setTimeout(() => connexion(/banned/i.test(h.get("error_code") || errLien) ? "Ce compte est suspendu : contactez votre fournisseur." : "Ce lien n'est plus valable (déjà utilisé ou expiré) : demandez un nouveau code ci-dessous."), 0); }
   if (h.get("access_token")) { session({ access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_in: +h.get("expires_in") || 3600 });
     try { S.email = JSON.parse(atob(h.get("access_token").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email || S.email; garder(); } catch (e) {} history.replaceState(null, "", location.pathname); }
 

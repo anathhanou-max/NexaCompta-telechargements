@@ -614,7 +614,7 @@
         { k: "coutAchat", l: "Coût du lot d'achat", t: "num", v: coutLot, h: "Montant payé pour une unité d'achat en gros" }, { k: "coutUnitaire", l: "Coût d'achat par unité vendue (calculé)", t: "num", v: E.coutUnitaireAchat(a), ro: true },
         { k: "prix", l: "Prix de vente par unité vendue HT", t: "num", v: a.prix }, { k: "tva", l: "TVA % (vide = taux par défaut)", t: "num", v: a.tva }, { k: "seuil", l: "Seuil d'alerte (unités vendues)", t: "num", v: a.seuil },
         { k: "cAchat", l: "Compte d'achat (vide = " + E.liaison(D, 5) + ")", t: "compte", v: a.cAchat, add: { label: "Créer un compte", create: () => P.compteForm(null, { keepParent: true }) } },
-        { k: "cVente", l: "Compte de vente (vide = " + E.liaison(D, 2) + ")", t: "compte", v: a.cVente, add: { label: "Créer un compte", create: () => P.compteForm(null, { keepParent: true }) } }, { k: "service", l: "Service (non stocké)", t: "chk", v: a.service }],
+        { k: "cVente", l: "Compte de vente (vide = " + E.liaison(D, 2) + ")", t: "compte", v: a.cVente, add: { label: "Créer un compte", create: () => P.compteForm(null, { keepParent: true }) } }, { k: "service", l: "Service (non stocké)", t: "chk", v: a.service }, { k: "surCommande", l: "Vendu sur commande quand le stock est vide (portail client)", t: "chk", v: !!a.surCommande }],
       after: `<div id="artean" class="banner info" hidden></div><div id="artmarge" class="banner info"></div>`,
       onOpen: md => {
         // 3.39 : code EAN scanné ou saisi : les informations trouvées remplissent le formulaire (sans écraser ce qui a été saisi)

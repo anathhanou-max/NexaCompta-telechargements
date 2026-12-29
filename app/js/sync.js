@@ -168,6 +168,9 @@
       // double authentification activée sur ce compte : le mot de passe seul n'ouvre pas la session (le serveur refuserait aussi l'accès aux dossiers)
       const f = this.facteur(j.user);
       if (f) { if (opts.silencieux) throw err("Double authentification : reconnectez-vous avec votre code pour reprendre la synchronisation.", "code2fa"); const j2 = await Y.demanderCode2FA(f.id, j.access_token); if (!j2) throw err("Connexion annulée : le code de votre application d'authentification est nécessaire.", "code2fa"); await this.garder(j2); return { ...j2, user: j2.user || j.user }; }
+      // 3.38 : compte créé par le propriétaire ou un administrateur avec un mot de passe provisoire : l'utilisateur choisit le sien avant d'entrer
+      if (j.user && j.user.user_metadata && j.user.user_metadata.mdp_provisoire) { if (opts.silencieux) throw err("Choisissez votre mot de passe : reconnectez-vous.", "provisoire");
+        await Y.changerMdpProvisoire(j, mdp); }
       await this.garder(j); return j;
     },
     // ----- double authentification (application d'authentification, codes à 6 chiffres TOTP) -----
@@ -202,13 +205,13 @@
       if (!navigator.onLine) throw new Error("Pas de connexion Internet : connectez ce poste pour payer ou activer une licence.");
       let supaOk = false; try { supaOk = (await fetch(C.supabaseUrl + "/auth/v1/health", { headers: { apikey: C.supabaseKey } })).ok; } catch (x) {}
       console.error("Fonction Edge « " + nom + " » injoignable", e);
-      const service = { paiement: "paiement", admin: "gestion des comptes" }[nom] || "licence";
+      const service = { paiement: "paiement", admin: "gestion des comptes", compte: "gestion des comptes" }[nom] || "licence";
       const ct = [C.contactEmail, C.contactTel].filter(Boolean).join(" · ");
       throw new Error(supaOk ? "Le service de " + service + " est momentanément indisponible. Réessayez dans quelques minutes" + (ct ? " ou contactez-nous : " + ct : "") + "." : "Service en ligne injoignable. Vérifiez la connexion Internet.");
     }
     const { r, j } = res;
     if (r.status === 401 && nom === "admin") throw new Error("Session expirée : reconnectez-vous au compte administrateur.");
-    if (r.status === 401 || r.status === 404) { console.error("Fonction Edge « " + nom + " » :", r.status, j); const service = { paiement: "paiement", admin: "gestion des comptes" }[nom] || "licence"; throw new Error("Le service de " + service + " n'est pas encore activé sur le serveur (erreur " + r.status + ")."); }
+    if (r.status === 401 || r.status === 404) { console.error("Fonction Edge « " + nom + " » :", r.status, j); const service = { paiement: "paiement", admin: "gestion des comptes", compte: "gestion des comptes" }[nom] || "licence"; throw new Error("Le service de " + service + " n'est pas encore activé sur le serveur (erreur " + r.status + ")."); }
     if (!r.ok) throw new Error(SupaB.erreur(j, r)); return j;
   };
   const B = () => Y.cloud() ? SupaB : NodeB;
@@ -722,6 +725,18 @@
   Y.verifierMecef = async (b) => { if (!Y.lectureEnLigne()) return null; if (!navigator.onLine || !Y.cloud() || !cfg().token || !S.session || !S.session.compte) return null; if (cfg().exp && Date.now() > cfg().exp - 60000) { try { await SupaB.rafraichir(); } catch (e) {} } return SupaB.fonction("scan", { action: "verifier_mecef", ...b }, true); };
   // portail des clients : appels aux fonctions nexa_portail_* du compte en ligne (dossier partagé en ligne)
   // 3.37 : fonctions de l'espace des cabinets (le serveur vérifie les droits de chaque appel)
+  // 3.38 : mot de passe provisoire → nouveau mot de passe choisi par l'utilisateur (obligatoire), et marque retirée du compte
+  Y.changerMdpProvisoire = async (j, ancien) => { const U = window.UI;
+    for (;;) { const v = await U.modal({ title: "Choisissez votre mot de passe", sub: "Votre compte a été créé avec un mot de passe provisoire : remplacez-le par le vôtre pour continuer.", w: 480,
+        fields: [{ k: "n1", l: "Nouveau mot de passe (8 caractères au moins, lettres et chiffres)", t: "pwd", req: 1, w: "full" }, { k: "n2", l: "Confirmez le mot de passe", t: "pwd", req: 1, w: "full" }], ok: "Enregistrer mon mot de passe",
+        onSave: x => x.n1.length < 8 || !/[A-Za-z]/.test(x.n1) || !/\d/.test(x.n1) ? "8 caractères au moins, avec des lettres et des chiffres." : x.n1 !== x.n2 ? "Les deux mots de passe sont différents." : x.n1 === ancien ? "Choisissez un mot de passe différent du mot de passe provisoire." : x });
+      if (!v) throw Object.assign(new Error("Connexion annulée : choisissez votre mot de passe pour utiliser NexaCompta."), { code: "provisoire" });
+      const r = await fetch(C.supabaseUrl + "/auth/v1/user", { method: "PUT", headers: { apikey: C.supabaseKey, Authorization: "Bearer " + j.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ password: v.n1, data: { mdp_provisoire: false } }) });
+      const jj = await r.json().catch(() => ({})); if (r.ok) { if (j.user) j.user.user_metadata = { ...(j.user.user_metadata || {}), mdp_provisoire: false }; U.toast("Mot de passe enregistré."); return true; }
+      U.toast(SupaB.erreur(jj, r), "err"); } };
+  // 3.38 : création du compte d'un utilisateur ajouté au dossier (propriétaire ou administrateur), via la fonction Edge « compte »
+  Y.creerCompteUtilisateur = async (dossier, email, mdp) => { if (!Y.cloud() || !Y.connecte()) throw new Error("Connectez-vous à votre compte en ligne pour créer le compte de l'utilisateur.");
+    if (cfg().exp && Date.now() > cfg().exp - 60000) await SupaB.rafraichir(); return SupaB.fonction("compte", { action: "creer_utilisateur", dossier, email, mdp }, true); };
   Y.cabinet = async (fn, args) => { if (!/^nexa_(cabinet_[a-z_]+|mes_cabinets|dossier_(confier|retirer_cabinet|cabinet)|resume_publier)$/.test(fn)) throw new Error("Fonction inconnue."); if (!Y.cloud() || !Y.connecte()) throw new Error("Connectez-vous à votre compte en ligne pour utiliser l'espace cabinet."); return SupaB.rpc(fn, args || {}); };
   Y.portail = async (fn, args) => { if (!/^nexa_portail_[a-z_]+$/.test(fn)) throw new Error("Fonction inconnue."); if (!Y.cloud() || !Y.connecte()) throw new Error("Connectez-vous à votre compte en ligne pour utiliser le portail des clients."); return SupaB.rpc(fn, args || {}); };
   Y.peutAnalyser = () => Y.lectureEnLigne() && !!(Y.cloud() && cfg().token && S.session && S.session.compte);

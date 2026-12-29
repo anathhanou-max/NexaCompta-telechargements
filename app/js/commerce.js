@@ -449,7 +449,7 @@
   CM.facturer = (cmdId, o = {}) => { const c = CM.doc(cmdId); if (!c) throw new Error("Commande introuvable."); const D = S.cur; const achat = c.type === "CF";
     const cand = CM.aFacturer(cmdId); const L = [];
     for (const x of cand) { const q = o.qtes && o.qtes[x.cle] !== undefined ? E.num(o.qtes[x.cle]) : x.max; if (!(q > 0)) continue; if (q > x.max + 1e-9) throw new Error("« " + x.des + " » : " + E.fmt(q, 2) + " à facturer pour " + E.fmt(x.max, 2) + " restant.");
-      const { cle, doc, max, src, ...l } = x; L.push({ ...l, qte: q, pu: o.prix && o.prix[cle] !== undefined ? E.num(o.prix[cle]) : E.num(l.pu), compte: "" }); }
+      const { cle, doc, max, src, ...l } = x; L.push({ ...l, qte: q, pu: o.prix && o.prix[cle] !== undefined ? E.num(o.prix[cle]) : E.num(l.pu), compte: l.frais ? l.compte || E.compteFrais(D, achat ? "A" : "V", l.frais, !!l.fraisAccessoires) : "" }); } // 3.35 : une ligne de frais garde son compte (7071, 6015…)
     for (const fr of o.frais || []) if (E.num(fr.montant) > 0) L.push({ article: "", des: fr.des || "Frais sur achats", qte: 1, pu: E.num(fr.montant), remise: 0, tva: String(fr.tva ?? ""), compte: fr.compte || (E.compte(D, "6015") ? "6015" : E.compte(D, "601") ? "601" : E.liaison(D, 5)), fraisAccessoires: true });
     if (!L.length) throw new Error("Rien à facturer : livrez ou réceptionnez d'abord, ou tout est déjà facturé.");
     const t = D.tiers[c.tiers] || {}; const date = o.date || E.today();
@@ -747,6 +747,8 @@
     for (const l of lignes) { const a = art(l.article, D); if (!a) throw new Error("Article introuvable.");
       if (E.num(l.remise) < 0 || E.num(l.remise) > rmax) throw new Error("Remise de " + E.num(l.remise) + " % sur « " + a.des + " » : maximum autorisé " + rmax + " %.");
       if (stocke(a) && !par.venteSousCout && E.num(a.cout || 0) > 0 && E.num(l.pu) * (1 - E.num(l.remise) / 100) / (E.num(l.coef) || 1) < E.stockEtat(D, a.id, o.date || E.today()).cmup - 1e-6 && !CM.peutCredit()) throw new Error("Prix de « " + a.des + " » sous le coût de revient : validation d'un responsable nécessaire."); }
+    // 3.35 : frais facturés au client (livraison, emballage…) : relus et recalculés ici, compte 7071, sans mouvement de stock
+    for (const x of (o.frais || [])) if (E.num(x.pu ?? x.montant) > 0) lignes.push(E.ligneFrais(D, "V", { type: x.frais || x.type, montant: x.pu ?? x.montant, tva: x.tva === "" ? undefined : x.tva, des: x.des }));
     const date = o.date || E.today(), depot = sess.depot; const need = {}; lignes.forEach(l => { if (stocke(art(l.article, D))) need[l.article] = (need[l.article] || 0) + CM.qteStock(l); });
     for (const a in need) { controleSortie(D, a, depot, need[a], date); const dispo = CM.disponible(D, a, depot); if (dispo + 1e-9 < need[a]) throw new Error("« " + art(a, D).des + " » : " + E.fmt(dispo, 2) + " disponible(s) hors quantités réservées pour des commandes."); }
     const passage = !o.client; const tiers = passage ? CM.clientPassage().id : o.client;
@@ -764,7 +766,7 @@
     if (o.document === "normalisee" && !mecefActif) throw new Error("La facture normalisée n'est pas activée pour ce dossier (page Facture normalisée).");
     const t = D.tiers[tiers] || {};
     let f = S.put("factures", { type: "V", nature: "FAC", num: P().facNumero("V", "FAC"), date, echeance: E.addDays(date, credit > 0 ? E.num(t.delai) || 30 : 0), tiers, objet: "Vente au comptoir", tvaDef: E.tvaDefaut(D), aib, depot, canal: "comptoir", session: sess.id, vendeur: o.vendeur || sess.caissier, pos: o.posId || E.uid(), documentFiscal: normalisee ? "normalisee" : "simple",
-      lignes: lignes.map(l => ({ ...l, compte: "" })),
+      lignes: lignes.map(l => ({ ...l, compte: l.frais ? l.compte : "" })),
       statut: "Brouillon", notes: "" });
     if (window.REGLES) { const R = REGLES.controler({ D, lignes: E.facEcriture(D, f).lignes, date, lib: "Vente au comptoir", source: "caisse" }); const ko = R.find(m => m.niveau === "ko"); if (ko) { S.del("factures", f.id); throw new Error(ko.message); } }
     // stock, kits, lots et séries contrôlés avant la normalisation : jamais de facture normalisée qui ne pourrait pas sortir du stock

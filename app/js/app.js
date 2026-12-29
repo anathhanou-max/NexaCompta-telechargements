@@ -42,6 +42,7 @@
   // groupes du menu : ceux du logiciel, plus l'espace métier du type d'entreprise (clinique, ONG, école…) juste après le tableau de bord
   const groupes = () => window.METIER ? METIER.groupes(GROUPES) : GROUPES;
   APP.MENU = MENU;
+  APP.GROUPES = GROUPES;
 
   APP.marque = (grand, sous) => `<div class="brand ${grand ? "big" : ""}"><img src="icons/logo-mark.svg" alt="NexaCompta"><div><b>Nexa<span>Compta</span></b><small>${sous || ""}</small></div></div>`;
   APP.estAdmin = () => (window.NEXA_CONFIG && NEXA_CONFIG.adminEmails || []).some(email => String(email).trim().toLowerCase() === String(S.session && S.session.email || "").trim().toLowerCase());
@@ -792,10 +793,12 @@
   // ---------- 3.28 : barre de navigation arrondie (listes déroulantes), barre d'état ----------
   // pages d'états : leurs boutons Imprimer / PDF / Excel sont cachés (ils restent utilisés par Éditions en arrière-plan) ;
   // pages de listes : seul l'export de la liste est caché ; les documents (facture, devis, bulletin…) gardent leur impression
+  // 3.35 : les pages de consultation ne montrent aucun bouton Imprimer, PDF ou Excel : tout se fait dans Comptabilité › Éditions
+  // (les documents d'une opération gardent « Imprimer » dans leur fenêtre et leur menu ⋮, qui ne sont pas dans la page)
+  APP.SORTIES_PERMISES = ["edt", "pos"];
+  APP.SELECTEUR_SORTIES = "#page .sortie:not(.doc),#page [data-csv],#page [data-pdf]:not(.doc),#page [data-act=xlsx],#page [data-act=zip],#page [data-act=edix],#page [data-act=fec],#page [data-act=archive],#page [data-act=exp],#page [data-act=csv],#page [data-act=print]:not(.doc)";
   APP.masquerSorties = k => { let el = document.getElementById("sorties-ed"); if (!el) { el = document.createElement("style"); el.id = "sorties-ed"; document.head.appendChild(el); }
-    const id = (!APP.peut || APP.peut("edt")) && window.PAGES && PAGES.EDITION_DE_PAGE && PAGES.EDITION_DE_PAGE[k]; const e = id && (PAGES.EDITIONS_PAGES || []).find(x => x.id === id);
-    const sel = !id ? "" : e && e.csv === "table" ? "#page [data-csv]" : "#page .sortie" + (k === "lia" ? ",#page [data-act=xlsx],#page [data-act=zip]" : "") + (k === "dec" ? ",#page [data-act=edix]" : "");
-    el.textContent = sel ? sel + "{display:none!important}" : ""; };
+    el.textContent = APP.SORTIES_PERMISES.includes(k) ? "" : APP.SELECTEUR_SORTIES + "{display:none!important}"; };
   APP.mobile = () => !!(window.matchMedia && window.matchMedia("(max-width:760px)").matches);
   APP.fermerMenus = () => { APP._grpOuvert = null; U.$$("#menu .grp").forEach(el => el.classList.remove("open")); };
   // état de la sauvegarde : dans le bandeau et dans la barre d'état
@@ -849,7 +852,7 @@
   APP.refresh = () => { if (!S.cur) { if (APP._surLicence && U.$("#licpc")) APP.ecranLicence(); return; } APP.majEntete(); APP.route(); };
   // 3.30 : sur une page d'états, les impressions et exports sont regroupés dans Éditions : un seul bouton y mène
   APP.pageCourante = () => (location.hash.replace(/^#\/?/, "").split("/")[0] || "acc");
-  APP.lienEdition = () => { const id = (!APP.peut || APP.peut("edt")) && window.PAGES && PAGES.EDITION_DE_PAGE && PAGES.EDITION_DE_PAGE[APP.pageCourante()]; return id ? `<button class="b sec ed-lien" data-edition="${U.esc(id)}" title="Imprimer, enregistrer en PDF ou exporter : Comptabilité › Éditions">Imprimer · PDF · Excel</button>` : ""; };
+  APP.lienEdition = () => { const k = APP.pageCourante(); const id = (!APP.peut || APP.peut("edt")) && window.PAGES && PAGES.EDITION_DE_PAGE && (PAGES.EDITION_DE_PAGE[k] || (PAGES.trouverEdition && PAGES.trouverEdition("pg-" + k) ? "pg-" + k : "")); return id ? `<button class="b sec ed-lien" data-edition="${U.esc(id)}" title="Imprimer, enregistrer en PDF ou exporter en Excel : Comptabilité › Éditions">Ouvrir dans Éditions</button>` : ""; };
   APP.entete = (titre, sous, droite = "") => `<div class="ph"><div><h1>${U.esc(titre)}</h1>${sous ? `<p>${sous}</p>` : ""}</div><div class="tbtns">${droite}${APP.lienEdition()}</div></div>` + APP.avisBrouillons();
   // journaux, balance, états financiers et déclarations ne reprennent que les écritures validées : les brouillons de l'exercice
   // (saisies et écritures générées par les opérations) sont signalés, avec le lien pour les valider

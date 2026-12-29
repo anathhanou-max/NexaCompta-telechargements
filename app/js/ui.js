@@ -24,9 +24,12 @@
   // 3.30 : un bouton « Imprimer… » est toujours suivi de « Enregistrer en PDF » (vrai fichier PDF, sans la fenêtre d'impression) ;
   // les boutons de sortie (Imprimer, PDF, Excel, Exporter) portent la classe « sortie » : sur les pages d'états, ils sont regroupés dans Éditions
   U.estSortie = t => /^(Imprimer|Enregistrer en PDF|⭳ Excel|Excel|Exporter|État valorisé \(CSV\))/.test(String(t));
-  U.btn = (t, k = "sec", act = "", extra = "") => { const imp = /^Imprimer/.test(String(t)) && act && !/data-nopdf/.test(extra);
-    const b = `<button class="b ${k}${U.estSortie(t) ? " sortie" : ""}" ${act ? `data-act="${act}"` : ""} ${extra}>${t}</button>`;
-    return imp ? b + `<button class="b ${k === "pri" ? "sec" : k} sortie" data-pdf="${act}" title="Enregistrer ce document en fichier PDF">Enregistrer en PDF</button>` : b; };
+  // 3.35 : impression d'un document d'opération (le document choisi : facture, bon, pièce, bulletin…) : reste visible dans la page ;
+  // les impressions d'états et de listes passent par Comptabilité › Éditions
+  U.estDocument = t => /^Imprimer (le document|la pièce|la fiche|l'ordre|le bulletin|les bulletins|les résultats|la facture|le reçu|le ticket|le bon|l'avoir|le devis|la commande)\b/.test(String(t));
+  U.btn = (t, k = "sec", act = "", extra = "") => { const imp = /^Imprimer/.test(String(t)) && act && !/data-nopdf/.test(extra); const doc = U.estDocument(t) ? " doc" : "";
+    const b = `<button class="b ${k}${U.estSortie(t) ? " sortie" + doc : ""}" ${act ? `data-act="${act}"` : ""} ${extra}>${t}</button>`;
+    return imp ? b + `<button class="b ${k === "pri" ? "sec" : k} sortie${doc}" data-pdf="${act}" title="Enregistrer ce document en fichier PDF">Enregistrer en PDF</button>` : b; };
 
   // ---------- toast ----------
   U.toast = (msg, kind = "ok") => {

@@ -37,18 +37,27 @@
     { g: "Archives", id: "mecef", t: "Archive des factures normalisées", d: "Archive e-MECeF des factures normalisées (JSON).", page: "fne", fichiers: [["archive", "Télécharger l'archive (JSON)"]] }
   ];
   P.EDITIONS_PAGES = CAPT;
-  const ORDRE = ["Comptabilité", "Analytique et budget", "Tiers", "Ventes", "Achats", "Stock", "Immobilisations", "Trésorerie", "Fiscalité", "Projets", "Archives"];
+  const ORDRE = ["Comptabilité", "Analytique et budget", "Tiers", "Ventes", "Achats", "Stock", "Immobilisations", "Trésorerie", "Fiscalité", "Projets", "Activité", "Paramètres", "Archives"];
+  // 3.35 : toutes les autres pages du menu qui impriment ou affichent une liste ont leur état ici (« auto » : leur impression, sinon leur liste)
+  const FAMILLE_MENU = { cpt: "Comptabilité", gven: "Ventes", gach: "Achats", gmag: "Stock", tre: "Trésorerie", ges: "Tiers", prj: "Projets", fsc: "Fiscalité", par: "Paramètres" };
+  const SANS_ETAT = ["edt", "pos", "scan", "qs", "txt", "syn", "tel", "dgi", "par", "cmc", "aid", "clo", "acc", "rep", "cso", "isc", "fis", "pst"];
+  const automatiques = () => { const deja = new Set(CAPT.map(e => e.page).concat(Object.keys(P.EDITION_DE_PAGE || {}))); const out = []; const vus = new Set();
+    const ajouter = (code, lib, g) => { if (vus.has(code) || deja.has(code) || SANS_ETAT.includes(code) || !P[code] || typeof P[code].render !== "function") return; vus.add(code);
+      out.push({ g, id: "pg-" + code, t: lib, d: "Ce qu'affiche la page « " + lib + " » : son impression, ou sa liste.", page: code, print: "auto", csv: "table", auto: true }); };
+    for (const g of (A.GROUPES || [])) for (const x of g[3] || []) if (x[0] !== "#") ajouter(x[0], x[1], FAMILLE_MENU[g[0]] || "Activité");
+    for (const x of (A.MENU || [])) ajouter(x[0], x[1], "Activité");
+    return out; };
   const NOMS_NATIFS = { "Gestion commerciale": "Ventes" };
   const accessible = e => !e.page || (P[e.page] && (!A.peut || A.peut(e.page)));
   // catalogue complet, par famille : états calculés + états repris des pages
   P.catalogueEditions = () => {
     const F = {}; const aj = (g, e) => (F[g] = F[g] || []).push(e);
     for (const g of ED.GROUPES) for (const e of g.etats) aj(NOMS_NATIFS[g.t] || g.t, { ...e, natif: true, base: g.base });
-    for (const e of CAPT) if (accessible(e)) aj(e.g, { ...e, o: [] });
+    for (const e of CAPT.concat(automatiques())) if (accessible(e)) aj(e.g, { ...e, o: [] });
     return ORDRE.filter(g => F[g]).map(g => ({ t: g, etats: F[g] }));
   };
   const trouver = id => { for (const g of P.catalogueEditions()) for (const e of g.etats) if (e.id === id) return { ...e, groupe: g.t }; return null; };
-  // page qui a un état ici : son bouton « Imprimer · PDF · Excel » ouvre cet état dans Éditions
+  // page qui a un état ici : son bouton « Ouvrir dans Éditions » ouvre cet état dans Éditions
   P.EDITION_DE_PAGE = { bal: "balance", gl: "grandlivre", jrn: "journal", bro: "brouillard", eqv: "controle", par: "fec", fne: "mecef" };
   CAPT.forEach(e => { if (!P.EDITION_DE_PAGE[e.page]) P.EDITION_DE_PAGE[e.page] = e.id; });
 
@@ -68,7 +77,9 @@
     let res = null; const old = U._capture; U._capture = { print: (t, c, o) => { res = { titre: t, html: c, opt: o || {} }; }, csv: (n, rows) => { res = { nom: n, csv: rows }; } };
     try {
       await P[e.page].render(src, []); await pause(80);
-      const b = act === "table" ? src.querySelector("[data-csv]") : src.querySelector(`[data-act="${act}"]:not([data-pdf])`);
+      // « auto » : le premier bouton d'impression de la page, sinon l'export de sa liste
+      const b = act === "auto" ? ([...src.querySelectorAll("button")].find(x => /^Imprimer/.test(x.textContent.trim()) && !U.estDocument(x.textContent.trim()) && !x.dataset.pdf && x.dataset.act) || src.querySelector("[data-csv]"))
+        : act === "table" ? src.querySelector("[data-csv]") : src.querySelector(`[data-act="${act}"]:not([data-pdf])`);
       if (!b) throw new Error("Aucune donnée à imprimer pour « " + e.t + " » dans ce dossier pour l'instant.");
       b.click();
       // une fenêtre d'options peut s'ouvrir (période, compte…) : on attend la réponse de l'utilisateur
@@ -82,6 +93,9 @@
   // produit l'état choisi : { titre, sous, html, csv, paysage }
   const produire = async (e, o) => {
     if (e.natif) { const X = ED.produire(d(), e.id, o); return { titre: X.titre, sous: X.sous, html: X.html, csv: X.csv, paysage: X.paysage, alerte: X.alerte }; }
+    if (e.print === "auto") { const r = await P.reprendreEtat(e, "print", "auto");
+      if (r.csv) return { titre: e.t, sous: "", html: lignesEnTable(r.csv, 300), csv: r.csv, nom: r.nom, paysage: (r.csv[0] || []).length > 6, tout: lignesEnTable(r.csv, 1e9) };
+      return { titre: r.titre, sous: r.opt.sous || "", html: r.html, paysage: !!r.opt.paysage, csv: tablesEnLignes(r.html).length ? tablesEnLignes(r.html) : null }; }
     if (e.print) { const r = await P.reprendreEtat(e, "print", e.print); return { titre: r.titre, sous: r.opt.sous || "", html: r.html, paysage: !!r.opt.paysage, csvAct: e.csv }; }
     if (e.csv) { const r = await P.reprendreEtat(e, "csv", e.csv); return { titre: e.t, sous: "", html: lignesEnTable(r.csv, 300), csv: r.csv, nom: r.nom, paysage: (r.csv[0] || []).length > 6, tout: lignesEnTable(r.csv, 1e9) }; }
     return { titre: e.t, sous: "", html: "", fichiersSeuls: true };

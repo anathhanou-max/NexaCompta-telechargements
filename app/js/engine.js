@@ -384,6 +384,19 @@
   E.compteTVA = (d, typ, rate) => { const sens = typ === "V" ? "Vente" : "Achat"; for (const t of E.taxes(d)) if (t.type === "TVA" && t.sens === sens && Math.abs(t.taux * 100 - rate) < 1e-4 && t.compte) return t.compte; return E.liaison(d, typ === "V" ? 3 : 6); };
 
   // ---------- factures ----------
+  // 3.35 : frais ajoutés à une vente ou à un achat (livraison, transport, emballage, manutention, installation, autres)
+  // vente : produit accessoire, SYSCOHADA 7071 « Ports, emballages perdus et autres frais facturés » (TVA comme la vente) ;
+  // achat : frais accessoires incorporés au coût des marchandises (6015 « Frais sur achats »), répartis sur le coût des articles stockés,
+  // ou, s'ils ne sont pas incorporés, charge de transport sur achats (611) ou autre compte choisi.
+  E.FRAIS = { livraison: "Frais de livraison", transport: "Frais de transport", emballage: "Frais d'emballage", manutention: "Frais de manutention", installation: "Frais d'installation", douane: "Frais de douane et de transit", autre: "Autres frais" };
+  E.compteFrais = (d, sens, type, incorpore = true) => { const ex = c => !d.plan || !!d.plan[c] || Object.keys(d.plan || {}).some(k => k.startsWith(c));
+    if (sens === "V") return ["7071", "707"].find(ex) || E.liaison(d, 2);
+    if (incorpore) return ["6015", "601"].find(ex) || E.liaison(d, 5);
+    return (type === "douane" ? ["6014", "6015"] : ["611", "6181", "6015"]).find(ex) || E.liaison(d, 5); };
+  E.ligneFrais = (d, sens, o = {}) => { const type = E.FRAIS[o.type] ? o.type : "autre"; const m = E.num(o.montant); if (!(m > 0)) throw new Error("Indiquez le montant des frais (hors taxes).");
+    const inc = sens === "A" && o.incorpore !== false;
+    return { article: "", des: String(o.des || "").trim() || E.FRAIS[type], qte: 1, pu: E.round(m, 6), remise: 0, tva: o.tva === undefined || o.tva === null ? "" : String(o.tva),
+      compte: o.compte || E.compteFrais(d, sens, type, inc), liaison: "cpt", frais: type, ...(inc ? { fraisAccessoires: true } : {}) }; };
   E.ligneHT = (l, dec) => E.round(E.num(l.qte) * E.num(l.pu) * (1 - E.num(l.remise) / 100), dec);
   E.ligneTaxeEtat = (d, f, l) => { const c = String(l.compte || (l.article && d.articles && d.articles[l.article] && (f.type === "A" ? d.articles[l.article].cAchat : d.articles[l.article].cVente)) || ""); return /^44/.test(c) && !/^44[35]/.test(c); };
   E.facTotaux = (d, f) => {

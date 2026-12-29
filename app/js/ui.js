@@ -21,7 +21,12 @@
   const PILL = { "Périmé": "r", "Bientôt périmé": "o", "Valide": "g", "En stock": "g", "Vendu, sous garantie": "o", "Vendu": "", "Écart à valider": "o", "Écart validé": "g", "Ouverte": "g", "Autorisé": "g", "Refusé": "r", "À préparer": "o", "Préparé": "o", "Contrôlé": "g", "Livré": "g", "En préparation": "o", "Préparée": "o", "Rupture": "r", "Sous le seuil": "o", "Normalisée": "g", "Non normalisée": "o", "En attente": "o", "Erreur": "r", "Payée": "g", "Validée": "g", "Validé": "g", "valide": "g", "Comptabilisée": "g", "OK": "g", "Pointé": "g", "Actif": "g", "Disponible": "g", "Soldé": "g", "Équilibré": "g", "Accepté": "g", "Partielle": "o", "À valider": "o", "brouillon": "n", "Brouillon": "n", "Sous le seuil": "o", "Non pointé": "o", "Envoyé": "b", "Non réglée": "r", "En retard": "r", "Écart": "r", "Rupture": "r", "Cédée": "n", "Inactif": "n", "Expiré": "n", "Refusé": "r", "Conflit": "r", "Transformé": "b", "Ouverte": "g", "Fermée": "n", "Soldée": "g", "Réglée": "g", "Annulée": "n", "Repris": "n", "Livrée, à facturer": "b", "Reçue, à facturer": "b", "Partiellement livrée": "o", "Partiellement reçue": "o", "Non normalisée (choix)": "o", "À normaliser": "o", "Livrée par bon": "g", "Livrée à la facture": "g", "À livrer": "o", "Non comptabilisée": "n" };
   const PILL_TXT = { valide: "Validée", brouillon: "Brouillon" };
   U.pill = s => `<span class="pill p${PILL[s] || "n"}">${U.esc(PILL_TXT[s] || s)}</span>`;
-  U.btn = (t, k = "sec", act = "", extra = "") => `<button class="b ${k}" ${act ? `data-act="${act}"` : ""} ${extra}>${t}</button>`;
+  // 3.30 : un bouton « Imprimer… » est toujours suivi de « Enregistrer en PDF » (vrai fichier PDF, sans la fenêtre d'impression) ;
+  // les boutons de sortie (Imprimer, PDF, Excel, Exporter) portent la classe « sortie » : sur les pages d'états, ils sont regroupés dans Éditions
+  U.estSortie = t => /^(Imprimer|Enregistrer en PDF|⭳ Excel|Excel|Exporter|État valorisé \(CSV\))/.test(String(t));
+  U.btn = (t, k = "sec", act = "", extra = "") => { const imp = /^Imprimer/.test(String(t)) && act && !/data-nopdf/.test(extra);
+    const b = `<button class="b ${k}${U.estSortie(t) ? " sortie" : ""}" ${act ? `data-act="${act}"` : ""} ${extra}>${t}</button>`;
+    return imp ? b + `<button class="b ${k === "pri" ? "sec" : k} sortie" data-pdf="${act}" title="Enregistrer ce document en fichier PDF">Enregistrer en PDF</button>` : b; };
 
   // ---------- toast ----------
   U.toast = (msg, kind = "ok") => {
@@ -164,6 +169,12 @@
     m.onclick = e => { const b = e.target.closest("[data-dd]"); if (!b) return; fermer(); choix(b.dataset.dd); };
     const premier = m.querySelector("button"); if (premier) premier.focus();
   };
+  // texte de la recherche propre à chaque liste (3.29 : plus de recherche générale dans le bandeau)
+  U.PH_RECH = { articles: "un article (nom, code, code-barres)", balance: "un compte de la balance", brouillons: "un brouillon", ecritures: "une écriture (pièce, compte, libellé)", tiers: "un client ou un fournisseur", reglements: "un règlement",
+    plan_comptable: "un compte (numéro ou intitulé)", immobilisations: "une immobilisation", employes: "un employé", bulletins: "un bulletin de paie", projets: "un projet", journaux: "un journal", corbeille: "dans la corbeille", grand_livre_: "une écriture du grand livre",
+    patients: "un patient", eleves: "un élève", membres: "un membre", mouvements: "un mouvement de stock", inventaires: "un inventaire", operations_mensuelles: "une opération mensuelle", echeances: "une échéance", missions: "une mission", prestations: "une prestation",
+    utilisateurs: "un utilisateur", taxes: "une taxe", lignes: "une ligne", paiements: "un paiement", depenses_projets: "une dépense", dons: "un don", "ventes à normaliser": "une vente", caisse: "une opération de caisse", "valorisation du stock": "un article" };
+  U.phRecherche = cfg => { if (cfg.searchPh) return cfg.searchPh; const t = String(cfg.titre || "").trim(); const x = U.PH_RECH[t]; return "Rechercher " + (x || (t ? "dans : " + t.replace(/_/g, " ").trim() : "dans la liste")) + "…"; };
   U.table = (host, cfg) => {
     const st = { q: cfg.q || "", chip: cfg.chip || 0, sort: cfg.sort ?? null, dir: cfg.dir || 1, page: 1, size: cfg.pageSize || 50, sel: new Set(cfg.sel ? [cfg.sel] : []) };
     const get = (r, c) => c.s ? c.s(r) : (c.k ? r[c.k] : "");
@@ -179,7 +190,7 @@
       const slice = rows.slice((st.page - 1) * st.size, st.page * st.size);
       const A = c => c.al === "r" ? "r" : c.al === "c" ? "c" : "";
       let h = "";
-      if (cfg.search !== false || cfg.chips) h += `<div class="tbar">${cfg.chips ? `<div class="chips">${cfg.chips.map((c, i) => `<button class="${i === st.chip ? "on" : ""}" data-chip="${i}">${U.esc(c.t)}</button>`).join("")}</div>` : ""}<span class="grow"></span>${cfg.search !== false ? `<input class="fsearch" placeholder="Rechercher…" value="${U.esc(st.q)}" data-q>` : ""}${U.btn("⭳ Excel (CSV)", "ghost", "", "data-csv")}</div>`;
+      if (cfg.search !== false || cfg.chips) h += `<div class="tbar">${cfg.chips ? `<div class="chips">${cfg.chips.map((c, i) => `<button class="${i === st.chip ? "on" : ""}" data-chip="${i}">${U.esc(c.t)}</button>`).join("")}</div>` : ""}<span class="grow"></span>${cfg.search !== false ? `<input class="fsearch" type="search" placeholder="${U.esc(U.phRecherche(cfg))}" aria-label="${U.esc(U.phRecherche(cfg))}" value="${U.esc(st.q)}" data-q>` : ""}${U.btn("⭳ Excel (CSV)", "ghost", "", "data-csv")}</div>`;
       h += `<div class="card tcard"><div class="tscroll"><table class="t"><thead>${cfg.groupes ? `<tr class="grph">${cfg.multi ? "<th></th>" : ""}${cfg.groupes.map(g => `<th colspan="${g.n}" class="c ${g.t ? "gr" : ""}">${U.esc(g.t || "")}</th>`).join("")}</tr>` : ""}<tr>${cfg.multi ? `<th class="ck"><input type="checkbox" data-all></th>` : ""}${cfg.cols.map((c, i) => `<th class="${A(c)}" data-sort="${i}" ${c.w ? `style="width:${c.w}"` : ""}>${U.esc(c.t)}${st.sort === i ? (st.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}${cfg.menu ? `<th class="mnu"></th>` : ""}</tr></thead><tbody>`;
       if (!slice.length) h += `<tr><td class="empty" colspan="${cfg.cols.length + (cfg.multi ? 1 : 0) + (cfg.menu ? 1 : 0)}">${U.esc(cfg.empty || "Aucune donnée.")}</td></tr>`;
       for (const r of slice) { const id = r[cfg.key || "id"]; h += `<tr data-id="${U.esc(id)}" class="${st.sel.has(String(id)) ? "sel" : ""} ${r._cls || ""}">${cfg.multi ? `<td class="ck"><input type="checkbox" ${st.sel.has(String(id)) ? "checked" : ""} data-ck></td>` : ""}${cfg.cols.map(c => `<td class="${A(c)} ${c.mono ? "mono" : ""}">${c.f ? c.f(r) : U.esc(get(r, c) ?? "")}</td>`).join("")}${cfg.menu ? `<td class="mnu"><button type="button" class="kebab" data-mnu title="Actions" aria-label="Actions">⋯</button></td>` : ""}</tr>`; }
@@ -214,12 +225,14 @@
   // ---------- exports ----------
   U.enregistrerBlob = (blob, name) => window.NATIF ? NATIF.enregistrer(blob, name).catch(e => U.toast(e.message || String(e), "err")) : (() => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); })();
   U.download = (name, content, type = "text/plain") => U.enregistrerBlob(content instanceof Blob ? content : new Blob([content], { type }), name);
-  U.csv = (name, rows) => { const s = rows.map(r => r.map(v => { v = v == null ? "" : String(v).replace(/ /g, " "); if (/^[=@\t\r]/.test(v) || /^[+-](?![\d\s.,]*$)/.test(v)) v = "'" + v; /* un libellé commençant par = ou @ serait exécuté comme une formule par Excel */ return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(";")).join("\r\n"); U.download(name.replace(/[^\w\-]+/g, "_") + ".csv", "﻿" + s, "text/csv;charset=utf-8"); };
+  U.csv = (name, rows) => { if (U._capture && U._capture.csv) return U._capture.csv(name, rows); const s = rows.map(r => r.map(v => { v = v == null ? "" : String(v).replace(/ /g, " "); if (/^[=@\t\r]/.test(v) || /^[+-](?![\d\s.,]*$)/.test(v)) v = "'" + v; /* un libellé commençant par = ou @ serait exécuté comme une formule par Excel */ return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(";")).join("\r\n"); U.download(name.replace(/[^\w\-]+/g, "_") + ".csv", "﻿" + s, "text/csv;charset=utf-8"); };
   U.lireFichierBin = (accept) => new Promise(res => { const i = document.createElement("input"); i.type = "file"; i.accept = accept || ""; i.onchange = () => { const f = i.files[0]; if (!f) return res(null); const r = new FileReader(); r.onload = () => res({ nom: f.name, buf: r.result }); r.readAsArrayBuffer(f); }; i.click(); });
   U.lireFichier = (accept) => new Promise(res => { const i = document.createElement("input"); i.type = "file"; i.accept = accept || ""; i.onchange = () => { const f = i.files[0]; if (!f) return res(null); const r = new FileReader(); r.onload = () => res({ nom: f.name, texte: r.result }); r.readAsText(f, "utf-8"); }; i.click(); });
 
   // ---------- impression / PDF ----------
   U.imprimer = (titre, corps, opt = {}) => {
+    if (U._capture && U._capture.print) return U._capture.print(titre, corps, opt); // page Éditions : l'état est repris, pas imprimé
+    if (U._pdf && Date.now() - U._pdf < 180000) { U._pdf = 0; return U.enregistrerPdf(titre, corps, opt); } // « Enregistrer en PDF »
     if (window.APP && APP.controle && APP.controle()) corps = `<p style="border:2px solid #b45309;color:#b45309;padding:6px 10px;font-weight:700;text-align:center">${U.esc(APP.libelleControle())} · document sans valeur</p>` + corps;
     const d = STORE.cur || {}; const essai = window.LICENCE && !LICENCE.estActive();
     const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${U.esc(titre)}</title><style>
@@ -235,6 +248,24 @@
     f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
     setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 2000); }, 250);
   };
+  // ---------- 3.30 : enregistrer en vrai fichier PDF (le même contenu que l'impression) ----------
+  U.enregistrerPdf = (titre, corps, opt = {}) => {
+    if (window.APP && APP.controle && APP.controle()) corps = `<p><b>${U.esc(APP.libelleControle())} · document sans valeur</b></p>` + corps;
+    const d = STORE.cur || {}; const essai = window.LICENCE && !LICENCE.estActive();
+    const blob = PDF.depuisHtml(titre, corps, { paysage: !!opt.paysage, sous: opt.sous || "", societe: d.nom || "", filigrane: essai ? "ESSAI" : "",
+      societeLignes: [[d.adresse, d.tel, d.email].filter(Boolean).join(" · "), d.ifu ? (d.idLabel || "IFU") + " " + d.ifu : "", "Édité le " + new Date().toLocaleDateString("fr-FR") + " · NexaCompta"],
+      pied: (d.nom ? d.nom + " · " : "") + titre });
+    U.enregistrerBlob(blob, (titre + (opt.sous ? " " + opt.sous : "")).replace(/[^\w\u00C0-\u017F -]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 90) + ".pdf");
+    U.toast("PDF enregistré : " + titre); return blob;
+  };
+  // clic sur « Enregistrer en PDF » : le bouton d'impression voisin est déclenché en mode PDF (même contenu, mêmes choix de période)
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-pdf]");
+    if (b) { e.preventDefault(); e.stopPropagation(); const box = b.parentElement; const cible = box && [...box.querySelectorAll(`[data-act="${CSS.escape(b.dataset.pdf)}"]`)].find(x => !x.dataset.pdf);
+      if (!cible) return; U._pdf = Date.now(); cible.click(); return; }
+    // un vrai clic sur un bouton « Imprimer… » remet l'impression normale
+    if (e.isTrusted && e.target.closest && /^Imprimer/.test((e.target.closest("button") || {}).textContent || "")) U._pdf = 0;
+  }, true);
   // aperçu plein écran d'un document (le même rendu que l'impression), avec précédent / suivant : pour consulter ou faire des captures
   // ids : documents dans l'ordre de la liste ; rendre(id) → { titre, html } ; actions : [[libellé, fn(id)]]
   U.apercu = (ids, i, rendre, actions = []) => {

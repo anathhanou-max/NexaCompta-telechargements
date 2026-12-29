@@ -185,7 +185,7 @@
     host.onclick = e => A.action(async () => {
       const k = e.target.closest("[data-mnu]");
       if (k) { const f = D.factures[k.dataset.mnu]; if (!f) return; const P2 = window.PAGES;
-        return U.menuDeroulant(k, [!M.normalisee(f) && M.actif(D) ? ["Normaliser (DGI)" + (f.statut !== "Comptabilisée" ? " et comptabiliser" : ""), "fne"] : null, ["Afficher", "voir"], ["Imprimer", "print"], ["Enregistrer en PDF", "pdf"], ["Ouvrir la facture", "open"]].filter(Boolean),
+        return U.menuDeroulant(k, [!M.normalisee(f) && M.actif(D) ? ["Normaliser (DGI)" + (f.statut !== "Comptabilisée" ? " et comptabiliser" : ""), "fne"] : null, ["Afficher", "voir"], ["Imprimer la facture", "print"], ["Enregistrer en PDF", "pdf"], ["Ouvrir la facture", "open"]].filter(Boolean),
           act => A.action(async () => { const g = D.factures[f.id];
             if (act === "fne") { await P2.facValider(g); return A.route(); }
             if (act === "voir") { const ids = [...host.querySelectorAll("tr[data-f]")].map(tr => tr.dataset.f).filter(x => D.factures[x]); return P2.facApercu(ids, Math.max(0, ids.indexOf(g.id))); }

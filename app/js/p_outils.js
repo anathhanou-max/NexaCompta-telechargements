@@ -13,7 +13,7 @@
     const supp = window.EDITIONS ? EDITIONS.controlesSupp(D, au, R0.filter(r => !r.ok)).map(p => ({ ok: false, niveau: p.niveau === "ko" ? "bloquant" : "attention", titre: p.titre, detail: [p.detail], n: 1 })) : [];
     const R = [...R0, ...supp];
     const bl = R.filter(r => !r.ok && r.niveau === "bloquant").length, av = R.filter(r => !r.ok && r.niveau !== "bloquant").length;
-    host.innerHTML = A.entete("Vérification des équilibres", "Exercice du " + U.d(D.exoDebut) + " au " + U.d(D.exoFin) + " · " + (bl ? bl + " anomalie(s) bloquante(s)" : "aucune anomalie bloquante") + (av ? " · " + av + " point(s) à voir" : ""), U.btn("Relancer", "sec", "re") + U.btn("Imprimer", "sec", "print")) +
+    host.innerHTML = A.entete("Vérification des équilibres", "Exercice du " + U.d(D.exoDebut) + " au " + U.d(D.exoFin) + " · " + (bl ? bl + " anomalie(s) bloquante(s)" : "aucune anomalie bloquante") + (av ? " · " + av + " point(s) à voir" : ""), U.btn("Relancer", "sec", "re") + U.btn("Imprimer la vérification", "sec", "print")) +
       `<div class="card">${R.map((r, i) => `<div class="al" style="display:block;padding:8px 0;border-bottom:1px solid var(--line,#eee)">${r.ok ? U.pill("OK") : U.pill(r.niveau === "bloquant" ? "Écart" : "À voir")} <b>${U.esc(r.titre)}</b>${r.ok ? "" : ` · ${r.n} élément(s)${r.detail.length ? `<ul class="sm" style="margin:6px 0 0 18px">${r.detail.map(x => `<li>${U.esc(x)}</li>`).join("")}${r.n > r.detail.length ? `<li class="mut">… et ${r.n - r.detail.length} autre(s)</li>` : ""}</ul>` : ""}`}</div>`).join("")}</div>`;
     host.onclick = e => { if (e.target.closest("[data-act=re]")) A.route(); if (e.target.closest("[data-act=print]")) P.imprimerEdition("controle", { au }); };
   } };

@@ -21,21 +21,32 @@
     const mois = dateDefaut().slice(0, 7); const ca = all.filter(f => f.nature !== "DV" && f.statut === "Comptabilisée" && f.date.startsWith(mois)).reduce((s, f) => s + E.facLocal(D, f).ht * (f.nature === "AV" ? -1 : 1), 0);
     const ouverts = all.filter(f => f.nature === "FAC" && f.statut === "Comptabilisée"); const reste = ouverts.reduce((s, f) => s + resteL(f), 0); const retard = ouverts.filter(f => E.facStatut(D, f) === "En retard");
     const lib = type === "V" ? "Ventes" : "Achats";
-    const btns = tab === 2 ? [U.btn("+ Nouveau devis", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Afficher", "sec", "voir"), U.btn("Transformer en facture", "sec", "tofac"), U.btn("Envoyer", "sec", "send"), U.btn("Imprimer", "sec", "print"), U.btn("Supprimer", "dan", "del")]
-      : [...(type === "A" ? [U.btn(tab === 1 ? "Lire un avoir reçu (scanner)" : "Lire une facture reçue (scanner)", "pri", "lire"), ...(window.COMMERCE ? [U.btn("Facture d'une commande", "sec", "cmdf")] : [])] : [U.btn(tab === 1 ? "+ Nouvel avoir" : "+ Nouvelle facture", "pri", "new")]), U.btn("Modifier", "sec", "edit"), U.btn("Afficher", "sec", "voir"), U.btn("Valider et comptabiliser", "sec", "post"), ...(type === "V" && window.EMECEF && EMECEF.actif(D) ? [U.btn("Normaliser (DGI)", "sec", "fne")] : []), U.btn("Décomptabiliser", "sec", "unpost"), U.btn(type === "V" ? "Encaisser" : "Payer", "sec", "pay"), ...(type === "V" ? [U.btn("Envoyer (WhatsApp / e-mail)", "sec", "send"), U.btn("Relancer", "sec", "relance")] : []), ...(tab === 0 && type === "V" ? [U.btn("Répéter chaque mois", "sec", "rep")] : []), U.btn("Imprimer", "sec", "print"), U.btn("Supprimer", "dan", "del"), U.btn("Balance âgée", "ghost", "agee"), ...(all.some(f => E.facEnDevise(D, f)) ? [U.btn("Écarts de conversion (clôture)", "ghost", "conv")] : [])];
+    // 3.31 : en haut, seulement la création ; toutes les actions d'un document sont dans son menu ⋮ (sur la ligne)
+    const btns = tab === 2 ? [U.btn("+ Nouveau devis", "pri", "new")]
+      : [...(type === "A" ? [U.btn(tab === 1 ? "Lire un avoir reçu (scanner)" : "Lire une facture reçue (scanner)", "pri", "lire"), ...(window.COMMERCE ? [U.btn("Facture d'une commande", "sec", "cmdf")] : [])] : [U.btn(tab === 1 ? "+ Nouvel avoir" : "+ Nouvelle facture", "pri", "new")]), ...(all.some(f => E.facEnDevise(D, f)) ? [U.btn("Écarts de conversion", "sec", "conv")] : [])];
     host.innerHTML = A.entete(lib, type === "V" ? "Factures, avoirs et devis clients" : "Factures et avoirs fournisseurs", "") +
       `<div class="tabs">${tabs.map((t, i) => `<button class="${i === tab ? "on" : ""}" data-tab="${i}">${t[0]} (${all.filter(t[1]).length})</button>`).join("")}</div>
-      <div class="kpis"><div class="card kpi"><small>${type === "V" ? "Chiffre d'affaires du mois" : "Achats du mois"}</small><b>${U.m(ca)}</b><span>HT, ${mois}</span></div><div class="card kpi"><small>${type === "V" ? "Reste à encaisser" : "Reste à payer"}</small><b class="o">${U.m(reste)}</b><span>${ouverts.filter(f => E.facReste(D, f) > 0.005).length} facture(s)</span></div><div class="card kpi"><small>En retard</small><b class="r">${U.m(retard.reduce((s, f) => s + resteL(f), 0))}</b><span>${retard.length} facture(s) échue(s)</span></div><div class="card kpi"><small>Brouillons</small><b>${all.filter(f => f.nature !== "DV" && f.statut !== "Comptabilisée").length}</b><span>à comptabiliser</span></div></div>
+      <div class="kpis"><div class="card kpi"><small>${type === "V" ? "Chiffre d'affaires du mois" : "Achats du mois"}</small><b>${U.m(ca)}</b><span>HT, ${mois}</span></div><div class="card kpi"><small>${type === "V" ? "Reste à encaisser" : "Reste à payer"}</small><b class="o">${U.m(reste)}</b><span>${ouverts.filter(f => E.facReste(D, f) > 0.005).length} facture(s)</span></div><div class="card kpi"><small>En retard</small><b class="r">${U.m(retard.reduce((s, f) => s + resteL(f), 0))}</b><span>${retard.length} facture(s) échue(s)</span></div><div class="card kpi"><small>À comptabiliser</small><b>${all.filter(f => f.nature !== "DV" && ["Brouillon", "Validée"].includes(f.statut)).length}</b><span>menu ⋮ › Comptabiliser</span></div></div>
       <div class="tbtns left">${btns.join("")}</div><div id="tb"></div>`;
-    const T = U.table(host.querySelector("#tb"), { titre: lib, rows, sort: 0, dir: -1,
-      chips: tab === 2 ? null : [{ t: "Toutes" }, { t: "Brouillons", f: r => r.st === "Brouillon" }, { t: "Non réglées", f: r => ["Non réglée", "Partielle", "En retard"].includes(r.st) }, { t: "En retard", f: r => r.st === "En retard" }],
+    const T = U.table(host.querySelector("#tb"), { titre: lib, searchPh: type === "V" ? "Rechercher une facture de vente (n°, client, objet)…" : "Rechercher une facture fournisseur (n°, fournisseur, objet)…", rows, sort: 0, dir: -1,
+      chips: tab === 2 ? null : [{ t: "Toutes" }, { t: "À comptabiliser", f: r => ["Brouillon", "Validée"].includes(r.st) }, { t: "Non réglées", f: r => ["Non réglée", "Partielle", "En retard"].includes(r.st) }, { t: "En retard", f: r => r.st === "En retard" }],
       cols: [{ k: "num", t: "N°", mono: 1 }, { k: "date", t: "Date", f: r => U.d(r.date) }, { k: "tiers", t: type === "V" ? "Client" : "Fournisseur" }, { k: "objet", t: "Objet" }, { k: "ht", t: "HT", al: "r", f: r => U.m(r.ht) }, { k: "tva", t: "TVA", al: "r", f: r => U.m(r.tva) }, { k: "net", t: "Net à payer", al: "r", f: r => U.m(r.net) }, ...(all.some(f => E.facEnDevise(D, f)) ? [{ k: "dev", t: "En devise", al: "r" }] : []), { k: "reste", t: "Reste dû", al: "r", f: r => r.reste == null ? "" : U.m(r.reste) }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }],
       foot: rs => ["", "", "", "Total", U.m(rs.reduce((s, r) => s + r.ht, 0)), U.m(rs.reduce((s, r) => s + r.tva, 0)), U.m(rs.reduce((s, r) => s + r.net, 0)), ...(all.some(f => E.facEnDevise(D, f)) ? [""] : []), U.m(rs.reduce((s, r) => s + (r.reste || 0), 0)), ""],
       onOpen: id => P.facForm(type, id), sel: args[0],
       menu: r => { const f = D.factures[r.id]; if (!f) return []; const fne = type === "V" && window.EMECEF && ["FAC", "AV"].includes(f.nature); const norm = fne && EMECEF.normalisee(f);
-        return [["Afficher", "voir"], ["Imprimer", "print"], ["Enregistrer en PDF", "pdf"], fne && !norm && EMECEF.actif(D) ? ["Normaliser (DGI)" + (f.statut !== "Comptabilisée" ? " et comptabiliser" : ""), "post"] : null,
-          f.nature !== "DV" && f.statut !== "Comptabilisée" && !(fne && EMECEF.actif(D)) ? ["Valider et comptabiliser", "post"] : null, [norm ? "Consulter" : "Modifier", "edit"],
-          f.nature !== "DV" && f.statut === "Comptabilisée" ? [type === "V" ? "Encaisser" : "Payer", "pay"] : null, type === "V" ? ["Envoyer (WhatsApp / e-mail)", "send"] : null]; },
+        const cpt = f.statut === "Comptabilisée", dv = f.nature === "DV", doc = { FAC: "la facture", AV: "l'avoir", DV: "le devis" }[f.nature] || "le document";
+        return [["Afficher", "voir"], [norm || cpt ? "Consulter" : "Modifier", "edit"],
+          !dv && f.statut === "Brouillon" && A.peutValider() ? ["Valider", "valider"] : null,
+          !dv && !cpt && A.peutValider() ? ["Comptabiliser", "post"] : null,
+          fne && !norm && EMECEF.actif(D) ? ["Normaliser (DGI)", "fne"] : null,
+          !dv && cpt && !norm ? ["Décomptabiliser", "unpost"] : null,
+          !dv && cpt ? [type === "V" ? (f.nature === "AV" ? "Rembourser" : "Encaisser") : (f.nature === "AV" ? "Encaisser le remboursement" : "Payer"), "pay"] : null,
+          dv && f.statut !== "Transformé" ? ["Transformer en facture", "tofac"] : null,
+          type === "V" ? ["Envoyer (WhatsApp / e-mail)", "send"] : null,
+          type === "V" && f.nature === "FAC" && cpt && E.facReste(D, f) > 0.005 ? ["Relancer", "relance"] : null,
+          type === "V" && f.nature === "FAC" ? ["Répéter chaque mois", "rep"] : null,
+          ["Imprimer " + doc, "print"], ["Enregistrer en PDF", "pdf"],
+          !norm && !cpt ? ["Supprimer", "del", "danger"] : null]; },
       onMenu: (a, id) => { T.st.sel = new Set([id]); T.render(); agir(a); } });
     host.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { P._facTab[type] = +b.dataset.tab; A.route(); });
     if (args[0] && D.factures[args[0]]) setTimeout(() => P.facForm(type, args[0]), 50);
@@ -49,14 +60,17 @@
       if (a === "agee") return P.balanceAgee(type === "V" ? "C" : "F");
       const id = T.one(); if (!id) throw new Error("Sélectionnez un document."); const f = D.factures[id];
       if (a === "edit") { if (window.EMECEF && EMECEF.normalisee(f)) U.toast("Facture normalisée : consultation seule. Corrigez-la par un avoir.", "info"); return P.facForm(type, id); }
-      if (a === "post" || a === "fne") { if (a === "fne" && !(window.EMECEF && EMECEF.actif(D))) throw new Error("Facture normalisée non activée (Ventes et achats › Facture normalisée)."); if (a === "fne" && EMECEF.normalisee(f)) throw new Error("Facture déjà normalisée."); await P.facValider(f); A.refresh(); }
+      // 3.31 : valider, comptabiliser et normaliser sont trois actions séparées
+      if (a === "valider") { if (f.statut !== "Brouillon") throw new Error("Document déjà validé."); S.put("factures", { ...f, statut: "Validée" }); U.toast(NATURE[f.nature] + " " + f.num + " validé(e) : à comptabiliser" + (type === "V" && window.EMECEF && EMECEF.actif(D) ? " et à normaliser." : ".")); A.refresh(); }
+      if (a === "post") { if (f.statut === "Comptabilisée") throw new Error("Déjà comptabilisée."); P.facPoster(f); A.refresh(); }
+      if (a === "fne") { if (!(window.EMECEF && EMECEF.actif(D))) throw new Error("Facture normalisée non activée (Ventes et achats › Facture normalisée)."); if (EMECEF.normalisee(f)) throw new Error("Facture déjà normalisée."); await P.facNormaliser(f); A.refresh(); }
       if (a === "pdf") { const nom = (NATURE[f.nature || "FAC"] + " " + (f.num || "brouillon")).replace(/[^\w\- ]+/g, "_") + ".pdf"; return U.enregistrerBlob(ENVOI.facPDF(f), nom); }
       if (a === "unpost") { if (window.EMECEF && EMECEF.normalisee(f)) throw new Error("Facture normalisée par la DGI : elle ne peut plus être décomptabilisée. Établissez une facture d'avoir."); await P.facDepost(f); A.refresh(); }
       if (a === "pay") { if (f.statut !== "Comptabilisée") throw new Error("Comptabilisez d'abord la facture."); P.regForm(type === "V" ? (f.nature === "AV" ? "Décaissement" : "Encaissement") : (f.nature === "AV" ? "Encaissement" : "Décaissement"), null, f); }
       if (a === "rep") return P.repForm("facture", f);
       if (a === "print") P.facImprimer(f);
       if (a === "voir") { const ids = [...host.querySelectorAll("#tb tr[data-id]")].map(tr => tr.dataset.id).filter(x => D.factures[x]); return P.facApercu(ids.length ? ids : [id], Math.max(0, ids.indexOf(id))); }
-      if (a === "send") { if (f.nature !== "DV" && f.statut !== "Comptabilisée" && !(await U.confirm("Ce document est encore en brouillon. L'envoyer quand même ?", "Envoyer"))) return; return ENVOI.envoyer("facture", f); }
+      if (a === "send") { if (f.nature !== "DV" && f.statut === "Brouillon" && !(await U.confirm("Ce document est encore en brouillon. L'envoyer quand même ?", "Envoyer"))) return; return ENVOI.envoyer("facture", f); }
       if (a === "relance") { if (f.statut !== "Comptabilisée" || f.nature !== "FAC") throw new Error("Seule une facture comptabilisée peut être relancée."); if (E.facReste(D, f) <= 0.005) throw new Error("Cette facture est entièrement payée."); return ENVOI.envoyer("relance", f); }
       if (a === "tofac") { if (f.statut === "Transformé") throw new Error("Devis déjà transformé."); const nf = JSON.parse(JSON.stringify(f)); delete nf.id; delete nf._u; delete nf._c; nf.nature = "FAC"; nf.num = S.prochainNumero("FV", "FV-"); nf.numLe = Date.now(); nf.statut = "Brouillon"; nf.date = dateDefaut(); nf.echeance = E.addDays(nf.date, 30); nf.devis = f.id; S.put("factures", nf); S.put("factures", { ...f, statut: "Transformé" }); U.toast("Facture " + nf.num + " créée depuis le devis."); P._facTab.V = 0; A.refresh(); }
       if (a === "del") { if (window.EMECEF && EMECEF.normalisee(f)) throw new Error("Facture normalisée : elle ne peut pas être supprimée (archivage légal). Établissez un avoir."); if (f.statut === "Comptabilisée") throw new Error("Document comptabilisé : décomptabilisez-le avant de le supprimer."); if (!(await U.confirm("Supprimer " + NATURE[f.nature].toLowerCase() + " " + f.num + " ?", "Supprimer", true))) return; S.del("factures", id); A.refresh(); }
@@ -100,8 +114,9 @@
     const nouv = { FAC: "Nouvelle ", AV: "Nouvel ", DV: "Nouveau " }[f.nature];
     const titre = (old ? "" : nouv) + NATURE[f.nature].toLowerCase() + (type === "V" ? " de vente" : " d'achat");
     await U.modal({ title: titre.charAt(0).toUpperCase() + titre.slice(1) + (old ? " " + old.num : ""), sub: old ? E.facStatut(D, old) + (old.piece && D.pieces[old.piece] ? " · pièce " + D.pieces[old.piece].num : "") : "Brouillon", w: 1100, fields: head, after: html,
-      left: U.btn("Imprimer / PDF", "ghost", "print") + (old && type === "V" ? U.btn("Envoyer", "ghost", "send") : ""),
-      btns: ro ? [["Fermer", "pri", "cancel"]] : [["Annuler", "sec", "cancel"], ["Enregistrer", "sec", "ok"], ...(f.nature !== "DV" && A.peutValider() ? [[window.EMECEF && EMECEF.actif(D) && type === "V" && f.nature !== "DV" ? "Valider (normaliser) et comptabiliser" : "Valider et comptabiliser", "pri", "okpost"]] : [])],
+      left: U.btn("Imprimer " + ({ FAC: "la facture", AV: "l'avoir", DV: "le devis" }[f.nature] || "le document"), "ghost", "print") + (old && type === "V" ? U.btn("Envoyer", "ghost", "send") : ""),
+      // 3.31 : « Enregistrer » valide le document (numéro définitif) ; comptabiliser et normaliser se font ensuite depuis le menu ⋮
+      btns: ro ? [["Fermer", "pri", "cancel"]] : [["Annuler", "sec", "cancel"], [f.nature === "DV" || !A.peutValider() ? "Enregistrer" : "Enregistrer et valider", "pri", "ok"]],
       onOpen: md => {
         const tb = md.querySelector("#fl");
         const redraw = () => { tb.innerHTML = linesHtml(); md.querySelector("#tot").innerHTML = totHtml(); };
@@ -142,9 +157,9 @@
         if (!f.lignes.length) return "Ajoutez au moins une ligne.";
         for (const [i, l] of f.lignes.entries()) { if (!(l.des || "").trim()) return "Ligne " + (i + 1) + " : désignation manquante."; if (!(E.num(l.qte) > 0)) return "Ligne " + (i + 1) + " : quantité invalide (nombre supérieur à 0)."; if (E.num(l.pu) < 0) return "Ligne " + (i + 1) + " : prix invalide."; if (E.num(l.remise) < 0 || E.num(l.remise) > 100) return "Ligne " + (i + 1) + " : remise entre 0 et 100."; if (l.tva !== "" && l.tva != null && (E.num(l.tva) < 0 || E.num(l.tva) > 100)) return "Ligne " + (i + 1) + " : TVA entre 0 et 100."; }
         if (!f.num) { f.num = P.facNumero(type, f.nature); f.numLe = Date.now(); }
+        const valide = f.nature !== "DV" && (!f.statut || f.statut === "Brouillon") && A.peutValider(); if (valide) f.statut = "Validée";
         const saved = S.put("factures", f);
-        if (act === "okpost") setTimeout(() => P.facValider(S.cur.factures[saved.id] || saved).then(() => A.refresh()).catch(e => U.toast("Enregistré en brouillon, mais : " + e.message, "err")), 30);
-        else U.toast(NATURE[f.nature] + " " + f.num + " enregistré(e).");
+        U.toast(NATURE[f.nature] + " " + f.num + (valide || f.statut === "Validée" ? " enregistré(e) et validé(e) : comptabilisez-le" + (type === "V" && window.EMECEF && EMECEF.actif(D) && f.nature !== "DV" ? " et normalisez-le" : "") + " depuis le menu ⋮ de la ligne." : " enregistré(e)" + (f.nature !== "DV" && f.statut === "Brouillon" ? " en brouillon : un comptable doit le valider." : ".")));
         setTimeout(A.refresh, 10); return true;
       } });
   };
@@ -223,9 +238,18 @@
     S.vals("mouvements").filter(m => m.origine === f.id).forEach(m => S.del("mouvements", m.id));
     // coût des réceptions remis à celui de la commande (la facture qui l'avait fixé n'est plus comptabilisée)
     S.vals("mouvements").filter(m => m.factureCout === f.id).forEach(m => { const { factureCout, ...x } = m; S.put("mouvements", { ...x, cout: E.num(m.coutReception) }); });
-    S.put("factures", { ...f, statut: "Brouillon", piece: "" }); U.toast("Document remis en brouillon.");
+    S.put("factures", { ...f, statut: "Validée", piece: "" }); U.toast("Écriture retirée : le document reste validé, à comptabiliser.");
   };
   // valider une facture : au Bénin, une facture de vente ou un avoir est normalisé par la DGI (e-MECeF) au moment où il est émis, puis comptabilisé
+  // 3.31 : normaliser (e-MECeF) sans comptabiliser : la comptabilisation est une action à part
+  P.facNormaliser = async (f) => {
+    const D = d(); if (!f.tiers || !D.tiers[f.tiers]) throw new Error("Choisissez un client.");
+    const v = await U.modal({ title: "Normaliser " + f.num + " (e-MECeF)", sub: "La facture est transmise à la DGI, qui attribue le code MECeF et le QR code", w: 460, fields: [{ k: "pay", l: "Mode de paiement", t: "sel", o: EMECEF.PAIEMENTS.map(x => ({ v: x[0], t: x[1] })), v: f.mecefPaiement || "ESPECES", w: "full" }], ok: "Normaliser" });
+    if (!v) return false;
+    if (f.statut === "Brouillon") S.put("factures", { ...D.factures[f.id], statut: "Validée" });
+    const r = await EMECEF.normaliserOuAttendre(D.factures[f.id], v.pay); U.toast(r.ok ? "Facture normalisée : " + r.f.mecef.code + (D.factures[f.id].statut !== "Comptabilisée" ? " · reste à la comptabiliser (menu ⋮ › Comptabiliser)." : "") : r.message, r.ok ? undefined : "info");
+    return r.ok;
+  };
   P.facValider = async (f) => {
     const D = d(); const type = f.type;
     if (window.EMECEF && EMECEF.actif(D) && type === "V" && ["FAC", "AV"].includes(f.nature) && !EMECEF.normalisee(f)) {
@@ -624,7 +648,7 @@
       host.querySelector(".tbtns.left").onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return; if (a === "new") return P.empForm(); const id = T.one(); if (!id) throw new Error("Sélectionnez un employé."); if (a === "edit") return P.empForm(id); if (a === "bul") { if (D.employes[id].actif === false) throw new Error("Cet employé est inactif."); await P.bulGenerer(id); P._paiTab = 1; return A.route(); } if (a === "del") { if (S.vals("bulletins").some(b => b.employe === id)) throw new Error("Employé avec bulletins : passez-le en inactif."); if (await U.confirm("Supprimer l'employé ?", "Supprimer", true)) { S.del("employes", id); S.del("tiers", id); A.route(); } } });
     } else if (tab === 1) {
       const rows = S.vals("bulletins").filter(b => E.dansExo(D, b.date, S.consultation)).map(b => ({ ...b, nom: (D.employes[b.employe] || {}).nom || b.employe, st: b.piece && D.pieces[b.piece] ? "Comptabilisée" : "Brouillon" }));
-      host.insertAdjacentHTML("beforeend", `<div class="tbtns left">${U.btn("Générer les bulletins", "pri", "gen")}${U.btn("Modifier", "sec", "edit")}${U.btn("Comptabiliser", "sec", "post")}${U.btn("Décomptabiliser", "sec", "unpost")}${U.btn("Imprimer", "sec", "print")}${U.btn("Livre de paie", "sec", "livre")}${U.btn("Provision congés payés", "sec", "conges")}${U.btn("Supprimer", "dan", "del")}</div>${(() => { const n = rows.filter(r => (r.alertes || []).length).length; return n ? `<div class="banner warn">${n} bulletin(s) avec un point à vérifier : ${U.esc(rows.filter(r => (r.alertes || []).length).slice(0, 3).map(r => r.periode + " " + r.nom + " — " + r.alertes[0]).join(" · "))}</div>` : ""; })()}<div id="tb"></div>`);
+      host.insertAdjacentHTML("beforeend", `<div class="tbtns left">${U.btn("Générer les bulletins", "pri", "gen")}${U.btn("Modifier", "sec", "edit")}${U.btn("Comptabiliser", "sec", "post")}${U.btn("Décomptabiliser", "sec", "unpost")}${U.btn("Imprimer le bulletin", "sec", "print")}${U.btn("Livre de paie", "sec", "livre")}${U.btn("Provision congés payés", "sec", "conges")}${U.btn("Supprimer", "dan", "del")}</div>${(() => { const n = rows.filter(r => (r.alertes || []).length).length; return n ? `<div class="banner warn">${n} bulletin(s) avec un point à vérifier : ${U.esc(rows.filter(r => (r.alertes || []).length).slice(0, 3).map(r => r.periode + " " + r.nom + " — " + r.alertes[0]).join(" · "))}</div>` : ""; })()}<div id="tb"></div>`);
       const T = U.table(host.querySelector("#tb"), { titre: "bulletins", rows, multi: true, sort: 0, dir: -1, cols: [{ k: "periode", t: "Période" }, { k: "employe", t: "Matricule", mono: 1 }, { k: "nom", t: "Nom" }, { k: "brut", t: "Brut", al: "r", f: r => U.m(r.brut) }, { k: "retenues", t: "Retenues", al: "r", f: r => U.m(r.retenues) }, { k: "cp", t: "Charges pat.", al: "r", f: r => U.m(r.cp) }, { k: "net", t: "Net à payer", al: "r", f: r => U.m(r.net) }, { k: "st", t: "Statut", al: "c", f: r => U.pill(r.st) }], foot: rs => ["", "", "Total", U.m(rs.reduce((s, r) => s + r.brut, 0)), U.m(rs.reduce((s, r) => s + r.retenues, 0)), U.m(rs.reduce((s, r) => s + r.cp, 0)), U.m(rs.reduce((s, r) => s + r.net, 0)), ""], onOpen: id => P.bulForm(id) });
       host.querySelector(".tbtns.left").onclick = e => A.action(async () => {
         const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;

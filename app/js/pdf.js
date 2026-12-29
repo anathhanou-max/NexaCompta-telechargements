@@ -3,7 +3,7 @@
    const doc = PDF.nouveau(); doc.texte(x, y, "…", { taille, gras, align, couleur }); doc.trait(...); doc.page(); doc.blob() */
 (function (root) {
   "use strict";
-  const W = 595.28, H = 841.89;
+  const W0 = 595.28, H0 = 841.89; const W = W0, H = H0;
   // largeurs Helvetica / Helvetica-Bold (1/1000 em) pour les caractères 32..126 ; accents ≈ lettre de base
   const LW = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
   const BW = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
@@ -16,7 +16,8 @@
   const rgb = c => { if (!c) return "0 0 0"; const m = String(c).replace("#", ""); const v = m.length === 3 ? m.split("").map(x => x + x) : [m.slice(0, 2), m.slice(2, 4), m.slice(4, 6)]; return v.map(x => (parseInt(x, 16) / 255).toFixed(3)).join(" "); };
   const n = x => (Math.round(x * 100) / 100).toString();
 
-  const nouveau = () => {
+  const nouveau = (opt = {}) => {
+    const W = opt.paysage ? H0 : W0, H = opt.paysage ? W0 : H0; // A4 portrait ou paysage
     const pages = [[]]; let p = pages[0];
     const D = {
       W, H, marge: 42,
@@ -86,5 +87,65 @@
     pied(); return d.blob();
   };
 
-  root.PDF = { nouveau, document: document_, largeur, W, H };
+  // ---------- 3.30 : un état imprimable (le même HTML que l'impression) enregistré en vrai fichier PDF ----------
+  // titres, paragraphes, tableaux (fusion de colonnes, en-tête répété à chaque page, lignes de total), portrait ou paysage
+  const depuisHtml = (titre, corps, o = {}) => {
+    const d = nouveau({ paysage: !!o.paysage }); const W = d.W, H = d.H, M = 36, R = W - M, tw = R - M; let y = 44;
+    const BAS = H - 46; const CB = "#0f2442", CT = "#0f6f74", GR = "#4a5263";
+    const pied = () => { d.trait(M, H - 30, R, H - 30, { couleur: "#cfd6de" }); d.texte(M, H - 19, o.pied || ("NexaCompta · " + titre), { taille: 7, couleur: GR }); d.texte(R, H - 19, "Page " + d.nbPages(), { taille: 7, couleur: GR, align: "droite" }); };
+    const page = () => { pied(); d.page(); y = 40; if (o.filigrane) d.texte(W / 2, H / 2, o.filigrane, { taille: 90, gras: true, couleur: "#f6dcdc", align: "centre" }); };
+    if (o.filigrane) d.texte(W / 2, H / 2, o.filigrane, { taille: 90, gras: true, couleur: "#f6dcdc", align: "centre" });
+    // en-tête : société à gauche, titre de l'état à droite
+    d.texte(M, y, o.societe || "", { taille: 13, gras: true, couleur: CB });
+    d.texte(R, y, titre, { taille: 13, gras: true, couleur: CT, align: "droite" }); y += 13;
+    for (const l of (o.societeLignes || []).filter(Boolean)) { d.texte(M, y, l, { taille: 7.5, couleur: GR }); y += 10; }
+    if (o.sous) { d.texte(R, y - (o.societeLignes || []).filter(Boolean).length * 10, o.sous, { taille: 8, couleur: GR, align: "droite" }); }
+    y += 4; d.trait(M, y, R, y, { couleur: CT, epaisseur: 1.4 }); y += 16;
+    const txt = n => (n.textContent || "").replace(/\s+/g, " ").trim();
+    const para = (s, t = 8.5, g = false, c) => { for (const l of d.couper(s, tw, t, g)) { if (y + t + 3 > BAS) page(); d.texte(M, y, l, { taille: t, gras: g, couleur: c }); y += t + 3.5; } };
+    const nombre = s => /^[-+(]?[\d\s\u202f\u00a0.,]+%?\)?$/.test(s) && /\d/.test(s);
+    const tableau = tb => {
+      const lignes = [...tb.querySelectorAll("tr")].filter(r => r.closest("table") === tb);
+      if (!lignes.length) return;
+      const grille = lignes.map(r => [...r.children].filter(c => /^T[DH]$/.test(c.tagName)).map(c => ({ t: txt(c), n: Math.max(1, +c.getAttribute("colspan") || 1), th: c.tagName === "TH", al: /\br\b/.test(c.className) || (c.tagName === "TD" && nombre(txt(c))) ? "d" : /\bc\b/.test(c.className) ? "c" : "", g: c.tagName === "TH" || /\b(tot|bold)\b/.test(r.className) || /font-weight:\s*(700|bold)/.test(r.getAttribute("style") || "") || !!c.querySelector("b,strong") && txt(c) === txt(c.querySelector("b,strong")) })));
+      const nc = Math.max(...grille.map(r => r.reduce((a, c) => a + c.n, 0)));
+      const taille = nc > 9 ? 6.8 : nc > 6 ? 7.4 : 8.2;
+      // largeur naturelle de chaque colonne (cellules simples), bornée, puis ramenée à la largeur de la page
+      const nat = Array(nc).fill(24);
+      for (const r of grille) { let i = 0; for (const c of r) { if (c.n === 1 && i < nc) nat[i] = Math.max(nat[i], Math.min(d.largeur(c.t, taille, c.g) + 8, tw * 0.45)); i += c.n; } }
+      const k = tw / nat.reduce((a, b) => a + b, 0); const ws = nat.map(w => w * k);
+      const entete = grille.filter((r, i) => r.length && r.every(c => c.th) && i < 3);
+      const dessiner = (r, fond) => {
+        const cells = []; let i = 0; for (const c of r) { const w = ws.slice(i, i + c.n).reduce((a, b) => a + b, 0); cells.push({ ...c, x: M + ws.slice(0, i).reduce((a, b) => a + b, 0), w, L: d.couper(c.t, w - 6, taille, c.g) }); i += c.n; }
+        const h = Math.max(1, ...cells.map(c => c.L.length)) * (taille + 2.6) + 5;
+        if (y + h > BAS) { page(); entete.forEach(e => dessiner(e, true)); }
+        if (fond) d.rect(M, y, tw, h, { fond: "#e7eff1" }); else if (r.some(c => c.g) && !r.every(c => c.th)) d.rect(M, y, tw, h, { fond: "#f2f5f7" });
+        for (const c of cells) c.L.forEach((l, j) => { const yy = y + taille + 1.5 + j * (taille + 2.6); const xx = c.al === "d" ? c.x + c.w - 3 : c.al === "c" ? c.x + c.w / 2 : c.x + 3; d.texte(xx, yy, l, { taille, gras: c.g, couleur: fond ? CB : undefined, align: c.al === "d" ? "droite" : c.al === "c" ? "centre" : undefined }); });
+        y += h; d.trait(M, y, R, y, { couleur: "#e3e8ee", epaisseur: 0.4 });
+      };
+      for (const [i, r] of grille.entries()) { if (!r.length) continue; dessiner(r, entete.includes(r)); }
+      y += 8;
+    };
+    const parcourir = n => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) { const t = c.textContent.replace(/\s+/g, " ").trim(); if (t) para(t); continue; }
+        if (c.nodeType !== 1) continue; const tag = c.tagName;
+        if (/^(STYLE|SCRIPT|SVG|IMG|BUTTON|INPUT|SELECT)$/.test(tag)) continue;
+        if (tag === "TABLE") { tableau(c); continue; }
+        if (/^H[1-4]$/.test(tag)) { const t = txt(c); if (!t) continue; const tt = { H1: 12.5, H2: 11, H3: 10, H4: 9.5 }[tag]; if (y + 40 > BAS) page(); y += 4; para(t, tt, true, CB); y += 2; continue; }
+        if (tag === "BR") { y += 4; continue; }
+        if (tag === "HR") { d.trait(M, y, R, y); y += 8; continue; }
+        const blocs = c.querySelector("table,h1,h2,h3,h4,p,div,li,tr");
+        if (blocs) { parcourir(c); if (/^(P|DIV|SECTION|UL|OL)$/.test(tag)) y += 2; continue; }
+        const t = txt(c); if (!t) continue;
+        const g = /^(B|STRONG)$/.test(tag) || /font-weight:\s*(700|bold)/.test(c.getAttribute("style") || "");
+        para((tag === "LI" ? "• " : "") + t, /\b(mut|sm)\b/.test(c.className) || tag === "SMALL" ? 7.8 : 8.5, g, /\bmut\b/.test(c.className) ? GR : undefined); y += 2;
+      }
+    };
+    const doc = new DOMParser().parseFromString(`<!doctype html><body>${corps}</body>`, "text/html");
+    parcourir(doc.body);
+    pied(); return d.blob();
+  };
+
+  root.PDF = { nouveau, document: document_, depuisHtml, largeur, W, H };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -750,7 +750,8 @@
     const date = o.date || E.today(), depot = sess.depot; const need = {}; lignes.forEach(l => { if (stocke(art(l.article, D))) need[l.article] = (need[l.article] || 0) + CM.qteStock(l); });
     for (const a in need) { controleSortie(D, a, depot, need[a], date); const dispo = CM.disponible(D, a, depot); if (dispo + 1e-9 < need[a]) throw new Error("« " + art(a, D).des + " » : " + E.fmt(dispo, 2) + " disponible(s) hors quantités réservées pour des commandes."); }
     const passage = !o.client; const tiers = passage ? CM.clientPassage().id : o.client;
-    const aib = E.num(o.aib || 0); if (aib) { if (passage) throw new Error("L'AIB ne s'applique qu'à un client identifié (avec ou sans IFU)."); if (!(aib > 0) || !E.tauxAIB(D).includes(aib)) throw new Error("Taux d'AIB non prévu par le paramétrage fiscal : " + aib + " %."); }
+    // AIB à la vente au comptoir (CGI) : 1 % client avec IFU, 5 % client sans IFU ; seulement pour un client identifié
+    const aib = E.num(o.aib || 0); if (aib) { if (passage) throw new Error("L'AIB se retient sur un client identifié : choisissez le client (ou « + Nouveau client ») avant d'appliquer l'AIB."); if (!(aib > 0) || !E.tauxAIB(D).includes(aib)) throw new Error("Taux d'AIB non prévu par le paramétrage fiscal : " + aib + " %."); }
     const tot = CM.totauxPanier(lignes, D, aib); const pay = (o.paiements || []).filter(p => E.num(p.montant) > 0).map(p => { const m = CM.moyen(p.mode, D); if (!m) throw new Error("Moyen de paiement inconnu : " + p.mode + "."); return { ...p, m }; });
     for (const p of pay) { if (p.ref && refPrise(p.m, p.ref)) throw new Error("La référence " + p.ref + " (" + p.m.lib + ") est déjà utilisée par un autre paiement."); }
     { const refs = pay.filter(p => p.ref).map(p => p.m.id + "|" + String(p.ref).trim().toLowerCase()); if (new Set(refs).size !== refs.length) throw new Error("La même référence de transaction est saisie deux fois."); }

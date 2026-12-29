@@ -726,7 +726,7 @@
     // 3.28 : bandeau (dossier, recherche, compte), barre de navigation arrondie (un menu = une liste déroulante de ses pages), page, barre d'état ;
     // téléphone : la même navigation s'ouvre par le bouton ☰
     U.$("#root").innerHTML = `<div class="app sage"><header>${APP.marque(false, "v" + APP.version)}<button class="burger" data-act="burger" title="Menu" aria-label="Ouvrir le menu">${U.ico("M4 6h16M4 12h16M4 18h16", 20)}</button><button class="dossier" data-act="dossiers" title="Changer de dossier">${U.ico("M3 7h7l2 2h9v11H3z", 16, "#64748b")}<div><small>Dossier</small><b id="hdNom"></b></div><span class="chev">▾</span></button>
-      <div class="exo" id="hdExo"></div><div class="search"><input id="gsearch" placeholder="Rechercher une pièce, un tiers, un compte, une facture…  (Ctrl+K)"></div>
+      <div class="exo" id="hdExo"></div><span class="grow"></span>
       <button class="sync" id="hdSync" data-act="sync"></button><div class="umenu"><button class="user" data-act="umenu" title="Mon compte"><div class="av" id="hdAv"></div><div><b id="hdUser"></b><small id="hdRole"></small></div><span class="chev">▾</span></button>
       <div class="udrop" id="udrop" hidden><div class="udh"><b id="udNom"></b><small id="udMail"></small></div>
       <button data-act="dossiers">${U.ico("M3 7h7l2 2h9v11H3z", 16)}<span>Changer de dossier</span></button>
@@ -740,7 +740,8 @@
       <footer class="statusbar" id="statusbar"></footer></div>`;
     APP.majEntete();
     U.$("#root").onclick = e => {
-      if (!e.target.closest("#menu .grp") && APP._grpOuvert && !APP.mobile()) APP.fermerMenus(); // clic hors de la liste déroulante : elle se ferme
+      if (!e.target.closest("#menu .grp") && APP._grpOuvert && !APP.mobile()) APP.fermerMenus();
+      const ed = e.target.closest("[data-edition]"); if (ed) return PAGES.ouvrirEdition(ed.dataset.edition); // clic hors de la liste déroulante : elle se ferme
       const rt = e.target.closest("[data-rubt]"); if (rt) { APP._rubs = APP._rubs || {}; const k = rt.dataset.rubt; APP._rubs[k] = !APP._rubs[k]; rt.closest(".rub").classList.toggle("open", APP._rubs[k]); return; }
       const gr = e.target.closest("[data-grp]"); if (gr) { APP._grpOuvert = APP._grpOuvert === gr.dataset.grp ? null : gr.dataset.grp; U.$$(".grp").forEach(el => el.classList.toggle("open", el.dataset.g === APP._grpOuvert)); return; }
       if (e.target.closest("[data-act=burger]")) { document.body.classList.toggle("menu-ouvert"); return; }
@@ -755,8 +756,7 @@
       if (b.dataset.act === "signaler") { PAGES._aidDe = location.hash.split("/").slice(0, 2).join("/"); if (PAGES._aid) PAGES._aid.charge = false; location.hash = "#/aid"; return; }
       if (b.dataset.act === "logout") APP.deconnecter();
     };
-    U.$("#gsearch").addEventListener("keydown", e => { if (e.key === "Enter") APP.rechercher(e.target.value); });
-    document.onkeydown = e => { if (e.key === "Escape" && APP._grpOuvert && !APP.mobile()) APP.fermerMenus(); if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); const g = U.$("#gsearch"); g && g.focus(); } };
+    document.onkeydown = e => { if (e.key === "Escape" && APP._grpOuvert && !APP.mobile()) APP.fermerMenus(); if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); const g = U.$("#page .fsearch, #page input[type=search], #page .pos-q"); g && (g.focus(), g.select && g.select()); } };
   };
   APP.majEntete = () => {
     const d = S.cur; if (!d || !U.$("#hdNom")) return;
@@ -780,6 +780,12 @@
     APP.majSync(); APP.majMenu(); APP.majBarreEtat();
   };
   // ---------- 3.28 : barre de navigation arrondie (listes déroulantes), barre d'état ----------
+  // pages d'états : leurs boutons Imprimer / PDF / Excel sont cachés (ils restent utilisés par Éditions en arrière-plan) ;
+  // pages de listes : seul l'export de la liste est caché ; les documents (facture, devis, bulletin…) gardent leur impression
+  APP.masquerSorties = k => { let el = document.getElementById("sorties-ed"); if (!el) { el = document.createElement("style"); el.id = "sorties-ed"; document.head.appendChild(el); }
+    const id = (!APP.peut || APP.peut("edt")) && window.PAGES && PAGES.EDITION_DE_PAGE && PAGES.EDITION_DE_PAGE[k]; const e = id && (PAGES.EDITIONS_PAGES || []).find(x => x.id === id);
+    const sel = !id ? "" : e && e.csv === "table" ? "#page [data-csv]" : "#page .sortie" + (k === "lia" ? ",#page [data-act=xlsx],#page [data-act=zip]" : "") + (k === "dec" ? ",#page [data-act=edix]" : "");
+    el.textContent = sel ? sel + "{display:none!important}" : ""; };
   APP.mobile = () => !!(window.matchMedia && window.matchMedia("(max-width:760px)").matches);
   APP.fermerMenus = () => { APP._grpOuvert = null; U.$$("#menu .grp").forEach(el => el.classList.remove("open")); };
   // état de la sauvegarde : dans le bandeau et dans la barre d'état
@@ -826,11 +832,15 @@
     if (!APP.peut(k)) { host.innerHTML = `<div class="card empty-big">Votre rôle (${U.esc(APP.role())}) ne donne pas accès à cette page.</div>`; return; }
     // chaque page repart d'une zone vierge : aucun gestionnaire d'événement d'une page précédente ne survit
     host.onclick = host.ondblclick = host.oninput = host.onchange = host.onkeydown = null;
+    APP.masquerSorties(k);
     try { p.render(host, parts.slice(1)); if (window.METIER) METIER.apresRendu(k, host); } catch (e) { console.error(e); host.innerHTML = `<div class="card empty-big">Erreur d'affichage : ${U.esc(e.message)}</div>`; }
     host.scrollTop = 0;
   };
   APP.refresh = () => { if (!S.cur) { if (APP._surLicence && U.$("#licpc")) APP.ecranLicence(); return; } APP.majEntete(); APP.route(); };
-  APP.entete = (titre, sous, droite = "") => `<div class="ph"><div><h1>${U.esc(titre)}</h1>${sous ? `<p>${sous}</p>` : ""}</div><div class="tbtns">${droite}</div></div>` + APP.avisBrouillons();
+  // 3.30 : sur une page d'états, les impressions et exports sont regroupés dans Éditions : un seul bouton y mène
+  APP.pageCourante = () => (location.hash.replace(/^#\/?/, "").split("/")[0] || "acc");
+  APP.lienEdition = () => { const id = (!APP.peut || APP.peut("edt")) && window.PAGES && PAGES.EDITION_DE_PAGE && PAGES.EDITION_DE_PAGE[APP.pageCourante()]; return id ? `<button class="b sec ed-lien" data-edition="${U.esc(id)}" title="Imprimer, enregistrer en PDF ou exporter : Comptabilité › Éditions">Imprimer · PDF · Excel</button>` : ""; };
+  APP.entete = (titre, sous, droite = "") => `<div class="ph"><div><h1>${U.esc(titre)}</h1>${sous ? `<p>${sous}</p>` : ""}</div><div class="tbtns">${droite}${APP.lienEdition()}</div></div>` + APP.avisBrouillons();
   // journaux, balance, états financiers et déclarations ne reprennent que les écritures validées : les brouillons de l'exercice
   // (saisies et écritures générées par les opérations) sont signalés, avec le lien pour les valider
   APP.PAGES_VALIDEES = ["jrn", "gl", "bal", "eta", "dec", "ait", "isc", "lia", "ldg", "pst", "cso"];
@@ -840,7 +850,14 @@
     const auto = B.filter(p => p.origine).length;
     return `<div class="banner warn avis-brouillons">${B.length} écriture(s) de l'exercice en brouillon${auto ? ", dont " + auto + " générée(s) par les opérations (factures, règlements, paie, espaces métier…)" : ""} : elles ne sont pas encore reprises ici. <a href="#/bro">Validez-les dans Comptabilité › Brouillons</a> pour qu'elles entrent dans la balance, les états financiers et les déclarations.</div>`;
   } catch (e) { return ""; } };
-  APP.action = async (fn) => { const t = S.cur ? { dossier: S.cur.id, le: Date.now() } : null; if (t) APP._attentes.add(t); try { const r = await fn(); return r; } catch (e) { console.error(e); U.toast(e.message, "err"); } finally { APP._attentes.delete(t); } };
+  // 3.32 : message d'erreur clair : une erreur technique est traduite en phrase qui dit quoi faire ; les messages du logiciel restent tels quels
+  APP.messageErreur = e => { const m = String((e && e.message) || e || "");
+    if (/Failed to fetch|NetworkError|Load failed|ERR_INTERNET|réseau indisponible/i.test(m)) return "Pas de connexion Internet : vos données restent enregistrées sur cet appareil. Réessayez quand le réseau revient.";
+    if (/QuotaExceeded|quota/i.test(m)) return "La mémoire de l'appareil est pleine : faites une sauvegarde (Paramètres › Société et licence), puis libérez de la place.";
+    if (/^(TypeError|ReferenceError|RangeError|SyntaxError)/.test((e && e.name) || "") || /Cannot read propert|is not a function|is not defined|undefined|null/.test(m))
+      return "Une erreur inattendue s'est produite. Vos données ne sont pas touchées. Réessayez ; si elle revient, utilisez Assistance › Signaler un problème (détail : " + m.slice(0, 120) + ").";
+    return m || "L'opération n'a pas abouti. Réessayez."; };
+  APP.action = async (fn) => { const t = S.cur ? { dossier: S.cur.id, le: Date.now() } : null; if (t) APP._attentes.add(t); try { const r = await fn(); return r; } catch (e) { console.error(e); U.toast(APP.messageErreur(e), "err"); } finally { APP._attentes.delete(t); } };
 
   // ---------- recherche globale ----------
   APP.rechercher = q => {

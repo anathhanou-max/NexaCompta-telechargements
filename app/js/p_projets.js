@@ -235,7 +235,7 @@
     const nom = ("Rapport_" + (doc.bailleur ? doc.bailleur.sigle : "bailleur") + "_" + code + "_" + d2).replace(/[^\w-]+/g, "_");
     await U.modal({ title: doc.titre, sub: (doc.bailleur ? doc.bailleur.nom + " · " : "") + "période du " + U.d(d1) + " au " + U.d(d2), w: 1100,
       html: (doc.bailleur ? `<div class="banner info">${U.esc(doc.bailleur.note)}${doc.bailleur.delai ? ` Échéance : ${U.d(E.addDays(d2, doc.bailleur.delai))}.` : ""}</div>` : "") + `<div class="rapb">${P.rapportBailleurHtml(doc)}</div>`,
-      btns: [["Fermer", "sec", "cancel"], ["Excel (format du bailleur)", "sec", "okx"], ["Imprimer / PDF", "pri", "ok"]],
+      btns: [["Fermer", "sec", "cancel"], ["Excel (format du bailleur)", "sec", "okx"], ["Imprimer le rapport", "pri", "ok"]],
       onSave: async (_v, act) => { if (act === "okx") await P.rapportBailleurXlsx(doc, nom); else U.imprimer(doc.titre + " · " + doc.projet.id, P.rapportBailleurHtml(doc), { paysage: true }); return false; } });
   };
 

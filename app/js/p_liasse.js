@@ -94,7 +94,7 @@
     const D = d(); const r = rec(D);
     host.innerHTML = A.entete("Liasse fiscale", "SYSCOHADA révisé · système normal · exercice clos le " + E.fdate(D.exoFin), "") + `<div class="card empty-big">Préparation de la liasse…</div>`;
     let gab; try { gab = await P.liasseGabarit(); } catch (e) { host.innerHTML = A.entete("Liasse fiscale", "", "") + `<div class="banner warn">${U.esc(e.message)}</div>`; return; }
-    if (S.cur !== D || location.hash.indexOf("#/lia") !== 0) return;
+    if (S.cur !== D || (location.hash.indexOf("#/lia") !== 0 && !host.classList.contains("edt-source"))) return; // préparée en arrière-plan par Éditions
     const R = L.calculer(D, r); const V = R.V;
     const ko = R.C.filter(c => !c.ok).length;
     const n1 = R.ctx.N1.dispo ? (R.ctx.N1.importe ? "balance N-1 importée" : "comptabilité de l'exercice précédent") : "absent";
@@ -103,7 +103,7 @@
     const appl = V._applicables || {};
     const menu = [...GROUPES, ["Notes annexes", notes], ["Tables", [["CODES", "Codes d'activités"]]]];
     host.innerHTML = A.entete("Liasse fiscale", "SYSCOHADA révisé · système normal · exercice clos le " + E.fdate(D.exoFin),
-      [U.btn("Modèle DGI (.xlsm)", "pri", "dgi") + U.btn("Remplir un fichier de la DGI", "sec", "dgimod"), U.btn("XML e-services", "pri", "dgixml"), U.btn("Liasse Excel simple", "sec", "xlsx"), U.btn("Dossier complet (.zip)", "sec", "zip"), U.btn("Imprimer / PDF", "sec", "pdf")].join("")) +
+      [U.btn("Modèle DGI (.xlsm)", "pri", "dgi") + U.btn("Remplir un fichier de la DGI", "sec", "dgimod"), U.btn("XML e-services", "pri", "dgixml"), U.btn("Liasse Excel simple", "sec", "xlsx"), U.btn("Dossier complet (.zip)", "sec", "zip"), U.btn("Imprimer la liasse", "sec", "pdf")].join("")) +
       `<div class="card form liabar"><div class="lia-src"><span><b>Exercice N :</b> ${U.esc(src)}</span><span><b>Exercice N-1 :</b> ${n1 === "absent" ? `<span class="neg">${n1}</span>` : U.esc(n1)}</span>
         <span class="grow"></span>${U.btn("Importer la balance N-1", "ghost sm", "impN1")}${r.source === "balance" ? U.btn("Revenir à la comptabilité", "ghost sm", "srcCompta") : U.btn("Utiliser une balance importée", "ghost sm", "impN")}${U.btn("Effacer les saisies", "ghost sm", "raz")}</div>
         ${!R.ctx.N1.dispo ? `<div class="banner info">L'exercice précédent n'est pas dans le logiciel : importez la balance N-1 (export de votre ancien logiciel) pour remplir les colonnes N-1, le tableau des flux de trésorerie et les mouvements des notes.</div>` : ""}</div>
@@ -289,6 +289,9 @@
     const feuilles = gab.sheets.filter(sh => { const code = sh.name.trim().replace("NOTES", "NOTE"); return !/^NOTE/.test(code) || appl[code] !== false || code === "NOTE 36"; });
     const css = `@page{size:A4 portrait;margin:8mm}@page pay{size:A4 landscape;margin:8mm}body{font-family:Arial,sans-serif;margin:0}.f{page-break-after:always;break-after:page}.f.p{page:pay}table.xls{border-collapse:collapse;table-layout:fixed}table.xls td{font-size:8px;padding:1px 2px;overflow:hidden;white-space:nowrap;vertical-align:middle}table.xls td.num{text-align:right}`;
     const corps = feuilles.map(sh => { const w = wb.sheets.find(x => x.name === sh.name); return `<div class="f${w.landscape ? " p" : ""}">${P.liasseHtml(gab, sh, R.V, { impression: true })}</div>`; }).join("");
+    // 3.30 : reprise par Éditions (aperçu) ou « Enregistrer en PDF »
+    if (U._capture && U._capture.print) return U._capture.print("Liasse fiscale", corps, { sous: "Exercice clos le " + E.fdate(D.exoFin) });
+    if (U._pdf && Date.now() - U._pdf < 180000) { U._pdf = 0; return U.enregistrerPdf("Liasse fiscale", corps, { sous: "Exercice clos le " + E.fdate(D.exoFin) }); }
     const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f);
     f.contentDocument.open(); f.contentDocument.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${U.esc(L.nomFichier(D, r))}</title><style>${css}</style></head><body>${corps}</body></html>`); f.contentDocument.close();
     setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); }, 400);

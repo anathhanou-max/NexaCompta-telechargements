@@ -15,6 +15,13 @@
   // o = options proposées : per (période), jrn (journal), plage (comptes de… à…), niveau (détail de la balance),
   // mvt (comptes mouvementés seulement), soldes (comptes non soldés seulement), tiers (clients / fournisseurs), au (date d'arrêté)
   ED.GROUPES = [
+    { t: "Comptabilité", base: "Livres légaux · AUDCIF art. 19 et 20 · CGI art. 480", etats: [
+      { id: "brouillard", t: "Brouillard", d: "Pièces en brouillon, pas encore validées : à contrôler avant validation.", o: ["per", "jrn"] },
+      { id: "journal", t: "Journal général", d: "Toutes les écritures validées, pièce par pièce, par journal.", o: ["per", "jrn"], paysage: true },
+      { id: "centralisateur", t: "Journal centralisateur", d: "Totaux de chaque journal, mois par mois : égaux au grand livre et à la balance.", o: ["per"] },
+      { id: "grandlivre", t: "Grand livre des comptes", d: "Écritures de chaque compte avec le solde progressif.", o: ["per", "plage", "soldes"], paysage: true },
+      { id: "balance", t: "Balance générale", d: "Soldes d'ouverture, mouvements et soldes de chaque compte, totaux par classe.", o: ["per", "plage", "niveau", "mvt"], paysage: true },
+      { id: "controle", t: "Vérification des équilibres et contrôles", d: "Contrôle avant clôture : équilibres, soldes anormaux, tiers manquants.", o: ["au"] } ] },
     { t: "Tiers", base: "Comptes 40 et 41 · lettrage", etats: [
       { id: "gltiers", t: "Grand livre des tiers", d: "Écritures de chaque client ou fournisseur, avec le lettrage et le solde.", o: ["per", "tiers", "soldes"], paysage: true },
       { id: "baltiers", t: "Balance des tiers", d: "Solde d'ouverture, mouvements et solde de chaque client ou fournisseur.", o: ["per", "tiers", "mvt"] },

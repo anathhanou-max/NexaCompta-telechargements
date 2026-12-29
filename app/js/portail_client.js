@@ -27,14 +27,17 @@
 
   // ---------- connexion ----------
   const connexion = (msg) => { $("#pt-compte").innerHTML = "";
-    $("#pt").innerHTML = `<div class="pt-carte" style="max-width:440px;margin:40px auto"><h1>Connexion</h1><p class="pt-mut">Entrez l'adresse e-mail que votre fournisseur a invitée. Vous recevez un code à 6 chiffres.</p>${msg ? `<div class="pt-err">${esc(msg)}</div>` : ""}
+    $("#pt").innerHTML = `<div class="pt-carte" style="max-width:440px;margin:40px auto"><h1>Connexion</h1><p class="pt-mut">Entrez l'adresse e-mail que votre fournisseur a invitée. Vous recevez un e-mail avec un <b>code à 6 chiffres</b> et un <b>lien</b> : saisissez le code ici, ou cliquez sur le lien, qui vous ramène ici déjà connecté.</p>${msg ? `<div class="pt-err">${esc(msg)}</div>` : ""}
       <label>Adresse e-mail</label><input id="em" type="email" autocomplete="email" value="${esc(S.email)}"><p style="margin-top:10px"><button class="pri" id="envoi">Recevoir un code</button></p>
       <div id="etape2" hidden><label>Code reçu par e-mail</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"><p style="margin-top:10px"><button class="pri" id="valid">Se connecter</button></p></div></div>`;
     $("#envoi").onclick = async () => { const em = $("#em").value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return connexion("Adresse e-mail invalide.");
       try { S.email = em; if (!window.PORTAIL_SIMU) await auth("otp?redirect_to=" + encodeURIComponent(location.origin + location.pathname), { email: em, create_user: true }); $("#etape2").hidden = false; $("#code").focus(); } catch (e) { connexion(e.message); } };
     $("#valid").onclick = async () => { const code = $("#code").value.replace(/\D/g, ""); try { if (window.PORTAIL_SIMU) session({ access_token: "simu", user: { email: S.email } }); else session(await auth("verify", { type: "email", email: S.email, token: code })); demarrer(); } catch (e) { connexion(e.message); } }; };
   // lien reçu par e-mail (#access_token=…)
-  const h = new URLSearchParams(location.hash.slice(1)); if (h.get("access_token")) { session({ access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_in: +h.get("expires_in") || 3600 });
+  const h = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+  // lien périmé ou déjà utilisé : message clair sur la page de connexion du portail
+  const errLien = h.get("error_description") || h.get("error"); if (errLien && !h.get("access_token")) { history.replaceState(null, "", location.pathname); S.jeton = null; garder(); setTimeout(() => connexion("Ce lien n'est plus valable (déjà utilisé ou expiré) : demandez un nouveau code ci-dessous."), 0); }
+  if (h.get("access_token")) { session({ access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_in: +h.get("expires_in") || 3600 });
     try { S.email = JSON.parse(atob(h.get("access_token").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email || S.email; garder(); } catch (e) {} history.replaceState(null, "", location.pathname); }
 
   const deconnexion = () => { S.jeton = null; S.refresh = ""; S.dossier = ""; garder(); connexion(); };

@@ -1015,6 +1015,32 @@
   };
   SC.nomSource = s => /CGI/.test(s) ? "CGI" : /SYCEBNL guide/.test(s) ? "Guide SYCEBNL" : /SYCEBNL/.test(s) ? "SYCEBNL" : /Fiches/.test(s) ? "Fiches de comptabilité approfondie" : /Inventaire/.test(s) ? "Manuel d'inventaire" : "SYSCOHADA";
   // écriture en brouillon d'une pièce analysée (pièce seule ou lot) : tiers créé si besoin, justificatif joint, régularisation, habitudes du tiers
+  // ---------- 3.31 : achat direct de marchandises par le scanner : les lignes entrent en stock ----------
+  const normA = x => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  // article du stock qui correspond à une ligne (code, code-barres ou mots de la désignation) ; "" si aucun
+  SC.articlePourLigne = (D, l) => {
+    const arts = Object.values(D.articles || {}).filter(x => x && !x._del && !x.service); if (!arts.length) return "";
+    const d = normA(l.des || l.designation); if (!d) return "";
+    const exact = arts.find(x => (x.code && d.split(" ").includes(normA(x.code))) || (x.codeBarres && d.includes(normA(x.codeBarres))) || normA(x.des) === d); if (exact) return exact.id;
+    const md = new Set(d.split(" ").filter(w => w.length > 2)); let best = "", sc = 0;
+    for (const x of arts) { const mx = normA(x.des).split(" ").filter(w => w.length > 2); if (!mx.length) continue; const n = mx.filter(w => md.has(w) || [...md].some(v => v.startsWith(w.slice(0, 5)) && w.length >= 5)).length; const r = n / mx.length; if (r > sc) { sc = r; best = x.id; } }
+    return sc >= 0.6 ? best : "";
+  };
+  // lignes de marchandises de la pièce et leur article (choisi, trouvé ou à créer)
+  SC.lignesStock = (D, a) => a.sens !== "achat" || a.typeDocument === "avoir" ? [] : (a.lignesDetail || []).map((l, i) => ({ l, i })).filter(({ l }) => SC.effCat(a, l.categorie) === "marchandises" && E.num(l.montant) && E.num(l.qte) > 0)
+    .map(({ l, i }) => ({ i, l, article: l.article === undefined ? SC.articlePourLigne(D, l) : l.article }));
+  // après l'écriture : entrée en stock de chaque ligne reliée à un article, au coût d'achat de la pièce (comptes 60 de marchandises), réparti au prorata
+  SC.entrerEnStock = (D, a, pc) => {
+    const S = window.STORE; const L = SC.lignesStock(D, a).filter(x => x.article); if (!L.length) return [];
+    const base = (pc.lignes || []).filter(l => /^60[12]/.test(String(l.compte))).reduce((x, l) => x + E.num(l.d) - E.num(l.c), 0);
+    const tot = SC.lignesStock(D, a).reduce((x, y) => x + Math.abs(E.num(y.l.montant)), 0) || 1; const out = []; let t = Date.now();
+    for (const x of L) { let id = x.article;
+      if (id === "+") { const nv = S.put("articles", { code: "ART-" + String(Object.keys(D.articles || {}).length + 1).padStart(4, "0"), des: String(x.l.des || "Article").slice(0, 120), unite: "pièce", cout: 0, prix: 0, seuil: 0, tva: "", cVente: "", cAchat: "", service: false }); id = nv.id; }
+      const art = D.articles[id]; if (!art) continue; const q = E.num(x.l.qte) * (E.conversionAchat ? E.conversionAchat(art) || 1 : 1);
+      const cout = E.round((base > 0 ? base * Math.abs(E.num(x.l.montant)) / tot : Math.abs(E.num(x.l.montant))) / q, 6);
+      out.push(S.put("mouvements", { date: a.date, article: id, type: "Entrée", qte: q, cout, ref: a.numero || pc.num, origine: pc.id, scan: true, _t: t++ })); }
+    return out;
+  };
   SC.creerEcriture = async (D, a, pr0, o = {}) => {
     const S = window.STORE; let pr = pr0 || SC.proposer(D, a); if (!pr.lignes.length) throw new Error("Aucune écriture à créer.");
     if (SC.avecTiers(a) && !SC.trouverTiers(D, a)) { if (!a.tiersNom) throw new Error("Indiquez le nom du " + (SC.estClient(a) ? "client" : "fournisseur") + " : il sera créé avec l'écriture."); SC.creerTiers(D, a.tiersNom, a.tiersIfu, SC.estClient(a)); pr = SC.proposer(D, a); }
@@ -1024,6 +1050,7 @@
     if ((pr.verif || []).some(x => x[0] === "ko")) throw new Error("Corrigez d'abord les points en rouge du contrôle de l'écriture.");
     S.assurerComptes(pr.lignes.map(l => l.compte));
     const pc = S.enregistrerPiece({ jrn: pr.jrn, date: a.date, lib: pr.lib, ref: a.numero || "", lignes: pr.lignes, scan: { mecef: a.codeMecef || "", nim: a.nim || "", compteurs: a.compteurs || "", existenceDGI: (a.mecefVerif || {}).statut || "", sources: a.traces || [], lignes: (a.lignesDetail || []).slice(0, 200), derogations: a.derogations || null, textes: (pr.textes || []).map(r => r.source + " " + r.ref + " : " + r.objet).slice(0, 12), source: pr.source || "moteur", pages: a.nbPages || 1 } }, "brouillon");
+    try { const mv = SC.entrerEnStock(D, a, pc); if (mv.length) pc.stock = mv.length; } catch (x) { console.error(x); }
     if (o.apercu || a.image) { try { await S.joindreJustif(pc.id, a.image || o.apercu, { nom: o.nom || "pièce scannée", type: "image/jpeg", le: new Date().toISOString(), pages: a.nbPages || 1 }); } catch (x) {} }
     let rg = null; if (pr.regul && a.regulCloture !== false) { S.assurerComptes(pr.regul.lignes.map(l => l.compte)); rg = S.enregistrerPiece({ jrn: E.jrnDefaut(D, "od"), date: pr.regul.date, lib: "Charges constatées d'avance · " + pr.lib, ref: a.numero || "", lignes: pr.regul.lignes.map(l => ({ ...l, lib: "CCA · " + pr.lib })) }, "brouillon"); }
     const tid = SC.trouverTiers(D, a); const t = tid && (D.tiers || {})[tid];
@@ -1183,8 +1210,9 @@
         <div class="actions" style="flex-wrap:wrap">${derog && !A.lectureSeule() ? U.btn(derog, "sec", "derog") : ""}${code && a.nim && D.pays === "BJ" && (a.mecefVerif || {}).statut !== "existe" ? U.btn("Vérifier à la DGI", "sec", "verifier") : ""}${code && D.pays === "BJ" ? `<a class="btn ghost" href="https://sygmef.impots.bj/verification" target="_blank" rel="noopener">Vérifier sur le site de la DGI</a>` : ""}</div></div>` : "";
       const cats = Object.entries(SC.CAT).map(([k, v]) => ({ v: k, t: v.l })); const vd = a.vendeur || {}, cl = a.client || {};
       const natures = Object.entries(SC.CAT).map(([k, v]) => `<option value="${k}">${U.esc(v.l)}</option>`).join("");
+      const stockL = SC.lignesStock(D, a); const artsOpt = stockL.length ? Object.values(D.articles || {}).filter(x => x && !x._del && !x.service).sort((x, y) => String(x.des).localeCompare(String(y.des), "fr")) : [];
       const detail = (a.lignesDetail || []).length && ["achat", "immo", "banque"].includes(a.sens) ? `<div class="card" style="margin-top:14px"><div class="ch">Lignes de la pièce : nature de chacune</div><p class="mut sm">Chaque ligne va dans le compte de sa nature ; l'écriture regroupe par compte. Corrigez une nature si besoin.</p>
-        <table class="t scan-lignes"><thead><tr><th>Désignation</th><th class="r">Qté</th><th class="r">Montant</th><th>Gr.</th><th>Nature</th></tr></thead><tbody>${a.lignesDetail.map((l, i) => `<tr><td>${U.esc(l.des)}</td><td class="r">${U.mz(l.qte)}</td><td class="r">${U.mz(l.montant)}</td><td>${U.esc(l.groupe || "")}</td><td><select name="lc_${i}">${natures.replace(`value="${SC.effCat(a, l.categorie)}"`, `value="${SC.effCat(a, l.categorie)}" selected`)}</select></td></tr>`).join("")}</tbody></table></div>` : "";
+        <table class="t scan-lignes"><thead><tr><th>Désignation</th><th class="r">Qté</th><th class="r">Montant</th><th>Gr.</th><th>Nature</th>${stockL.length ? "<th>Article du stock</th>" : ""}</tr></thead><tbody>${a.lignesDetail.map((l, i) => { const sl = stockL.find(x => x.i === i); return `<tr><td>${U.esc(l.des)}</td><td class="r">${U.mz(l.qte)}</td><td class="r">${U.mz(l.montant)}</td><td>${U.esc(l.groupe || "")}</td><td><select name="lc_${i}">${natures.replace(`value="${SC.effCat(a, l.categorie)}"`, `value="${SC.effCat(a, l.categorie)}" selected`)}</select></td>${stockL.length ? `<td>${sl ? `<select name="la_${i}" aria-label="Article du stock"><option value="">— pas d'entrée en stock —</option><option value="+" ${sl.article === "+" ? "selected" : ""}>+ Créer l'article « ${U.esc(String(l.des || "").slice(0, 40))} »</option>${artsOpt.map(x => `<option value="${U.esc(x.id)}" ${x.id === sl.article ? "selected" : ""}>${U.esc(x.des)}${x.code ? " · " + U.esc(x.code) : ""}</option>`).join("")}</select>` : ""}</td>` : ""}</tr>`; }).join("")}</tbody></table>${stockL.length ? `<p class="mut sm">Achat de marchandises : à la création de l'écriture, chaque ligne reliée à un article <b>entre en stock</b> au coût d'achat de la pièce.</p>` : ""}</div>` : "";
       const quest = (pr.questions || []).length && !bloque ? `<div class="card" style="margin-bottom:14px"><div class="ch">À trancher</div><ul class="scan-ctl">${pr.questions.map(x => `<li class="warn"><span>?</span>${U.esc(x)}</li>`).join("")}</ul><p class="mut sm">Répondez en corrigeant la nature des lignes ou les champs ci-dessous${a._lecture ? ", ou en l'écrivant ici : NexaCompta reprend l'écriture avec votre précision, sans relire la photo (quelques secondes)." : "."}</p>
         ${a._lecture && !A.lectureSeule() ? `<div class="fg">${U.field({ k: "precisionIA", l: "Votre précision", v: a.precision || "", w: "full" })}</div><div class="actions">${U.btn("Relancer avec cette précision", "sec", "preciser")}</div>` : ""}</div>` : "";
       const achat = ["achat", "immo", "banque"].includes(a.sens); const dz = a.douane || {}; const etr = a.devise && D.devise && a.devise !== D.devise;
@@ -1237,6 +1265,7 @@
       if (["vNom", "vIfu", "cNom", "cIfu"].includes(k)) { a.vendeur = { nom: v.vNom || "", ifu: chiffres(v.vIfu) }; a.client = { nom: v.cNom || "", ifu: chiffres(v.cIfu) }; if (k === "vIfu") a.qrIfu = a.qrIfu && chiffres(v.vIfu) === chiffres(a.qrIfu) ? a.qrIfu : a.qrIfu; SC.appliquerRole(D, a); }
       if (["codeMecef", "nim"].includes(k)) a.mecefVerif = null;
       if (/^lc_\d+$/.test(k)) { const l = (a.lignesDetail || [])[+k.slice(3)]; if (l) l.categorie = e.target.value; return dessiner(); }
+      if (/^la_\d+$/.test(k)) { const l = (a.lignesDetail || [])[+k.slice(3)]; if (l) l.article = e.target.value; return; }
       if ("typeDocument" in v) a.typeDocument = v.typeDocument || (["avoir", "recu_avance"].includes(a.typeDocument) ? "facture" : a.typeDocument);
       if ("escompte" in v) a.escompte = n(v.escompte); if ("consignes" in v) a.consignes = n(v.consignes); if ("avoirNature" in v) a.avoirNature = v.avoirNature || null;
       if ("acompteVente" in v) a.acompteDeduit = n(v.acompteVente); if ("export" in v) a.export = v.export === "1" || null;
@@ -1276,7 +1305,7 @@
       if (act === "verifier") { if (!navigator.onLine) throw new Error("Pas de connexion Internet : la vérification se fera une fois en ligne."); await SC.verifierExistence(D, a); if ((a.mecefVerif || {}).statut === "hors_ligne") throw new Error("Connectez-vous à votre compte en ligne pour vérifier la facture."); U.toast({ existe: "Facture trouvée à la DGI.", introuvable: "La DGI ne trouve pas cette facture.", indetermine: "Réponse de la DGI non concluante : vérifiez sur son site." }[(a.mecefVerif || {}).statut] || "Vérification faite."); return dessiner(); }
       if (act === "creer") {
         const { pc, rg, pr } = await SC.creerEcriture(D, a, st.prop, { apercu: st.apercu, nom: st.nomFichier }); st.prop = pr;
-        U.toast("Brouillon " + pc.num + " créé" + (rg ? " (et régularisation " + rg.num + ")" : "") + ". Contrôlez-le puis validez-le.");
+        U.toast("Brouillon " + pc.num + " créé" + (rg ? " (et régularisation " + rg.num + ")" : "") + (pc.stock ? " · " + pc.stock + " article(s) entré(s) en stock" : "") + ". Contrôlez-le puis validez-le.");
         st.edition = false; st.crees = (st.crees || []).concat(pc.num);
         if ((a.autresPieces || []).length) { const suite = await SC.autrePiece(D, a, 0); suite.autresPieces = a.autresPieces.slice(1); st.analyse = suite; U.toast("Brouillon " + pc.num + " créé. Pièce suivante de la même photo."); return SC.resultat(h, D); }
         if (st.lot && st.lotIndex != null) { const it = st.lot[st.lotIndex]; if (it) { it.statut = "cree"; it.num = pc.num; } return st.lotSuivant ? st.lotSuivant(true) : null; }

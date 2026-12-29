@@ -443,6 +443,7 @@
   };
   E.facStatut = (d, f) => {
     if (f.nature === "DV") return f.statut || "Brouillon";
+    if (f.statut === "Validée") return "Validée"; // 3.31 : enregistrée et validée, pas encore comptabilisée
     if (f.statut !== "Comptabilisée") return "Brouillon";
     const t = E.facTotaux(d, f).net, p = E.facPaye(d, f);
     if (p >= t - 0.005) return "Payée";

@@ -37,17 +37,14 @@
       if (f.nature === "DV") { if (f.statut === "Brouillon" && !f.portailProforma) return; const x = capture(() => P.facImprimer(f)); if (x) out.push({ type: "Proforma", num: f.num, date: f.date, montant: E.facTotaux(D, f).net, ref: f.num, html: page(D, "Proforma " + f.num, x.h) }); return; }
       if (!["FAC", "AV"].includes(f.nature) || !visibleFacture(D, f)) return;
       const x = capture(() => P.facImprimer(f)); const cm = factureCommande(D, f);
-      if (x) out.push({ type: f.nature === "AV" ? "Avoir" : "Facture", num: f.num, date: f.date, montant: E.facTotaux(D, f).net, ref: cm.ref || f.num, commande: cm.id || "", html: page(D, (f.nature === "AV" ? "Avoir " : "Facture ") + f.num, x.h),
-        ...(f.nature === "FAC" ? { infos: { echeance: f.echeance || "", reste: Math.max(0, E.facReste(D, f)), normalisee: !!(window.EMECEF && EMECEF.normalisee && EMECEF.normalisee(f)) } } : {}) });
+      if (x) out.push({ type: f.nature === "AV" ? "Avoir" : "Facture", num: f.num, date: f.date, montant: E.facTotaux(D, f).net, ref: cm.ref || f.num, commande: cm.id || "", html: page(D, (f.nature === "AV" ? "Avoir " : "Facture ") + f.num, x.h) });
     });
     if (CM) CM.docs("BL", D).filter(b => b.tiers === tiersId && !["Brouillon", "Annulée"].includes(b.statut)).forEach(b => {
-      const x = capture(() => P.cmImprimer ? P.cmImprimer(b) : null); if (x) out.push({ type: "Bon de livraison", num: b.num, date: b.date, ref: (b.source && b.source.num) || b.num, commande: ccPortail(D, b) || "", html: page(D, "Bon de livraison " + b.num, x.h),
-        infos: { lignes: (b.lignes || []).filter(l => E.num(l.qte)).slice(0, 200).map(l => ({ des: l.des || ((D.articles || {})[l.article] || {}).des || "", qte: E.num(l.qte), unite: l.unite || l.uv || ((D.articles || {})[l.article] || {}).unite || "" })) } }); });
+      const x = capture(() => P.cmImprimer ? P.cmImprimer(b) : null); if (x) out.push({ type: "Bon de livraison", num: b.num, date: b.date, ref: (b.source && b.source.num) || b.num, commande: ccPortail(D, b) || "", html: page(D, "Bon de livraison " + b.num, x.h) }); });
     Object.values(D.reglements || {}).filter(r => r && !r._del && r.tiers === tiersId && r.sens === "Encaissement").forEach(r => {
       const n = PO.numRecu(r); out.push({ type: "Reçu", num: n, date: r.date, montant: E.num(r.montant), ref: (D.factures[r.facture] || {}).num || "", html: page(D, "Reçu de paiement " + n, htmlRecu(D, t, r)) }); });
     const au = E.today(); const R = PO.releve(D, tiersId, au);
-    if (R.lignes.length) out.push({ type: "Relevé de compte", num: "REL-" + au.slice(0, 7), date: au, montant: R.solde, ref: "", html: page(D, "Relevé de compte · " + (t.nom || ""), htmlReleve(D, t, R, au)),
-      infos: { lignes: R.lignes.slice(-300).map(x => ({ date: x.date, lib: x.lib, debit: x.debit, credit: x.credit, solde: x.solde, ech: x.ech || "" })), du: R.du, paye: R.paye } });
+    if (R.lignes.length) out.push({ type: "Relevé de compte", num: "REL-" + au.slice(0, 7), date: au, montant: R.solde, ref: "", html: page(D, "Relevé de compte · " + (t.nom || ""), htmlReleve(D, t, R, au)) });
     return out;
   };
 
@@ -62,7 +59,7 @@
       try {
         const clients = (await PO.rpc("nexa_portail_clients", { p_dossier: D.id })) || []; const cache = o.force ? {} : lireCache(D); const neuf = { ...lireCache(D) };
         for (const c of clients) { const tid = c.tiers || c.tiers_id; if (!c || c.actif === false || !tid || !D.tiers[tid]) continue;
-          const docs = PO.docsDuClient(tid, D).map(x => ({ ...x, _e: empreinte(x.type + x.num + (x.montant || "") + JSON.stringify(x.infos || {}) + x.html) }));
+          const docs = PO.docsDuClient(tid, D).map(x => ({ ...x, _e: empreinte(x.type + x.num + (x.montant || "") + x.html) }));
           const aEnvoyer = docs.filter(x => cache[c.email + "|" + x.type + "|" + x.num] !== x._e);
           for (let i = 0; i < aEnvoyer.length; i += 20) { const lot = aEnvoyer.slice(i, i + 20);
             await PO.rpc("nexa_portail_docs_publier", { p_dossier: D.id, p_email: c.email, p_docs: lot.map(({ _e, ...x }) => x) });

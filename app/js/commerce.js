@@ -11,7 +11,7 @@
   const CM = window.COMMERCE = {};
   const PRINC = "PRINC";
   const PREFIXE = { DA: "DA-", DP: "DP-", CF: "CF-", BR: "BR-", CC: "CC-", BL: "BL-", TR: "TR-", SC: "CS-", IN: "INV-", PA: "PA-", MC: "MC-", PR: "PR-", CI: "CI-" };
-  CM.NOMS = { DA: "Demande d'achat", DP: "Demande de prix", CF: "Commande fournisseur", BR: "Bon de réception", CC: "Commande client", BL: "Bon de livraison", TR: "Transfert", SC: "Session de caisse", IN: "Inventaire", PA: "Panier en attente", MC: "Mouvement de caisse", PR: "Bon de préparation", CI: "Campagne d'inventaire" };
+  CM.NOMS = { DA: "Demande d'achat", DP: "Demande de prix", CF: "Commande fournisseur", BR: "Bon de réception", CC: "Commande client", BL: "Bon de livraison", TR: "Transfert", SC: "Session de comptoir", IN: "Inventaire", PA: "Panier en attente", MC: "Mouvement de caisse", PR: "Bon de préparation", CI: "Campagne d'inventaire" };
   const D0 = () => S.cur;
   const utilisateur = () => (S.session && S.session.email) || "local";
   const docs = (D = D0()) => Object.values(D.commerce || {}).filter(x => x && !x._del);
@@ -676,7 +676,7 @@
     return sauver({ ...CM.doc(mc.id), statut: "Autorisé", piece: pc.id, autorisePar: utilisateur(), autoriseLe: Date.now() }, "Autorisation et comptabilisation", pc.num); };
   // SYSCOHADA : 4452 TVA récupérable sur achats (comptes 60), 4454 sur services extérieurs (61 à 63)
   CM.compteTVADeductible = (D = D0(), charge = "") => { const pref = /^6[1-3]/.test(String(charge)) ? ["4454", "4452", "445"] : ["4452", "445"]; for (const c of pref) if (E.compte(D, c)) return c; return pref[0]; };
-  CM.mouvementCaisse = (o = {}) => { const D = S.cur; const sess = CM.doc(o.session); if (!sess || sess.type !== "SC" || sess.statut !== "Ouverte") throw new Error("La caisse n'est pas ouverte.");
+  CM.mouvementCaisse = (o = {}) => { const D = S.cur; const sess = CM.doc(o.session); if (!sess || sess.type !== "SC" || sess.statut !== "Ouverte") throw new Error("Aucune session de comptoir ouverte.");
     if (!CM.NATURES_MC[o.nature]) throw new Error("Nature du mouvement inconnue."); const m = E.round(E.num(o.montant), E.dec(D)); if (!(m > 0)) throw new Error("Montant invalide.");
     if (!String(o.motif || "").trim()) throw new Error("Indiquez le motif du mouvement de caisse.");
     const virement = E.compte(D, "585") || E.parentConnu(D, "585") ? "585" : E.compte(D, "58") ? "58" : "585";
@@ -712,7 +712,7 @@
     return mode === "Espèces" ? pick(p.especes, /^57/) : mode === "Mobile Money" ? pick(p.mobile, /^55|^585|^58/) || pick(p.banque, /^52/) : pick(p.banque, /^52/); };
   CM.clientPassage = () => window.METIER.tiers("COMPTOIR", "Client de passage", { parent: E.compte(S.cur, "41111") ? "41111" : undefined });
   CM.sessionOuverte = (D = D0()) => CM.docs("SC", D).find(x => x.statut === "Ouverte" && x.caissier === utilisateur()) || null;
-  CM.ouvrirCaisse = (o = {}) => { if (CM.sessionOuverte()) throw new Error("Une caisse est déjà ouverte pour vous : fermez-la d'abord.");
+  CM.ouvrirCaisse = (o = {}) => { if (CM.sessionOuverte()) throw new Error("Vous avez déjà une session de comptoir ouverte : fermez-la d'abord.");
     const dep = o.depot || (CM.depotsAutorises()[0] || {}).id || CM.depotDefaut(); verifDepot(dep);
     if (!CM.depotsAutorises().some(x => x.id === dep)) throw new Error("Vous n'êtes pas affecté au magasin « " + CM.nomDepot(dep) + " ».");
     let caisse = "";
@@ -736,7 +736,7 @@
   // vente au comptoir : une seule facture, normalisée (si demandé) puis comptabilisée, puis encaissée ; jamais deux fois
   CM.vendre = async (o) => {
     if (!CM.peutEncaisser()) throw new Error("Votre rôle (" + role() + ") ne permet pas d'encaisser : envoyez le panier à la caisse.");
-    const D = S.cur; const sess = CM.doc(o.session); if (!sess || sess.type !== "SC" || sess.statut !== "Ouverte") throw new Error("Ouvrez la caisse avant de vendre.");
+    const D = S.cur; const sess = CM.doc(o.session); if (!sess || sess.type !== "SC" || sess.statut !== "Ouverte") throw new Error("Ouvrez une session de comptoir avant de vendre.");
     if (o.posId) { const ex = Object.values(D.factures).find(f => f && !f._del && f.pos === o.posId); if (ex) return { facture: ex, deja: true }; }
     // lignes complétées depuis l'article (prix, TVA) avant tout calcul : le total contrôlé est celui de la facture
     // coefficient de l'unité toujours relu sur la fiche article (jamais celui envoyé par l'écran) ; prix du tarif du client si non saisi

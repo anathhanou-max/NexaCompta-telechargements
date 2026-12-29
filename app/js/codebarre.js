@@ -68,5 +68,31 @@
         const tour = () => { if (!actif || !document.body.contains(v)) return; if (v.videoWidth) { const w = Math.min(960, v.videoWidth); c.width = w; c.height = Math.round(v.videoHeight * w / v.videoWidth); x.drawImage(v, 0, 0, c.width, c.height); lu = C.decoder(x.getImageData(0, 0, c.width, c.height)); if (lu) { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} return fermer(lu); } if (Date.now() - t0 > 12000) md.querySelector("#cbetat").textContent = "Toujours rien : rapprochez-vous, évitez les reflets, ou saisissez le code à la main."; } setTimeout(tour, 120); }; tour(); } });
     actif = false; flux.getTracks().forEach(t => t.stop()); return lu;
   };
+  // 3.39 : informations d'un article depuis son code EAN : pays d'enregistrement (préfixe GS1, sans connexion)
+  // puis, en ligne, les bases ouvertes Open Food Facts, Open Beauty Facts, Open Pet Food Facts et Open Products Facts (gratuites, sans clé)
+  const GS1 = [[0, 139, "États-Unis ou Canada"], [300, 379, "France"], [380, 380, "Bulgarie"], [383, 383, "Slovénie"], [385, 385, "Croatie"], [400, 440, "Allemagne"], [450, 459, "Japon"], [460, 469, "Russie"], [471, 471, "Taïwan"], [474, 474, "Estonie"], [475, 475, "Lettonie"], [477, 477, "Lituanie"], [480, 480, "Philippines"], [489, 489, "Hong Kong"], [490, 499, "Japon"],
+    [500, 509, "Royaume-Uni"], [520, 521, "Grèce"], [528, 528, "Liban"], [529, 529, "Chypre"], [535, 535, "Malte"], [539, 539, "Irlande"], [540, 549, "Belgique ou Luxembourg"], [560, 560, "Portugal"], [569, 569, "Islande"], [570, 579, "Danemark"], [590, 590, "Pologne"], [594, 594, "Roumanie"], [599, 599, "Hongrie"],
+    [600, 601, "Afrique du Sud"], [603, 603, "Ghana"], [604, 604, "Sénégal"], [608, 608, "Bahreïn"], [609, 609, "Maurice"], [611, 611, "Maroc"], [613, 613, "Algérie"], [615, 615, "Nigeria"], [616, 616, "Kenya"], [617, 617, "Cameroun"], [618, 618, "Côte d'Ivoire"], [619, 619, "Tunisie"], [620, 620, "Tanzanie"], [621, 621, "Syrie"], [622, 622, "Égypte"], [624, 624, "Libye"], [625, 625, "Jordanie"], [626, 626, "Iran"], [627, 627, "Koweït"], [628, 628, "Arabie saoudite"], [629, 629, "Émirats arabes unis"],
+    [640, 649, "Finlande"], [690, 699, "Chine"], [700, 709, "Norvège"], [729, 729, "Israël"], [730, 739, "Suède"], [750, 750, "Mexique"], [754, 755, "Canada"], [760, 769, "Suisse"], [770, 771, "Colombie"], [773, 773, "Uruguay"], [775, 775, "Pérou"], [778, 779, "Argentine"], [780, 780, "Chili"], [789, 790, "Brésil"],
+    [800, 839, "Italie"], [840, 849, "Espagne"], [850, 850, "Cuba"], [858, 858, "Slovaquie"], [859, 859, "Tchéquie"], [860, 860, "Serbie"], [867, 867, "Corée du Nord"], [868, 869, "Turquie"], [870, 879, "Pays-Bas"], [880, 880, "Corée du Sud"], [885, 885, "Thaïlande"], [888, 888, "Singapour"], [890, 890, "Inde"], [893, 893, "Viêt Nam"], [896, 896, "Pakistan"], [899, 899, "Indonésie"],
+    [900, 919, "Autriche"], [930, 939, "Australie"], [940, 949, "Nouvelle-Zélande"], [955, 955, "Malaisie"], [958, 958, "Macao"]];
+  C.paysGS1 = code => { const c = C.normal(code); if (!/^\d{8}$|^\d{12,13}$/.test(c)) return ""; const n = +(c.length === 12 ? "0" + c : c).slice(0, 3); if (c.length === 8) return ""; if (n >= 200 && n <= 299) return "code interne du magasin"; if (n === 977 || n === 978 || n === 979) return n === 977 ? "périodique (ISSN)" : "livre (ISBN)"; const x = GS1.find(g => n >= g[0] && n <= g[1]); return x ? x[2] : ""; };
+  const BASES = [["Open Food Facts", "https://world.openfoodfacts.org"], ["Open Beauty Facts", "https://world.openbeautyfacts.org"], ["Open Pet Food Facts", "https://world.openpetfoodfacts.org"], ["Open Products Facts", "https://world.openproductsfacts.org"]];
+  const propre = t => String(t || "").replace(/\s+/g, " ").trim();
+  const cat = p => { const t = (p.categories_tags_fr || p.categories_tags || []).map(x => String(x).replace(/^[a-z]{2}:/, "").replace(/-/g, " ")); const c = t.length ? t[t.length - 1] : propre(String(p.categories || "").split(",").pop()); return c ? c.charAt(0).toUpperCase() + c.slice(1) : ""; };
+  C.infos = async (code, o = {}) => { const c = C.normal(code); const res = { code: c, pays: C.paysGS1(c), trouve: false };
+    if (!/^\d{8}$|^\d{12,14}$/.test(c) || (typeof navigator !== "undefined" && navigator.onLine === false)) return { ...res, horsLigne: typeof navigator !== "undefined" && navigator.onLine === false };
+    const f = o.fetch || (typeof fetch !== "undefined" ? fetch : null); if (!f) return res;
+    for (const [nom, base] of BASES) {
+      try { const ctl = typeof AbortController !== "undefined" ? new AbortController() : null; const t = ctl && setTimeout(() => ctl.abort(), o.delai || 6000);
+        const r = await f(base + "/api/v2/product/" + encodeURIComponent(c) + ".json?fields=product_name,product_name_fr,generic_name_fr,brands,quantity,categories,categories_tags_fr,categories_tags,image_front_small_url,countries", ctl ? { signal: ctl.signal } : {});
+        if (t) clearTimeout(t); if (!r.ok) continue; const j = await r.json(); if (!j || j.status !== 1 || !j.product) continue; const p = j.product;
+        const nomP = propre(p.product_name_fr || p.product_name || p.generic_name_fr); if (!nomP) continue;
+        const marque = propre(String(p.brands || "").split(",")[0]), qte = propre(p.quantity);
+        const des = [nomP, marque && !nomP.toLowerCase().includes(marque.toLowerCase()) ? marque : "", qte].filter(Boolean).join(" ");
+        return { ...res, trouve: true, source: nom, nom: nomP, marque, quantite: qte, des, categorie: cat(p), image: /^https:\/\//.test(p.image_front_small_url || "") ? p.image_front_small_url : "" };
+      } catch (e) { if (e && e.name !== "AbortError" && /fetch|network/i.test(e.message || "")) return { ...res, erreurReseau: true }; }
+    }
+    return res; };
   window.CODEBARRE = C; if (typeof module !== "undefined") module.exports = C;
 })();

@@ -27,7 +27,7 @@
       ["#", "États et contrôles"], ["eta", "États financiers"], ["eqv", "Vérification des équilibres"], ["cso", "Consolidation"],
       ["#", "Fin d'exercice"], ["ran", "Reports à nouveau"], ["clo", "Clôture"], ["rev", "Révision et questions"],
       ["#", "Modules spécialisés"], ["pai", "Paie"], ["imm", "Immobilisations"], ["ana", "Comptabilité analytique"], ["bud", "Budget annuel"]]],
-    ["gven", "Ventes", I.com, [["pos", "Caisse"], ["cse", "Sessions de caisse"], ["vnn", "Ventes à normaliser"], ["ven", "Factures de vente"], ["vcc", "Commandes clients"], ["pcl", "Portail clients"], ["ctd", "Tableau de bord commercial"], ["tkt", "Anciens tickets de caisse"], ["cmd", "Anciennes commandes et acomptes"]]],
+    ["gven", "Ventes", I.com, [["pos", "Vente au comptoir"], ["cse", "Sessions de comptoir"], ["vnn", "Ventes à normaliser"], ["ven", "Factures de vente"], ["vcc", "Commandes clients"], ["pcl", "Portail clients"], ["ctd", "Tableau de bord commercial"], ["tkt", "Anciens tickets de caisse"], ["cmd", "Anciennes commandes et acomptes"]]],
     ["gach", "Achats", I.ach, [["acf", "Commandes fournisseurs"], ["ach", "Factures fournisseurs"]]],
     ["gmag", "Magasin", I.mag, [["stk", "Articles et stock"], ["mag", "Magasins et transferts"], ["inv", "Inventaires"]]],
     ["tre", "Trésorerie", I.tre, [["reg", "Règlements"], ["bnq", "Banque et rapprochement"]]],
@@ -74,14 +74,26 @@
   // pages de la 3.26 : mêmes droits que la page dont elles viennent ; anciens tickets visibles seulement s'il y en a
   const ALIAS = { cli: "tie", frn: "tie", inv: "stk", pcl: "vcc", vnn: "cse" };
   const ancien = type => !!(S.cur && Object.values(S.cur.opsmetier || {}).some(o => o && !o._del && o.type === type));
-  APP.peut = page => { if ((page === "tkt" || page === "cmd") && !(window.PAGES && PAGES[page] && ancien(page))) return false; if (ALIAS[page]) page = ALIAS[page]; if (page === "aid" || page === "tel" || page === "dgi") return true; if (window.CABINET && CABINET.PAGES.includes(page)) return CABINET.membre(); if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; if (window.COMMERCE && S.cur && !COMMERCE.pageVisible(page)) return false; return a === "*" || (a || []).includes(page); };
+  APP.peut = page => { if ((page === "tkt" || page === "cmd") && !(window.PAGES && PAGES[page] && ancien(page))) return false; if (ALIAS[page]) page = ALIAS[page]; if (page === "aid" || page === "tel" || page === "dgi") return true; if (window.CABINET && CABINET.PAGES.includes(page)) return CABINET.membre(); if (page === "prs" && !(window.PRESTATIONS && PRESTATIONS.visible())) return false; const a = DROITS[APP.role()]; if (window.COMMERCE && S.cur && !COMMERCE.pageVisible(page)) return false; if (APP._toutesPages) return true; return a === "*" || (a || []).includes(page); };
+  // 3.39 : accès personnalisés : le propriétaire ou un administrateur choisit, pour chaque utilisateur, les menus et sous-menus qu'il voit.
+  // Sans choix, l'utilisateur voit les pages de son rôle. Une page cochée hors de son rôle s'ouvre en consultation seulement
+  // (le serveur n'accepte de toute façon que les écritures permises par le rôle).
+  APP.utilisateurCourant = () => { const D = S.cur, s = S.session || {}; const u = D && D.users && D.users[String(s.email || "").toLowerCase()]; return u && !u._del ? u : null; };
+  APP.accesPerso = () => { const u = APP.utilisateurCourant(); return u && u.role !== "Propriétaire" && Array.isArray(u.acces) ? u.acces : null; };
+  APP.peutParRole = APP.peut;
+  APP.pageExiste = page => { APP._toutesPages = true; try { return APP.peutParRole(page); } finally { APP._toutesPages = false; } };
+  APP.droitsDuRole = role => { const a = DROITS[role]; return a === "*" ? "*" : (a || []); };
+  APP.peut = page => { const acc = APP.accesPerso(); const k = ALIAS[page] || page;
+    if (!acc || ["aid", "tel", "acc"].includes(k) || (window.CABINET && CABINET.PAGES.includes(k))) return APP.peutParRole(page);
+    return (acc.includes(page) || acc.includes(k)) && APP.pageExiste(page); };
+  APP.horsRole = page => { const acc = APP.accesPerso(); if (!acc) return false; const k = ALIAS[page] || page; return (acc.includes(page) || acc.includes(k)) && !APP.peutParRole(page); };
   APP.peutValider = () => !["Aide-comptable", "Auditeur", "Caissier", "Vendeur", "Magasinier"].includes(APP.role());
   APP.DUREE_ESSAI = 30; // ancien essai gratuit : seuls les comptes créés avant le 18/12/2026 le gardent jusqu'à son terme
   APP.FIN_ESSAIS = "2026-12-19"; // les comptes créés depuis le 18/12/2026 16 h (vérifié sur le serveur) ou à partir de cette date, aucun essai : une licence est nécessaire
   // rôle Auditeur, ou exercice clos ouvert en consultation
   // l'expert-comptable du cabinet consulte les pages commerciales sans pouvoir vendre, acheter, encaisser ni toucher au stock (le serveur refuse aussi)
   APP.PAGES_COMMERCIALES = ["pos", "cse", "vnn", "ven", "vcc", "pcl", "ctd", "tkt", "cmd", "acf", "ach", "stk", "mag", "inv", "reg", "cli", "frn", "tie", "prj", "pbu", "pdp"];
-  APP.lectureSeule = () => APP.role() === "Auditeur" || !!S.consultation || (APP.role() === "Expert-comptable" && APP.PAGES_COMMERCIALES.includes(APP.pageCourante ? APP.pageCourante() : ""));
+  APP.lectureSeule = () => APP.role() === "Auditeur" || !!S.consultation || (APP.role() === "Expert-comptable" && APP.PAGES_COMMERCIALES.includes(APP.pageCourante ? APP.pageCourante() : "")) || (APP.horsRole ? APP.horsRole(APP.pageCourante ? APP.pageCourante() : "") : false);
   // avant d'enregistrer un document ouvert : avertit s'il a été modifié ailleurs entre-temps (synchronisation)
   APP.controlerConflit = async (col, id, u0, quoi) => {
     const m = S.modifieDepuis(col, id, u0); if (!m) return true;

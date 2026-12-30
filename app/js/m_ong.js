@@ -263,10 +263,151 @@
     go();
   } };
 
+  // ================= 3.42 : DEMANDES DE DÉPENSE (circuit de visas et contrôle budgétaire) =================
+  // Une dépense d'un projet passe par : demande → validation technique (chef de projet) → visa budgétaire (comptable : le montant doit tenir
+  // dans le disponible de la ligne, déduction faite des engagements en cours) → approbation (coordonnateur, ordonnateur) → paiement (écriture
+  // de la charge imputée au projet et à la ligne). Séparation des tâches : celui qui approuve n'est ni le demandeur ni celui qui paie.
+  const ETAPES_DDE = ["Brouillon", "Soumise", "Validée", "Visée", "Approuvée", "Payée"];
+  const dems = () => S.vals("opsmetier").filter(x => x.type === "dde");
+  const moi = () => (S.session && S.session.email) || "local";
+  const nomU = em => ((D().users || {})[em] || {}).nom || em || "";
+  const engage = (proj, lb, sauf) => E.round(dems().filter(x => x.id !== sauf && x.projet === proj && x.lb === lb && ["Validée", "Visée", "Approuvée"].includes(x.statut)).reduce((t, x) => t + E.num(x.montant), 0), 2);
+  const dispo = (proj, lb, sauf) => { const sp = E.suiviProjet(D(), proj, null, E.today()); if (!sp) return null; const l = sp.lignes.find(x => x.code === lb); if (!l) return null;
+    const eng = engage(proj, lb, sauf); return { budget: l.budget, depense: l.cumul, engage: eng, dispo: E.round(l.budget - l.cumul - eng, 2) }; };
+  const peutDDE = { Validée: () => M.roleDans("Responsable projets", "Chargé de programme", "Coordonnateur"), Visée: () => M.roleDans("Comptable"), Approuvée: () => M.roleDans("Coordonnateur"), Payée: () => M.roleDans("Comptable", "Trésorier", "Caissier") };
+  const histo = (x, act, detail) => [...(x.historique || []), { t: Date.now(), u: moi(), nom: (S.session && S.session.nom) || "", act, ...(detail ? { detail } : {}) }];
+  const ddeForm = async id => {
+    const old = id ? D().opsmetier[id] : null; if (old && old.statut !== "Brouillon") throw new Error("Seule une demande en brouillon se modifie : rejetez-la pour la corriger.");
+    const x = old || {}; const p0 = x.projet || (projets()[0] || {}).id || ""; let cree = null;
+    const info = (proj, lb, m) => { const dp = proj && lb ? dispo(proj, lb, id) : null; if (!dp) return `<p class="mut sm">Choisissez le projet et la ligne budgétaire : le disponible s'affiche ici.</p>`;
+      const ok = E.num(m) <= dp.dispo + 0.5; return `<div class="banner ${ok ? "info" : "warn"}">Ligne ${U.esc(lb)} : budget ${U.m(dp.budget)} · dépensé ${U.m(dp.depense)} · engagé ${U.m(dp.engage)} · <b>disponible ${U.m(dp.dispo)}</b>${ok ? "" : " · la demande dépasse le disponible : elle sera refusée au visa budgétaire"}</div>`; };
+    await U.modal({ title: old ? "Demande " + old.num : "Nouvelle demande de dépense", sub: "Projet, ligne budgétaire, montant et justification · la demande suit le circuit de visas", w: 900,
+      fields: [{ k: "projet", l: "Projet", t: "sel", o: projOpts("— Choisir —"), v: p0, req: 1, w: "half" }, { k: "lb", l: "Ligne budgétaire", t: "sel", o: lbOpts(p0, "— Choisir —"), v: x.lb || "", req: 1, w: "half" },
+        { k: "activite", l: "Activité (plan de travail)", t: "sel", o: M.opts(S.vals("activites").map(a => ({ v: a.id, t: (a.code ? a.code + " · " : "") + a.lib })), "— Aucune —"), v: x.activite || "", w: "half" },
+        { k: "objet", l: "Objet de la dépense", v: x.objet, req: 1, w: "half", ph: "ex. Achat de kits scolaires pour 120 élèves" },
+        { k: "beneficiaire", l: "Bénéficiaire du paiement (fournisseur, prestataire, agent)", v: x.beneficiaire, req: 1, w: "half" }, { k: "montant", l: "Montant (F CFA)", t: "num", v: x.montant, req: 1, w: "q" },
+        { k: "date", l: "Date souhaitée", t: "date", v: x.date || E.today(), w: "q" }, { k: "compte", l: "Compte de charge", t: "compte", v: x.compte || "", req: 1, w: "half", ph: "ex. 6047, 6052, 6324" },
+        { k: "justif", l: "Justification et pièces jointes (proforma, devis comparatifs, TDR)", t: "area", v: x.justif, w: "full", rows: 2 }],
+      after: `<div id="ddeInfo"></div>`,
+      onOpen: md => { md.querySelector("#ddeInfo").innerHTML = info(p0, x.lb, x.montant); },
+      onChange: (k, v, md) => { const f = U.formVals(md); if (k === "projet") { md.querySelector("[name=lb]").innerHTML = lbOpts(v, "— Choisir —").map(o => `<option value="${U.esc(o.v)}">${U.esc(o.t)}</option>`).join(""); }
+        if (k === "lb" && f.projet && v) { const l = ((E.projet(D(), f.projet) || {}).lignes || []).find(y => y.code === v); const c = md.querySelector("[name=compte]"); if (l && !c.value) { const pre = String(l.comptes || "").split(/[\s,;]+/).filter(Boolean)[0] || ""; const det = Object.values(D().plan).filter(z => !z._del && z.id.startsWith(pre) && z.id.length >= 4).map(z => z.id).sort()[0]; if (det) c.value = det; } }
+        md.querySelector("#ddeInfo").innerHTML = info(U.formVals(md).projet, U.formVals(md).lb, U.formVals(md).montant); },
+      btns: [["Annuler", "sec", "cancel"], ["Enregistrer en brouillon", "sec", "ok"], ["Soumettre", "pri", "soum"]],
+      onSave: (v, act) => { if (!(E.num(v.montant) > 0)) return "Montant invalide."; if (!E.compte(D(), v.compte) || !/^6|^2/.test(v.compte)) return "Choisissez un compte de charge (classe 6) ou d'immobilisation (classe 2) existant.";
+        const lb = ((E.projet(D(), v.projet) || {}).lignes || []).find(y => y.code === v.lb); if (!lb) return "Choisissez la ligne budgétaire.";
+        const soumettre = act === "soum";
+        const rec = { ...(old || {}), type: "dde", ...v, montant: E.round(E.num(v.montant), 2), statut: soumettre ? "Soumise" : "Brouillon", demandeur: (old && old.demandeur) || moi() };
+        if (!old) { rec.num = M.num("ODDE", "DDE-"); rec.cree = E.today(); }
+        rec.historique = histo(rec, soumettre ? "Soumise" : old ? "Modifiée" : "Créée");
+        cree = S.put("opsmetier", rec).id; } });
+    return cree;
+  };
+  const avancer = async (id, cible) => {
+    const d = D(); const x = d.opsmetier[id]; const i = ETAPES_DDE.indexOf(x.statut), j = ETAPES_DDE.indexOf(cible);
+    if (j !== i + 1) throw new Error("La demande " + x.num + " est « " + x.statut + " » : l'étape suivante est « " + ETAPES_DDE[i + 1] + " ».");
+    if (!peutDDE[cible]()) throw new Error("Votre rôle (" + M.role() + ") ne permet pas l'étape « " + cible + " ».");
+    const plusieurs = Object.values(d.users || {}).filter(u => u && !u._del && u.actif !== false).length > 1;
+    if (cible === "Approuvée" && plusieurs && x.demandeur === moi()) throw new Error("Séparation des tâches : celui qui a demandé la dépense ne peut pas l'approuver.");
+    let detail = "", forcer = false;
+    if (cible === "Visée") { const dp = dispo(x.projet, x.lb, x.id); if (!dp) throw new Error("Ligne budgétaire introuvable.");
+      if (E.num(x.montant) > dp.dispo + 0.5) { if (!M.roleDans("Coordonnateur")) throw new Error("Visa refusé : " + U.m(x.montant) + " demandés pour " + U.m(dp.dispo) + " disponibles sur la ligne " + x.lb + ". Seul le coordonnateur peut autoriser un dépassement, avec justification.");
+        const r = await U.modal({ title: "Dépassement budgétaire", sub: "Disponible " + U.m(dp.dispo) + " · demandé " + U.m(x.montant), w: 560, fields: [{ k: "motif", l: "Justification du dépassement (accord du bailleur, réaménagement…)", t: "area", req: 1, w: "full" }], ok: "Autoriser le dépassement" }); if (!r) return; detail = "Dépassement autorisé : " + r.motif; forcer = true; }
+      else detail = "Disponible avant visa : " + U.m(dp.dispo); }
+    if (cible === "Payée") return payer(id);
+    if (!(await U.confirm("Passer la demande " + x.num + " (" + U.m(x.montant) + ") à l'étape « " + cible + " » ?", cible === "Validée" ? "Valider" : cible === "Visée" ? "Viser" : "Approuver"))) return;
+    S.put("opsmetier", { ...x, statut: cible, ...(forcer ? { depassement: detail } : {}), historique: histo(x, cible, detail) }); U.toast("Demande " + x.num + " : " + cible.toLowerCase() + "."); };
+  const payer = async id => {
+    const d = D(); const x = d.opsmetier[id]; const p = E.projet(d, x.projet) || {};
+    const tr = M.tresos(); const def = p.compteTreso && tr.some(o => o.v === p.compteTreso) ? p.compteTreso : ((tr.find(o => /^52/.test(o.v)) || {}).v || tresoDef());
+    const v = await U.modal({ title: "Payer la demande " + x.num, sub: x.objet + " · " + x.beneficiaire + " · " + U.m(x.montant), w: 620,
+      fields: [{ k: "date", l: "Date du paiement", t: "date", v: E.today(), w: "half" }, { k: "treso", l: "Payé par (caisse ou banque du projet)", t: "sel", o: tr, v: def, w: "half" }, { k: "mode", l: "Mode", t: "sel", o: ["Virement", "Chèque", "Mobile Money", "Espèces"], v: "Virement", w: "half" }, { k: "ref", l: "Référence (n° de chèque, de virement…)", v: "", w: "half" }, { k: "piece", l: "Pièce justificative (n° de facture du fournisseur)", v: "", req: 1, w: "full" }],
+      ok: "Payer et comptabiliser", onSave: z => { if (z.mode !== "Espèces" && !z.ref) return "Indiquez la référence du paiement."; } });
+    if (!v) return;
+    const pc = piece(jrnTreso(v.treso), v.date, x.objet + " · " + x.beneficiaire, x.num, [{ compte: x.compte, d: E.num(x.montant), c: 0, proj: x.projet, lb: x.lb, lib: x.objet + " · " + x.beneficiaire + " · pièce " + v.piece }, { compte: v.treso, d: 0, c: E.num(x.montant), lib: "Paiement " + x.num + " · " + v.mode + (v.ref ? " " + v.ref : "") }], ["SYCEBNL fonds affectés", "pièce justificative"]);
+    S.put("opsmetier", { ...x, statut: "Payée", piece: pc.id, paiement: v, historique: histo(x, "Payée", pc.num + " · " + v.mode + (v.ref ? " " + v.ref : "")) });
+    U.toast("Demande " + x.num + " payée : écriture " + pc.num + " imputée au projet " + x.projet + ", ligne " + x.lb + ".");
+  };
+  const imprimerDDE = x => { const d = D(); const p = E.projet(d, x.projet) || {}; const l = (p.lignes || []).find(y => y.code === x.lb) || {};
+    U.imprimer("Demande de dépense " + x.num, `<h2>Demande de dépense n° ${U.esc(x.num)}</h2><table><tr><td>Projet</td><td><b>${U.esc(x.projet + " · " + (p.nom || ""))}</b> · bailleur ${U.esc(p.bailleur || "")}</td></tr><tr><td>Ligne budgétaire</td><td>${U.esc(x.lb + " · " + (l.lib || ""))}</td></tr><tr><td>Objet</td><td>${U.esc(x.objet)}</td></tr><tr><td>Bénéficiaire</td><td>${U.esc(x.beneficiaire)}</td></tr><tr><td>Montant</td><td><b>${U.m(x.montant)}</b></td></tr><tr><td>Compte</td><td>${U.esc(x.compte)}</td></tr><tr><td>Justification</td><td>${U.esc(x.justif || "")}</td></tr>${x.depassement ? `<tr><td>Dépassement</td><td>${U.esc(x.depassement)}</td></tr>` : ""}</table>
+      <h2>Visas</h2><table><tr><th>Date</th><th>Étape</th><th>Par</th><th>Détail</th></tr>${(x.historique || []).map(h => `<tr><td>${new Date(h.t).toLocaleString("fr-FR")}</td><td>${U.esc(h.act)}</td><td>${U.esc(h.nom || nomU(h.u))}</td><td>${U.esc(h.detail || "")}</td></tr>`).join("")}</table>
+      <table style="margin-top:30px"><tr><td>Le demandeur</td><td>Le chef de projet</td><td>Le comptable</td><td>Le coordonnateur</td></tr><tr><td style="height:60px"></td><td></td><td></td><td></td></tr></table>`); };
+  P.dde = { render(host) {
+    const d = D(); const st = P._dde || (P._dde = { chip: 0 });
+    const rows = dems().map(x => ({ id: x.id, num: x.num, date: x.date, projet: x.projet, lb: x.lb, objet: x.objet, benef: x.beneficiaire, montant: E.num(x.montant), statut: x.statut, dem: nomU(x.demandeur) })).sort((a, b) => a.num < b.num ? 1 : -1);
+    const somme = st => rows.filter(r => st.includes(r.statut)).reduce((t, r) => t + r.montant, 0);
+    host.innerHTML = A.entete("Demandes de dépense", "Demande → validation technique → visa budgétaire → approbation → paiement imputé au projet",
+      [U.btn("+ Demande de dépense", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Valider", "sec", "Validée"), U.btn("Viser (budget)", "sec", "Visée"), U.btn("Approuver", "sec", "Approuvée"), U.btn("Payer", "sec", "Payée"), U.btn("Rejeter", "ghost", "rej"), U.btn("Imprimer", "sec", "imp")].join("")) +
+      M.kpis([["À valider", rows.filter(r => r.statut === "Soumise").length, U.m(somme(["Soumise"]))], ["À viser", rows.filter(r => r.statut === "Validée").length, U.m(somme(["Validée"]))], ["À approuver", rows.filter(r => r.statut === "Visée").length, U.m(somme(["Visée"]))], ["À payer", rows.filter(r => r.statut === "Approuvée").length, U.m(somme(["Approuvée"])), "o"], ["Engagé (non payé)", U.m(somme(["Validée", "Visée", "Approuvée"])), "réduit le disponible des lignes"]]) + `<div id="tb"></div>`;
+    const T = U.table(host.querySelector("#tb"), { titre: "demandes", rows, chip: st.chip, chips: [{ t: "En cours", f: r => !["Payée", "Rejetée"].includes(r.statut) }, { t: "Payées", f: r => r.statut === "Payée" }, { t: "Rejetées", f: r => r.statut === "Rejetée" }, { t: "Toutes" }],
+      cols: [{ k: "num", t: "N°", mono: 1 }, { k: "date", t: "Date", f: r => U.d(r.date) }, { k: "projet", t: "Projet", mono: 1 }, { k: "lb", t: "Ligne", mono: 1 }, { k: "objet", t: "Objet" }, { k: "benef", t: "Bénéficiaire" }, { k: "dem", t: "Demandeur" }, { k: "montant", t: "Montant", al: "r", f: r => U.m(r.montant) },
+        { k: "statut", t: "Étape", f: r => `<span class="pill p${r.statut === "Payée" ? "g" : r.statut === "Rejetée" ? "r" : r.statut === "Approuvée" ? "b" : "o"}">${U.esc(r.statut)}</span>` }],
+      onOpen: id => imprimerDDE(D().opsmetier[id]), empty: "Aucune demande de dépense : cliquez sur « + Demande de dépense »." });
+    host.querySelector("#tb").addEventListener("click", e => { const c = e.target.closest("[data-chip]"); if (c) st.chip = +c.dataset.chip; });
+    host.onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "new") { if (await ddeForm()) A.route(); return; }
+      const id = T.one(); if (!id) throw new Error("Sélectionnez une demande."); const x = d.opsmetier[id];
+      if (a === "edit") { if (await ddeForm(id)) A.route(); }
+      if (a === "imp") imprimerDDE(x);
+      if (ETAPES_DDE.includes(a)) { await avancer(id, a); A.route(); }
+      if (a === "rej") { if (["Payée", "Rejetée"].includes(x.statut)) throw new Error("Demande " + x.statut.toLowerCase() + " : elle ne se rejette plus.");
+        const r = await U.modal({ title: "Rejeter la demande " + x.num, w: 560, fields: [{ k: "motif", l: "Motif du rejet", t: "area", req: 1, w: "full" }], ok: "Rejeter" }); if (!r) return;
+        S.put("opsmetier", { ...x, statut: x.statut === "Brouillon" || x.statut === "Soumise" ? "Brouillon" : "Rejetée", historique: histo(x, "Rejetée", r.motif) }); A.route(); } });
+  } };
+
+  // ================= 3.42 : FONDS AFFECTÉS ET FONDS REPORTÉS (SYCEBNL) =================
+  // Par projet : fonds reçus et dépenses de l'exercice. À la clôture :
+  // · fonds d'administration reçus au 46 : la quote-part consommée est transférée au résultat (46 → 702) ;
+  // · fonds comptabilisés en produit à leur réception (classe 7) : la part non consommée est virée au 165 « Fonds non consommés en fin
+  //   d'exercice destinés à un projet spécifique » et reprise au résultat de l'exercice où elle est utilisée ;
+  // · fonds affectés aux investissements (16) : suivis avec les immobilisations (amortissements, 1629 / 1639 / 1649).
+  const etatFonds = () => { const d = D(); return E.projets(d, true).map(p => { const s = E.suiviProjet(d, p.id, d.exoDebut, d.exoFin) || {}; const fin = String(p.compteFin || "");
+    const nature = /^46/.test(fin) ? "admin" : /^7/.test(fin) ? "produit" : /^1[46]/.test(fin) ? "invest" : "autre";
+    const recu = E.num(s.recuPer), dep = E.num(s.periode);
+    const deja = S.vals("pieces").filter(x => x.origine && x.origine.type === "Fonds affectés" && x.origine.projet === p.id && x.origine.exo === d.exoFin).map(x => x.num);
+    return { id: p.id, nom: p.nom, bailleur: p.bailleur || "", fin, nature, recu, dep, ecart: E.round(recu - dep, 2), recuCumul: E.num(s.recu), depCumul: E.num(s.cumul), deja }; }); };
+  const LIB_NAT = { admin: "Fonds d'administration (46)", produit: "Ressource en produit (7)", invest: "Fonds d'investissement (14 / 16)", autre: "Compte à préciser" };
+  const constater = async id => { const d = D(); const r = etatFonds().find(x => x.id === id); if (!r) throw new Error("Projet introuvable.");
+    if (d.ref !== "SYCEBNL") throw new Error("Écritures de clôture des fonds affectés : réservées aux dossiers tenus en SYCEBNL (comptes 165 et 702 du plan des entités à but non lucratif).");
+    if (r.deja.length) throw new Error("Déjà constaté pour cet exercice : pièce " + r.deja.join(", ") + ".");
+    let lignes = null, lib = "", base = ["SYCEBNL fonds affectés"];
+    if (r.nature === "admin") { const m = Math.min(r.dep, Math.max(0, -E.round(E.lignes(d).filter(l => l.compte === r.fin && l.date <= d.exoFin).reduce((t, l) => t + l.d - l.c, 0), 2)));
+      if (!(m > 0)) throw new Error("Rien à transférer : aucune dépense de l'exercice ou aucun fonds disponible au compte " + r.fin + ".");
+      lib = "Quote-part des fonds d'administration consommée · " + r.id; lignes = [{ compte: r.fin, d: m, c: 0, lib }, { compte: cpt("702", "70"), d: 0, c: m, lib }]; }
+    else if (r.nature === "produit") { if (!(r.ecart > 0)) throw new Error("Rien à reporter : les dépenses de l'exercice (" + U.m(r.dep) + ") atteignent les fonds reçus (" + U.m(r.recu) + ").");
+      lib = "Fonds non consommés en fin d'exercice · " + r.id; lignes = [{ compte: r.fin, d: r.ecart, c: 0, lib }, { compte: cpt("165", "16"), d: 0, c: r.ecart, lib }]; }
+    else throw new Error(r.nature === "invest" ? "Fonds d'investissement : le transfert suit les amortissements des biens financés (1629, 1639, 1649), dans Immobilisations." : "Indiquez dans le projet le compte crédité à la réception des fonds (46…, 7… ou 16…).");
+    const t = lignes[0].d; if (!(await U.confirm(`${lib} : ${U.m(t)} au ${U.d(d.exoFin)} (${lignes[0].compte} au débit, ${lignes[1].compte} au crédit). L'écriture est enregistrée en brouillon, à valider par le comptable.`, "Enregistrer"))) return;
+    const pc = M.ecrire(jrnOD(), d.exoFin, lib, r.id, lignes, base); S.put("pieces", { ...S.cur.pieces[pc.id], origine: { type: "Fonds affectés", num: r.id, projet: r.id, exo: d.exoFin } }, { silent: true });
+    U.toast("Écriture " + pc.num + " enregistrée en brouillon."); };
+  const reprendre = async () => { const d = D(); if (d.ref !== "SYCEBNL") throw new Error("Reprise des fonds reportés : réservée aux dossiers tenus en SYCEBNL."); const c165 = cpt("165", "16"); const solde = -E.round(E.lignes(d).filter(l => l.compte === c165 && l.date < d.exoDebut).reduce((t, l) => t + l.d - l.c, 0), 2);
+    const ouv = -E.round(E.lignes(d).filter(l => l.compte === c165 && l.date <= d.exoDebut).reduce((t, l) => t + l.d - l.c, 0), 2);
+    const s = Math.max(solde, ouv); if (!(s > 0)) throw new Error("Aucun fonds reporté (compte " + c165 + ") à reprendre en début d'exercice.");
+    const v = await U.modal({ title: "Reprendre les fonds reportés", sub: "Solde du " + c165 + " à l'ouverture : " + U.m(s), w: 600, fields: [{ k: "montant", l: "Montant utilisé dans l'exercice", t: "num", v: s, req: 1, w: "half" }, { k: "compte", l: "Compte de produit crédité", t: "compte", v: cpt("7581", "758", "75"), req: 1, w: "half" }], ok: "Enregistrer" });
+    if (!v) return; const m = E.num(v.montant); if (!(m > 0) || m > s + 0.5) throw new Error("Montant invalide (au plus " + U.m(s) + ").");
+    const lib = "Reprise des fonds reportés de l'exercice précédent"; const pc = M.ecrire(jrnOD(), d.exoDebut, lib, "165", [{ compte: c165, d: m, c: 0, lib }, { compte: v.compte, d: 0, c: m, lib }], ["SYCEBNL fonds affectés"]);
+    U.toast("Écriture " + pc.num + " enregistrée en brouillon."); };
+  P.faf = { render(host) {
+    const d = D(); const rows = etatFonds();
+    host.innerHTML = A.entete("Fonds affectés et reportés", "Exercice du " + U.d(d.exoDebut) + " au " + U.d(d.exoFin) + " · fonds reçus et consommés par projet, écritures de clôture du SYCEBNL",
+      [U.btn("Constater la clôture du projet", "pri", "cst"), U.btn("Reprendre les fonds reportés", "sec", "rep"), U.btn("Imprimer l'état", "sec", "imp")].join("")) +
+      `<div class="banner info" style="margin-bottom:10px">Fonds d'administration (46) : la part consommée passe au résultat (702). Fonds comptabilisés en produit (7) : la part non consommée est virée au 165 puis reprise l'exercice suivant. Fonds d'investissement (14, 16) : ils suivent les amortissements des biens financés.</div><div id="tb"></div>`;
+    const T = U.table(host.querySelector("#tb"), { titre: "fonds", rows, cols: [{ k: "id", t: "Projet", mono: 1 }, { k: "nom", t: "Intitulé" }, { k: "bailleur", t: "Bailleur" }, { k: "fin", t: "Compte des fonds", mono: 1 }, { k: "nature", t: "Nature", f: r => U.esc(LIB_NAT[r.nature]) },
+      { k: "recu", t: "Reçus (exercice)", al: "r", f: r => U.m(r.recu) }, { k: "dep", t: "Dépensés (exercice)", al: "r", f: r => U.m(r.dep) }, { k: "ecart", t: "Non consommés", al: "r", f: r => `<span class="${r.ecart < 0 ? "neg" : ""}">${U.m(r.ecart)}</span>` }, { k: "deja", t: "Clôture", f: r => r.deja.length ? U.pill("Constatée " + r.deja.join(", "), "g") : "" }],
+      foot: R => ["Total", "", "", "", "", U.m(R.reduce((t, r) => t + r.recu, 0)), U.m(R.reduce((t, r) => t + r.dep, 0)), U.m(R.reduce((t, r) => t + r.ecart, 0)), ""], empty: "Aucun projet : créez vos projets dans Projets et budgets." });
+    host.onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+      if (a === "rep") { await reprendre(); return A.route(); }
+      if (a === "imp") return U.imprimer("Fonds affectés", `<h2>État des fonds affectés et reportés</h2><p>Exercice du ${U.d(d.exoDebut)} au ${U.d(d.exoFin)}</p><table><tr><th>Projet</th><th>Bailleur</th><th>Compte</th><th class="r">Reçus</th><th class="r">Dépensés</th><th class="r">Non consommés</th><th class="r">Reçus (cumul)</th><th class="r">Dépensés (cumul)</th></tr>${rows.map(r => `<tr><td>${U.esc(r.id + " · " + r.nom)}</td><td>${U.esc(r.bailleur)}</td><td>${U.esc(r.fin)}</td><td class="r">${U.m(r.recu)}</td><td class="r">${U.m(r.dep)}</td><td class="r">${U.m(r.ecart)}</td><td class="r">${U.m(r.recuCumul)}</td><td class="r">${U.m(r.depCumul)}</td></tr>`).join("")}</table>`, { paysage: true });
+      const id = T.one(); if (!id) throw new Error("Sélectionnez un projet."); if (a === "cst") { await constater(id); A.route(); } });
+  } };
+
   M.reg({ id: "ong", secteurs: ["ong", "projet"],
-    groupe: ["asso", "Association et ONG", ICO, [["#", "Programme"], ["act", "Activités et plan de travail"], ["ben", "Bénéficiaires"], ["rpt", "Rapport d'activité"], ["#", "Vie associative"], ["mbr", "Membres et cotisations"], ["don", "Dons et donateurs"], ["#", "Personnel"], ["mis", "Missions et avances"]]],
-    roles: { "Chargé de programme": ["acc", "act", "ben", "rpt", "prj", "pbu", "pdp", "txt", "syn"], "Agent de terrain": ["acc", "ben", "act", "txt", "syn"], "Trésorier": ["acc", "mbr", "don", "mis", "reg", "bnq", "txt", "syn"],
-      "Comptable": ["act", "ben", "rpt", "mbr", "don", "mis"], "Responsable projets": ["act", "ben", "rpt", "mis"], "Aide-comptable": ["mbr", "don", "mis"], "Caissier": ["mbr", "don"], "Auditeur": ["act", "ben", "rpt", "mbr", "don", "mis"] },
-    bases: { act: ["SYCEBNL fonds affectés", "SYCEBNL projets bailleurs", "suivi budgétaire"], ben: ["SYCEBNL rapport d'activité"], rpt: ["SYCEBNL rapport d'activité", "SYCEBNL fonds affectés"], mbr: ["cotisations adhérents", "SYCEBNL 701 cotisations"], don: ["dons en nature", "SYCEBNL 704 générosité", "SYCEBNL 754 dons en nature"], mis: ["avances au personnel", "SYCEBNL 421 personnel avances"] },
+    groupe: ["asso", "Association et ONG", ICO, [["#", "Programme"], ["act", "Activités et plan de travail"], ["ben", "Bénéficiaires"], ["rpt", "Rapport d'activité"], ["#", "Vie associative"], ["mbr", "Membres et cotisations"], ["don", "Dons et donateurs"], ["#", "Dépenses et fonds"], ["dde", "Demandes de dépense"], ["faf", "Fonds affectés et reportés"], ["#", "Personnel"], ["mis", "Missions et avances"]]],
+    // 3.42 : une ONG ne voit pas le comptoir, les commandes ni le portail d'un commerce ; les projets suivent juste après l'espace ONG
+    menus: { masquer: ["pos", "cse", "vnn", "vcc", "pcl", "ctd", "tkt", "cmd", "cmc"], titres: { gven: "Recettes et factures", gmag: "Stocks et dons en nature" }, pages: { ven: "Factures (prestations, cotisations)" }, apres: ["prj"] },
+    roles: { "Coordonnateur": ["acc", "act", "ben", "rpt", "dde", "faf", "mbr", "don", "mis", "prj", "pbl", "pbu", "pdp", "pfo", "reg", "bnq", "gl", "bal", "edt", "eta", "txt", "syn"],
+      "Chargé de programme": ["acc", "act", "ben", "rpt", "dde", "prj", "pbu", "pdp", "txt", "syn"], "Agent de terrain": ["acc", "ben", "act", "dde", "txt", "syn"], "Trésorier": ["acc", "mbr", "don", "mis", "dde", "reg", "bnq", "txt", "syn"],
+      "Comptable": ["act", "ben", "rpt", "mbr", "don", "mis", "dde", "faf"], "Responsable projets": ["act", "ben", "rpt", "mis", "dde"], "Aide-comptable": ["mbr", "don", "mis", "dde"], "Caissier": ["mbr", "don", "dde"], "Auditeur": ["act", "ben", "rpt", "mbr", "don", "mis", "dde", "faf"] },
+    bases: { act: ["SYCEBNL fonds affectés", "SYCEBNL projets bailleurs", "suivi budgétaire"], ben: ["SYCEBNL rapport d'activité"], rpt: ["SYCEBNL rapport d'activité", "SYCEBNL fonds affectés"], mbr: ["cotisations adhérents", "SYCEBNL 701 cotisations"], don: ["dons en nature", "SYCEBNL 704 générosité", "SYCEBNL 754 dons en nature"], dde: ["SYCEBNL fonds affectés", "pièce justificative", "suivi budgétaire"], faf: ["SYCEBNL fonds affectés", "SYCEBNL 165 fonds non consommés", "SYCEBNL 702 quote-part des fonds d'administration"], mis: ["avances au personnel", "SYCEBNL 421 personnel avances"] },
     accueil, lier });
 })();

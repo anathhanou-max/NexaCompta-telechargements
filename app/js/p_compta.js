@@ -21,8 +21,10 @@
     const ech2 = F.filter(f => f.type === "A" && f.nature === "FAC" && f.statut === "Comptabilisée" && f.echeance && f.echeance <= auj && E.facReste(D, f) > 0.005);
     const bro = S.vals("pieces").filter(x => x.statut !== "valide").length;
     const carte = (k, t, val, info, cls = "") => A.peut(k) ? `<a class="card jour-c ${cls}" href="#/${k}"><small>${t}</small><b>${val}</b><span>${info}</span></a>` : "";
-    const h = [carte("ven", "Ventes du jour", U.m(caj), vj.length + " facture(s) ou ticket(s)"),
-      window.COMMERCE && CM_ACTIF() ? carte("pos", "Caisse", sess ? "Ouverte" : "Fermée", sess ? "session " + U.esc(sess.num) + " · " + U.esc(sess.caissier || "") : "à ouvrir pour vendre au comptoir", sess ? "ok" : "") : "",
+    // 3.42 : clinique, ONG… (menus adaptés au métier) : ni « Ventes du jour » ni caisse du comptoir, l'encart du métier les remplace
+    const metier = !!(window.METIER && METIER.menusAdaptes && METIER.menusAdaptes());
+    const h = [metier ? "" : carte("ven", "Ventes du jour", U.m(caj), vj.length + " facture(s) ou ticket(s)"),
+      !metier && window.COMMERCE && CM_ACTIF() ? carte("pos", "Caisse", sess ? "Ouverte" : "Fermée", sess ? "session " + U.esc(sess.num) + " · " + U.esc(sess.caissier || "") : "à ouvrir pour vendre au comptoir", sess ? "ok" : "") : "",
       carte("ven", "Factures à comptabiliser", acpt.length, acpt.length ? "menu ⋮ › Comptabiliser" : "tout est comptabilisé", acpt.length ? "warn" : "ok"),
       carte("reg", "Échéances dépassées", ech.length + ech2.length, ech.length + " client(s) à encaisser · " + ech2.length + " fournisseur(s) à payer", ech.length + ech2.length ? "warn" : "ok"),
       carte("bro", "Brouillons à valider", bro, bro ? "Comptabilité › Brouillons" : "aucun", bro ? "warn" : "ok")].filter(Boolean);

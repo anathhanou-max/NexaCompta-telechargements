@@ -366,13 +366,14 @@
       ${U.field({ k: "secteur", l: "Type d'activité", t: "sel", o: [{ v: "", t: "— Non précisé —" }, ...o.secteurs], v: D.secteur || "", w: "half", ro: lec })}
       ${U.field({ k: "forme", l: "Forme juridique", t: "sel", o: [{ v: "", t: D.forme && !D.formeCode ? D.forme : "— Non précisée —" }, ...o.formes], v: D.formeCode || "", w: "half", ro: lec })}</div>
       <div class="secteur-box" id="secRes">${SE.resume(D.secteur, D.formeCode, D.ref, D.pays) || `<p class="mut sm" style="margin:0">Choisissez l'activité et la forme juridique : NexaCompta ajoute les comptes de détail, les journaux et les sections utiles, et propose les réglages fiscaux de l'activité.</p>`}</div>
+      ${window.METIER && METIER.courant() && METIER.courant().menus ? `<label class="chk" style="margin:4px 0 8px"><input type="checkbox" id="menusAd" ${D.menusComplets ? "" : "checked"} ${lec ? "disabled" : ""}> Menus adaptés à l'activité : seuls les menus utiles au métier sont affichés (décochez pour afficher tous les menus du logiciel)</label>` : ""}
       <p class="mut sm">Le référentiel du dossier (${U.esc(SE.libRef(D.ref))}) ne change pas : rien n'est supprimé, seuls les comptes, journaux et sections manquants sont ajoutés. Les réglages fiscaux restent modifiables dans Fiscalité.</p>
       ${lec ? "" : `<div class="actions"><span class="grow"></span>${U.btn("Appliquer au dossier", "pri", "secapp")}</div>`}</div>`;
   };
   P.typeEntrepriseLier = (pc, D) => {
     const SE = window.SECTEURS; const card = pc.querySelector("#typeEnt"); if (!SE || !card) return;
     const maj = () => { const v = U.formVals(card); const h = SE.resume(v.secteur, v.forme, D.ref, D.pays); card.querySelector("#secRes").innerHTML = h || `<p class="mut sm" style="margin:0">Aucun type choisi.</p>`; };
-    card.addEventListener("change", maj);
+    card.addEventListener("change", e => { if (e.target.id === "menusAd") { S.setMeta({ menusComplets: !e.target.checked }); A.majEntete(); U.toast(e.target.checked ? "Menus adaptés à l'activité." : "Tous les menus du logiciel sont affichés."); return; } maj(); });
     const b = card.querySelector("[data-act=secapp]"); if (!b) return;
     b.onclick = () => A.action(async () => {
       const v = U.formVals(card); if (!v.secteur && !v.forme) throw new Error("Choisissez le type d'activité ou la forme juridique.");

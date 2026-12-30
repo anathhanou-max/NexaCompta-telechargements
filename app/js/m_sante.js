@@ -123,14 +123,14 @@
     preparer(); const d = D();
     const V = visites(); const der = {}; V.forEach(v => { if (!der[v.patient] || v.date > der[v.patient]) der[v.patient] = v.date; });
     const rows = S.vals("patients").map(p => ({ id: p.id, num: p.num, nom: nomPat(p), sexe: p.sexe || "", age: M.ageTxt(p.naissance), tel: p.tel || "", ass: p.assureur ? ((d.tiers[p.assureur] || {}).nom || "") + " · " + E.num(p.taux) + " %" : "", der: der[p.id] || "", n: V.filter(v => v.patient === p.id).length }));
-    host.innerHTML = A.entete("Patients", rows.length + " dossier(s) patient", [U.btn("+ Nouveau patient", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Dossier du patient", "sec", "dos"), U.btn("+ Visite", "sec", "vis"), U.btn("+ Rendez-vous", "sec", "rdv"), U.btn("Fiche", "sec", "print")].join("")) + `<div id="tb"></div>`;
+    host.innerHTML = A.entete("Patients", rows.length + " dossier(s) patient", [U.btn("+ Nouveau patient", "pri", "new"), U.btn("Modifier", "sec", "edit"), U.btn("Dossier du patient", "sec", "dos"), U.btn("+ Visite", "sec", "vis"), U.btn("Facturer le patient", "sec", "fpat"), U.btn("+ Rendez-vous", "sec", "rdv"), U.btn("Fiche", "sec", "print")].join("")) + `<div id="tb"></div>`;
     const T = U.table(host.querySelector("#tb"), { titre: "patients", rows, sort: 1, cols: [{ k: "num", t: "Dossier", mono: 1 }, { k: "nom", t: "Nom et prénoms" }, { k: "sexe", t: "Sexe", al: "c" }, { k: "age", t: "Âge" }, { k: "tel", t: "Téléphone" }, { k: "ass", t: "Prise en charge" }, { k: "der", t: "Dernière visite", f: r => r.der ? U.d(r.der) : "" }, { k: "n", t: "Visites", al: "r" }],
       onOpen: id => dossier(id), empty: "Aucun patient : cliquez sur « + Nouveau patient »." });
     host.onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "new") { if (await patForm()) A.route(); return; }
       const id = T.one(); if (!id) throw new Error("Sélectionnez un patient.");
       if (a === "edit") { if (await patForm(id)) A.route(); } if (a === "dos") dossier(id); if (a === "print") imprimerFiche(id);
-      if (a === "vis") { await visNouvelle(id); location.hash = "#/vis"; } if (a === "rdv") { await rdvForm(null, id); location.hash = "#/rdv"; } });
+      if (a === "fpat") return facturerPatient(id); if (a === "vis") { await visNouvelle(id); location.hash = "#/vis"; } if (a === "rdv") { await rdvForm(null, id); location.hash = "#/rdv"; } });
   } };
   const dossier = async id => {
     const d = D(), p = patient(id); const V = visites().filter(v => v.patient === id).sort((a, b) => b.date < a.date ? -1 : 1);
@@ -218,7 +218,7 @@
       if (a === "new") { if (await visNouvelle()) { st.chip = 1; A.route(); } return; }
       const id = T.one(); if (!id) throw new Error("Sélectionnez une visite."); const v = d.visites[id];
       if (a === "open") return visForm(id); if (a === "fact") return facturerVisite(id); if (a === "ord") return imprimerOrdonnance(id); if (a === "bex") return imprimerExamens(id);
-      if (a === "del") { if (v.statut === "Facturée") throw new Error("Visite facturée : elle ne peut plus être supprimée (annulez la facture par un avoir dans Ventes)."); if (await U.confirm("Supprimer la visite " + v.num + " ?", "Supprimer", true)) { S.del("visites", id); A.route(); } } });
+      if (a === "del") { if (v.statut === "Facturée") throw new Error("Visite facturée : elle ne peut plus être supprimée (annulez la facture par un avoir dans Clinique › Caisse)."); if (await U.confirm("Supprimer la visite " + v.num + " ?", "Supprimer", true)) { S.del("visites", id); A.route(); } } });
   } };
 
   // fiche de la visite : administratif pour tous, médical pour les soignants
@@ -293,28 +293,63 @@
     }
   };
 
-  // ---------- facturation d'une visite ----------
+  // ---------- facturation : une seule facture par patient ----------
+  // 3.42 : tout ce qui concerne le patient (consultations, actes et soins, examens, journées d'hospitalisation, produits de la pharmacie)
+  // se facture sur UNE facture : les visites non facturées du patient sont regroupées ; chaque ligne rappelle sa visite.
+  const nonFacturees = pid => visites().filter(v => v.patient === pid && v.statut !== "Facturée" && lignesVisite(v).length).sort((a, b) => (a.date + (a.heure || "")) < (b.date + (b.heure || "")) ? -1 : 1);
   const facturerVisite = async (id) => {
-    const d = D(); let v = d.visites[id]; const p = patient(v.patient);
+    const d = D(); const v = d.visites[id];
     if (v.statut === "Facturée") { const f = d.factures[v.facture]; if (f && E.facReste(d, f) > 0) return encaisserFacture(f.id); throw new Error("Visite déjà facturée et réglée."); }
-    const L = repartir(v, v.taux); if (!L.length) throw new Error("Aucun acte, examen ou produit à facturer sur cette visite.");
+    const autres = nonFacturees(v.patient).filter(x => x.id !== id);
+    return facturerVisites(autres.length ? [id, ...autres.map(x => x.id)] : [id]);
+  };
+  const facturerPatient = async (pid) => {
+    const L = nonFacturees(pid); if (!L.length) throw new Error("Rien à facturer : toutes les visites de " + nomPat(patient(pid)) + " sont déjà facturées.");
+    return facturerVisites(L.map(v => v.id));
+  };
+  const facturerVisites = async (ids) => {
+    const d = D(); const V = ids.map(id => d.visites[id]).filter(v => v && v.statut !== "Facturée"); if (!V.length) throw new Error("Aucune visite à facturer.");
+    const p = patient(V[0].patient); if (V.some(v => v.patient !== p.id)) throw new Error("Une facture ne regroupe que les visites d'un même patient.");
+    const plusieurs = V.length > 1;
+    // lignes de chaque visite, réparties entre le patient et l'assurance selon le taux de la visite ; chaque ligne rappelle sa visite
+    const L = []; const parVisite = {};
+    for (const v of V) { const R = repartir(v, v.taux); parVisite[v.id] = { tot: R.reduce((s, l) => s + l.tot, 0), ass: R.reduce((s, l) => s + l.ass, 0) };
+      for (const l of R) L.push({ ...l, des: (plusieurs ? U.d(v.date) + " · " : "") + l.des, visite: v.id }); }
+    if (!L.length) throw new Error("Aucun acte, examen ou produit à facturer.");
     const tot = L.reduce((s, l) => s + l.tot, 0), ass = L.reduce((s, l) => s + l.ass, 0), pat = tot - ass;
-    // stock : chaque produit doit être disponible
-    for (const l of L) if (l.article) { const dispo = E.stockEtat(d, l.article).qte; if (dispo < l.qte) throw new Error("Stock insuffisant pour " + l.des + " : " + E.fmt(dispo, 0) + " disponible(s)."); }
-    const ok = await U.confirm(`Facturer la visite ${v.num} de ${nomPat(p)} : total ${U.m(tot)}${ass ? `, dont ${U.m(ass)} à la charge de ${(d.tiers[v.assureur] || {}).nom || "l'assurance"} (bordereau du tiers payant) et ${U.m(pat)} à la charge du patient` : ", à la charge du patient"}. La facture est comptabilisée${L.some(l => l.article) ? " et les produits sortent du stock" : ""}.`, "Facturer");
+    // stock : chaque produit doit être disponible (quantités cumulées sur toutes les visites)
+    const besoin = {}; L.forEach(l => { if (l.article) besoin[l.article] = (besoin[l.article] || 0) + E.num(l.qte); });
+    for (const [art, q] of Object.entries(besoin)) { const dispo = E.stockEtat(d, art).qte; if (dispo < q) throw new Error("Stock insuffisant pour " + ((d.articles[art] || {}).des || art) + " : " + E.fmt(dispo, 0) + " disponible(s) pour " + E.fmt(q, 0) + " demandé(s)."); }
+    const nomAss = (d.tiers[V[0].assureur] || {}).nom || "l'assurance";
+    const ok = await U.confirm(`${plusieurs ? `Regrouper les ${V.length} visites non facturées de ${nomPat(p)} (${V.map(v => v.num).join(", ")}) sur une seule facture` : `Facturer la visite ${V[0].num} de ${nomPat(p)}`} : total ${U.m(tot)}${ass ? `, dont ${U.m(ass)} à la charge de ${nomAss} (bordereau du tiers payant) et ${U.m(pat)} à la charge du patient` : ", à la charge du patient"}. La facture est comptabilisée${L.some(l => l.article) ? " et les produits sortent du stock" : ""}.`, "Facturer");
     if (!ok) return;
     let fid = "";
-    // part du patient : facture comptabilisée (les produits y figurent pour la sortie de stock ; la part de l'assurance sur un produit est facturée sans article)
     if (pat > 0) {
       const lignes = L.filter(l => l.pat > 0).map(l => l.article && l.ass === 0 ? { des: l.des, qte: l.qte, pu: l.pu, article: l.article, section: l.section } : { des: l.des + (l.ass ? " (part patient)" : ""), qte: 1, pu: l.pat, compte: l.compte, section: l.section });
-      const f = M.facturer({ tiers: "PATIENTS", date: E.today(), objet: "Visite " + v.num + " · " + nomPat(p) + " (" + p.num + ")", lignes, origine: { type: "visite", visite: v.id, patient: p.id }, notes: ass ? "Part prise en charge par " + ((d.tiers[v.assureur] || {}).nom || "l'assurance") + " : " + U.m(ass) + " (" + E.num(v.taux) + " %)." : "" });
+      const f = M.facturer({ tiers: "PATIENTS", date: E.today(), objet: (plusieurs ? "Soins du " + U.d(V[0].date) + " au " + U.d(V[V.length - 1].date) : "Visite " + V[0].num) + " · " + nomPat(p) + " (" + p.num + ")", lignes,
+        origine: { type: "visite", visite: V[0].id, visites: V.map(v => v.id), patient: p.id }, notes: (plusieurs ? "Visites : " + V.map(v => v.num + " du " + U.d(v.date)).join(", ") + ". " : "") + (ass ? "Part prise en charge par " + nomAss + " : " + U.m(ass) + "." : "") });
       fid = f.id;
     }
-    // produits pris en charge en partie : sortie de stock enregistrée à part (mouvement), le prix étant réparti entre patient et assurance
-    for (const l of L) if (l.article && l.ass > 0) { const a = d.articles[l.article]; S.put("mouvements", { date: E.today(), article: a.id, type: "Sortie", qte: l.qte, cout: E.stockEtat(d, a.id).cmup, ref: v.num, origine: v.id, _t: Date.now() }); }
-    v = S.put("visites", { ...d.visites[id], statut: "Facturée", facture: fid, partAss: ass, partPat: pat, total: tot, factureLe: E.today() });
+    // produits pris en charge en partie : sortie de stock enregistrée à part (mouvement)
+    for (const l of L) if (l.article && l.ass > 0) { const a = d.articles[l.article]; S.put("mouvements", { date: E.today(), article: a.id, type: "Sortie", qte: l.qte, cout: E.stockEtat(d, a.id).cmup, ref: d.visites[l.visite].num, origine: l.visite, _t: Date.now() }); }
+    for (const v of V) S.put("visites", { ...d.visites[v.id], statut: "Facturée", facture: fid, partAss: parVisite[v.id].ass, partPat: parVisite[v.id].tot - parVisite[v.id].ass, total: parVisite[v.id].tot, factureLe: E.today() });
     A.route();
-    if (fid) await encaisserFacture(fid); else U.toast("Visite facturée : tout est à la charge de l'assurance (bordereau du tiers payant).");
+    if (fid) await encaisserFacture(fid); else U.toast("Facturé : tout est à la charge de l'assurance (bordereau du tiers payant).");
+  };
+  // ---------- annulation d'une facture de patient par un avoir (la facture comptabilisée ne se supprime pas) ----------
+  const annulerFacture = async (fid) => {
+    const d = D(); const f = d.factures[fid]; if (!f || f._del || f.nature !== "FAC") throw new Error("Facture introuvable.");
+    if (S.vals("factures").some(x => x.nature === "AV" && x.origine === f.id)) throw new Error("Cette facture a déjà un avoir.");
+    const paye = E.facTotaux(d, f).net - E.facReste(d, f);
+    const v = await U.modal({ title: "Annuler la facture " + f.num, sub: f.objet, w: 620, fields: [{ k: "motif", l: "Motif de l'annulation", req: 1, w: "full", ph: "ex. erreur d'acte, patient transféré" }],
+      html: `<p>Un avoir du même montant (${U.m(E.facTotaux(d, f).net)}) est créé et comptabilisé ; les produits reviennent en stock et les visites redeviennent « à facturer » pour être corrigées.${paye > 0 ? ` <b>Le patient a déjà payé ${U.m(paye)}</b> : remboursez-le par la caisse ou gardez la somme en avance sur sa prochaine facture.` : ""}</p>`, ok: "Créer l'avoir" });
+    if (!v) return;
+    const av = S.put("factures", { type: "V", nature: "AV", num: P.facNumero("V", "AV"), date: E.today(), echeance: E.today(), tiers: f.tiers, objet: "Avoir sur " + f.num + " · " + v.motif, tvaDef: E.num(f.tvaDef), aib: 0, origine: f.id, factureOrigine: f.id,
+      lignes: JSON.parse(JSON.stringify(f.lignes)), statut: "Brouillon", notes: v.motif });
+    P.facPoster(S.cur.factures[av.id]);
+    const ids = (f.origine && (f.origine.visites || [f.origine.visite])) || [];
+    for (const id of ids) { const x = d.visites[id]; if (x) S.put("visites", { ...x, statut: "Terminée", facture: "", factureAnnulee: f.id, partAss: 0, partPat: 0 }); }
+    U.toast("Avoir " + S.cur.factures[av.id].num + " comptabilisé : la facture " + f.num + " est annulée."); A.route();
   };
   // encaissement à la caisse, avec reçu
   const encaisserFacture = async (fid) => {
@@ -397,12 +432,16 @@
     preparer(); const d = D();
     const art = S.vals("articles").filter(a => !a._del && !a.service).map(a => { const s = E.stockEtat(d, a.id); return { id: a.id, code: a.code || "", des: a.des, qte: s.qte, seuil: E.num(a.seuil), prix: E.num(a.prix), val: s.valeur != null ? s.valeur : s.qte * (s.cmup || E.num(a.cout)) }; });
     const aDel = visites().filter(v => v.statut !== "Facturée" && (v.ordonnance || []).length && !(v.produits || []).length).length;
-    host.innerHTML = A.entete("Pharmacie", art.length + " produit(s) · " + art.filter(a => a.seuil && a.qte <= a.seuil).length + " sous le seuil · " + aDel + " ordonnance(s) à délivrer", [U.btn("Vente au comptoir", "pri", "vente"), U.btn("Ordonnances à délivrer", "sec", "ord"), U.btn("Entrée de stock (achat)", "sec", "ach"), U.btn("Fiches produits", "sec", "stk")].join("")) + `<div id="tb"></div>`;
+    host.innerHTML = A.entete("Pharmacie", art.length + " produit(s) · " + art.filter(a => a.seuil && a.qte <= a.seuil).length + " sous le seuil · " + aDel + " ordonnance(s) à délivrer", [U.btn("Délivrer à un patient", "pri", "vente"), U.btn("Ordonnances à délivrer", "sec", "ord"), U.btn("Entrée de stock (achat)", "sec", "ach"), U.btn("Fiches produits", "sec", "stk")].join("")) + `<div id="tb"></div>`;
     U.table(host.querySelector("#tb"), { titre: "pharmacie", rows: art, sort: 1, chips: [{ t: "Tous" }, { t: "Sous le seuil", f: r => r.seuil && r.qte <= r.seuil }, { t: "En rupture", f: r => r.qte <= 0 }],
       cols: [{ k: "code", t: "Code", mono: 1 }, { k: "des", t: "Produit" }, { k: "qte", t: "Stock", al: "r", f: r => `<span class="${r.seuil && r.qte <= r.seuil ? "neg" : ""}">${E.fmt(r.qte, 0)}</span>` }, { k: "seuil", t: "Seuil", al: "r" }, { k: "prix", t: "Prix de vente", al: "r", f: r => U.m(r.prix) }, { k: "val", t: "Valeur du stock", al: "r", f: r => U.m(r.val) }], empty: "Aucun produit : créez les médicaments dans Gestion › Stock." });
     host.onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "stk") location.hash = "#/stk"; if (a === "ach") location.hash = "#/ach"; if (a === "ord") { P._vis = { chip: 1 }; location.hash = "#/vis"; }
-      if (a === "vente") { const pid = await choisirPatient("Vente au comptoir : choisir le patient"); if (!pid) return; const id = await visNouvelle(pid, { type: "Pharmacie", service: "PHAR", acte: "" }); if (id) visForm(id); } });
+      if (a === "vente") { const pid = await choisirPatient("Délivrer des produits : choisir le patient"); if (!pid) return;
+        // 3.42 : une visite en cours (consultation, hospitalisation) reçoit les produits : tout le séjour se facture ensemble
+        const ouv = visites().filter(v => v.patient === pid && v.statut !== "Facturée").sort((x, y) => (x.date + (x.heure || "")) < (y.date + (y.heure || "")) ? 1 : -1)[0];
+        if (ouv && await U.confirm("Le patient a une visite en cours (" + ouv.num + " du " + U.d(ouv.date) + ", " + ouv.type + "). Ajouter les produits à cette visite pour qu'ils figurent sur la même facture ?", "Ajouter à la visite")) return visForm(ouv.id);
+        const id = await visNouvelle(pid, { type: "Pharmacie", service: "PHAR", acte: "" }); if (id) visForm(id); } });
   } };
 
   // ================= CAISSE =================
@@ -413,13 +452,16 @@
     const rows = regs.map(r => { const f = d.factures[r.facture]; const v = d.visites[f.origine.visite]; const p = v && patient(v.patient); return { id: r.id, heure: new Date(r._c || r._u).toTimeString().slice(0, 5), fac: f.num, pat: nomPat(p), mode: r.mode, ref: r.ref || "", compte: r.compteTreso, montant: E.num(r.montant), par: r._by || "" }; });
     const parMode = {}; rows.forEach(r => parMode[r.mode] = (parMode[r.mode] || 0) + r.montant); const tot = rows.reduce((s, r) => s + r.montant, 0);
     const impayes = fac.filter(f => f.statut === "Comptabilisée" && E.facReste(d, f) > 0);
-    host.innerHTML = A.entete("Caisse", "Encaissements des patients du " + U.d(st.date), `<input type="date" id="cad" value="${st.date}" class="inl"> ` + [U.btn("Encaisser une facture", "pri", "enc"), U.btn("Réimprimer le reçu", "sec", "recu"), U.btn("Brouillard de caisse", "sec", "brou")].join("")) +
+    host.innerHTML = A.entete("Caisse", "Encaissements des patients du " + U.d(st.date), `<input type="date" id="cad" value="${st.date}" class="inl"> ` + [U.btn("Facturer un patient", "pri", "fpat"), U.btn("Encaisser une facture", "sec", "enc"), U.btn("Réimprimer le reçu", "sec", "recu"), U.btn("Annuler une facture (avoir)", "sec", "avo"), U.btn("Brouillard de caisse", "sec", "brou")].join("")) +
       M.kpis([["Total encaissé", U.m(tot), rows.length + " encaissement(s)", "g"], ...Object.entries(parMode).map(([m, v]) => [m, U.m(v), ""]), ["Restes à payer des patients", U.m(impayes.reduce((s, f) => s + E.facReste(d, f), 0)), impayes.length + " facture(s)", impayes.length ? "o" : ""]]) + `<div id="tb"></div>`;
     const T = U.table(host.querySelector("#tb"), { titre: "caisse", rows, search: false, cols: [{ k: "heure", t: "Heure", mono: 1 }, { k: "fac", t: "Facture", mono: 1 }, { k: "pat", t: "Patient" }, { k: "mode", t: "Mode" }, { k: "ref", t: "Référence" }, { k: "compte", t: "Compte", mono: 1 }, { k: "montant", t: "Montant", al: "r", f: r => U.m(r.montant) }, { k: "par", t: "Par" }], foot: R => ["", "", "", "", "", "Total", U.m(R.reduce((s, r) => s + r.montant, 0)), ""], empty: "Aucun encaissement ce jour." });
     host.querySelector("#cad").onchange = e => { if (E.validIso(e.target.value)) { st.date = e.target.value; A.route(); } };
     host.onclick = e => A.action(async () => { const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "recu") { const id = T.one(); if (!id) throw new Error("Sélectionnez un encaissement."); return recu(id); }
       if (a === "brou") return U.imprimer("Brouillard de caisse " + U.d(st.date), `<h2>Brouillard de caisse du ${U.d(st.date)}</h2><table><tr><th>Heure</th><th>Facture</th><th>Patient</th><th>Mode</th><th>Référence</th><th class="r">Montant</th></tr>${rows.map(r => `<tr><td>${r.heure}</td><td>${U.esc(r.fac)}</td><td>${U.esc(r.pat)}</td><td>${U.esc(r.mode)}</td><td>${U.esc(r.ref)}</td><td class="r">${U.m(r.montant)}</td></tr>`).join("")}<tr class="tot"><td colspan="5">Total</td><td class="r">${U.m(tot)}</td></tr></table><h2>Par mode de paiement</h2><table>${Object.entries(parMode).map(([m, v]) => `<tr><td>${U.esc(m)}</td><td class="r">${U.m(v)}</td></tr>`).join("")}</table><p style="margin-top:30px">Le caissier &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Le responsable</p>`);
+      if (a === "fpat") { const pid = await choisirPatient("Facturer : choisir le patient"); if (pid) await facturerPatient(pid); return; }
+      if (a === "avo") { const F = fac.filter(f => f.statut === "Comptabilisée" && f.nature === "FAC" && !S.vals("factures").some(x => x.nature === "AV" && x.origine === f.id)).sort((x, y) => x.num < y.num ? 1 : -1); if (!F.length) throw new Error("Aucune facture de patient à annuler.");
+        const x = await U.modal({ title: "Annuler une facture de patient", w: 640, fields: [{ k: "f", l: "Facture", t: "sel", o: F.map(f => ({ v: f.id, t: f.num + " · " + U.d(f.date) + " · " + f.objet })), w: "full" }], ok: "Continuer" }); if (x) await annulerFacture(x.f); return; }
       if (a === "enc") { if (!impayes.length) throw new Error("Aucune facture de patient à encaisser."); const x = await U.modal({ title: "Encaisser une facture de patient", w: 620, fields: [{ k: "f", l: "Facture", t: "sel", o: impayes.map(f => ({ v: f.id, t: f.num + " · " + f.objet + " · reste " + U.m(E.facReste(d, f)) })), w: "full" }], ok: "Continuer" }); if (x) await encaisserFacture(x.f); } });
   } };
 
@@ -492,7 +534,9 @@
 
   // ---------- enregistrement de l'espace ----------
   M.reg({ id: "sante", secteurs: ["sante"],
-    groupe: ["san", "Clinique", ICO, [["#", "Accueil des patients"], ["pat", "Patients"], ["rdv", "Rendez-vous"], ["vis", "Consultations et soins"], ["hos", "Hospitalisation"], ["#", "Services médico-techniques"], ["lab", "Laboratoire et imagerie"], ["phm", "Pharmacie"], ["#", "Facturation"], ["cai", "Caisse"], ["tpy", "Tiers payant"], ["tar", "Tarifs et paramètres"]]],
+    groupe: ["san", "Clinique", ICO, [["#", "Accueil des patients"], ["pat", "Patients"], ["rdv", "Rendez-vous"], ["vis", "Consultations et soins"], ["hos", "Hospitalisation"], ["#", "Services médico-techniques"], ["lab", "Laboratoire et imagerie"], ["phm", "Pharmacie"], ["#", "Facturation"], ["cai", "Caisse"], ["ven", "Factures et avoirs"], ["vnn", "Factures à normaliser"], ["tpy", "Tiers payant"], ["tar", "Tarifs et paramètres"]]],
+    // 3.42 : une clinique ne voit pas les menus d'un commerce (comptoir, commandes, portail, projets) : tout se fait depuis le patient
+    menus: { masquer: ["gven", "prj", "cli", "cmc", "prs"], titres: { gmag: "Stock et pharmacie", gach: "Approvisionnement", ges: "Fournisseurs et e-MECeF" } },
     roles: { "Médecin": ["acc", "pat", "rdv", "vis", "hos", "lab", "phm", "txt", "syn"], "Infirmier": ["acc", "pat", "rdv", "vis", "hos", "lab", "txt", "syn"], "Laborantin": ["acc", "lab", "txt", "syn"],
       "Pharmacien": ["acc", "phm", "pat", "vis", "stk", "ach", "txt", "syn"], "Accueil et caisse": ["acc", "pat", "rdv", "vis", "hos", "cai", "txt", "syn"],
       "Caissier": ["pat", "vis", "cai"], "Comptable": ["pat", "vis", "hos", "cai", "tpy", "tar", "phm"], "Aide-comptable": ["cai", "tpy"], "Auditeur": ["cai", "tpy", "tar"] },

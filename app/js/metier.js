@@ -19,7 +19,30 @@
   M.secteur = () => (S.cur && S.cur.secteur) || "";
   M.courant = () => M.mods.find(m => m.secteurs.includes(M.secteur())) || null;
   M.actif = () => !!M.courant();
-  M.groupes = G => { const m = M.courant(); if (!m) return G; const i = Math.max(1, G.findIndex(g => g[0] === "acc") + 1); return [...G.slice(0, i), m.groupe, ...G.slice(i)]; };
+  // 3.42 : menus adaptés au métier (def.menus : { masquer: [groupes ou pages], titres: { groupe: titre }, pages: { page: titre }, apres: [groupes placés
+  // juste après le groupe du métier] }) ; Paramètres › Société › Type d'entreprise : « Afficher tous les menus du logiciel » (D.menusComplets) les rétablit
+  M.menusAdaptes = () => { const m = M.courant(); return !!(m && m.menus && !(S.cur && S.cur.menusComplets)); };
+  M.pageMasquee = k => { if (!M.menusAdaptes()) return false; const mn = M.courant().menus; return (mn.masquer || []).includes(k); };
+  const adapter = (G, mn) => {
+    const cache = new Set(mn.masquer || []);
+    const L = G.map(g => {
+      if (cache.has(g[0]) && !g[3]) return null;
+      if (!g[3]) return g;
+      if (cache.has(g[0])) return null;
+      let subs = g[3].filter(s => s[0] === "#" || !cache.has(s[0])).map(s => s[0] !== "#" && (mn.pages || {})[s[0]] ? [s[0], mn.pages[s[0]]] : s);
+      subs = subs.filter((s, i) => s[0] !== "#" || (subs[i + 1] && subs[i + 1][0] !== "#"));
+      if (!subs.some(s => s[0] !== "#")) return null;
+      return [g[0], (mn.titres || {})[g[0]] || g[1], g[2], subs];
+    }).filter(Boolean);
+    return L;
+  };
+  M.groupes = G => { const m = M.courant(); if (!m) return G; const i = Math.max(1, G.findIndex(g => g[0] === "acc") + 1);
+    let L = [...G.slice(0, i), m.groupe, ...G.slice(i)];
+    if (!m.menus || (S.cur && S.cur.menusComplets)) return L;
+    L = adapter(L, m.menus);
+    // groupes placés juste après celui du métier (ex. Projets et bailleurs pour une ONG)
+    for (const k of [...(m.menus.apres || [])].reverse()) { const j = L.findIndex(g => g[0] === k); if (j < 0) continue; const [g] = L.splice(j, 1); const pos = L.findIndex(x => x[0] === m.groupe[0]); L.splice(pos + 1, 0, g); }
+    return L; };
   M.accueil = D => { const m = M.courant(); if (!m || !m.accueil) return ""; try { return m.accueil(D); } catch (e) { console.error(e); return ""; } };
   // base légale de chaque page métier, affichée sous le titre (def.bases : { page: [références] })
   M.apresRendu = (k, host) => { const m = M.mods.find(x => x.bases && x.bases[k]); if (!m || !host) return; const ph = host.querySelector(".ph"); if (ph && !host.querySelector(".base-legale")) ph.insertAdjacentHTML("afterend", M.base(m.bases[k])); };
@@ -178,7 +201,7 @@
     for (const [k, O] of Object.entries(def.ops || {})) { P[k] = pageOp(def, k); if (O.base) bases[k] = O.base; }
     const pages = []; for (const [t, L] of def.rubriques) { pages.push(["#", t]); for (const k of L) pages.push([k, (def.ops[k] || def.fiches[k]).titre]); }
     const btns = (def.raccourcis || []).map(k => U.btn("+ " + (def.ops[k] || def.fiches[k]).titre1, "sec", "dcl:" + def.id + ":" + k)).join("");
-    M.reg({ id: def.id, secteurs: def.secteurs, groupe: [def.id, def.titre, def.ico, pages], roles: def.roles || {}, bases: { ...bases, ...(def.bases || {}) },
+    M.reg({ id: def.id, secteurs: def.secteurs, groupe: [def.id, def.titre, def.ico, pages], roles: def.roles || {}, bases: { ...bases, ...(def.bases || {}) }, ...(def.menus ? { menus: def.menus } : {}),
       accueil: D => { const H = helpers(def); return `<div class="card metier"><div class="ch">${U.esc(def.titre)} · ${U.d(E.today())}</div>${M.kpis((def.kpis ? def.kpis(H) : []).slice(0, 6))}<div class="btl">${btns}</div></div>`; },
       lier: host => host.addEventListener("click", e => { const b = e.target.closest("[data-act^='dcl:" + def.id + ":']"); if (!b) return; const k = b.dataset.act.split(":")[2]; A.action(async () => { if (def.ops[k] ? await opForm(def, k) : await ficheForm(def, k)) location.hash = "#/" + k; }); }) });
   };

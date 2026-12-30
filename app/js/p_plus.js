@@ -82,7 +82,7 @@
     ["Faites votre première facture", "L'écriture comptable se crée toute seule quand vous la comptabilisez.", v("factures").some(f => f.type === "V" && f.statut === "Comptabilisée"), "facture", "Créer"],
     ["Enregistrez un règlement", "Dans Ventes, sélectionnez la facture puis « Encaisser ».", v("reglements").length > 0, "#/ven", "Encaisser"],
     ["Regardez votre résultat", "Produits, charges et trésorerie se mettent à jour sur ce tableau de bord.", !!D.guideVu, "#/eta", "Voir"]]; };
-  G.visible = D => !(S.app.guideFerme || {})[D.id] && !S.consultation && A.peut("ven") && !A.lectureSeule() && !(D.exercicesClos || []).length && G.etapes(D).some(x => !x[2]);
+  G.visible = D => !(window.METIER && METIER.menusAdaptes && METIER.menusAdaptes()) && !(S.app.guideFerme || {})[D.id] && !S.consultation && A.peut("ven") && !A.lectureSeule() && !(D.exercicesClos || []).length && G.etapes(D).some(x => !x[2]);
   G.html = () => { const D = d(); if (!G.visible(D)) return ""; const L = G.etapes(D), n = L.filter(x => x[2]).length, cours = L.findIndex(x => !x[2]);
     return `<div class="card guide"><div class="guide-t"><div class="ch">Bien démarrer · ${n} sur ${L.length}</div><button class="b ghost sm" data-guide="fermer">Masquer</button></div><ol>${L.map((x, i) => `<li class="${x[2] ? "fait" : i === cours ? "cours" : ""}"><span class="gn">${x[2] ? "✔" : i + 1}</span><div><b>${x[0]}</b><small>${x[1]}</small></div>${x[2] ? "" : `<button class="b ${i === cours ? "pri" : "sec"} sm" data-guide="${x[3]}">${x[4]}</button>`}</li>`).join("")}</ol></div>`; };
   G.lier = host => host.querySelectorAll("[data-guide]").forEach(b => b.onclick = () => A.action(async () => { const a = b.dataset.guide, D = d();

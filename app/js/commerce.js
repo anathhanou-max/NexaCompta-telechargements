@@ -127,8 +127,10 @@
   CM.unite = (a, u) => { const L = CM.unitesVente(a); return L.find(x => x.u === u) || L[0]; };
   CM.qteStock = l => r6(E.num(l.qte) * (E.num(l.coef) || 1));
   // lecture d'un code-barres : celui de l'article (unité de base) ou celui d'une unité (carton, pack…)
-  CM.parCode = (code, D = D0()) => { code = String(code || "").trim(); if (!code) return null;
-    for (const a of Object.values(D.articles || {})) { if (!a || a._del) continue; const u = CM.unitesVente(a).find(x => x.codeBarres && x.codeBarres === code); if (u) return { article: a.id, uv: u.u }; }
+  // 3.41.1 : code lu par un lecteur réglé en QWERTY sur un PC AZERTY, ou UPC-A avec un 0 devant : même article (CODEBARRE.normal)
+  const nCode = c => { c = String(c || "").trim(); const C = typeof window !== "undefined" && window.CODEBARRE; return C && C.normal ? C.normal(c) : c; };
+  CM.parCode = (code, D = D0()) => { code = nCode(code); if (!code) return null;
+    for (const a of Object.values(D.articles || {})) { if (!a || a._del) continue; const u = CM.unitesVente(a).find(x => x.codeBarres && (x.codeBarres === code || nCode(x.codeBarres) === code)); if (u) return { article: a.id, uv: u.u }; }
     const a = Object.values(D.articles || {}).find(x => x && !x._del && (x.code || "").toLowerCase() === code.toLowerCase()); return a ? { article: a.id, uv: CM.unite(a).u } : null; };
   CM.categories = (D = D0()) => ((D.commercial && D.commercial.categories) || []).length ? D.commercial.categories : [{ id: "DETAIL", lib: "Détaillant" }, { id: "GROS", lib: "Grossiste" }, { id: "PART", lib: "Particulier" }];
   CM.enregistrerCategories = L => { if (!CM.peutConfigurer()) throw new Error("Seul le propriétaire, un administrateur ou le comptable règle les tarifs.");

@@ -313,11 +313,23 @@
         const l0 = pn.lignes.find(l => l.article === id); if (l0) { l0.series = [...(l0.series || []), sn]; l0.qte = l0.series.length; reprix(l0); } else { const l = { article: a.id, des: a.des, qte: 1, series: [sn], tva: a.tva === "" || a.tva == null ? "" : String(a.tva) }; reprix(l); pn.lignes.push(l); } return A.route(); }
       uv = uv || CM.unite(a).u; const i = pn.lignes.findIndex(l => l.article === id && (l.uv || CM.unite(a).u) === uv && !l.remiseManuelle);
       if (i >= 0) { pn.lignes[i].qte = E.num(pn.lignes[i].qte) + 1; reprix(pn.lignes[i]); } else { const l = { article: a.id, des: a.des, qte: 1, uv, tva: a.tva === "" || a.tva == null ? "" : String(a.tva) }; reprix(l); pn.lignes.push(l); } A.route(); };
+    // 3.41.1 : code scanné (lecteur, appareil photo, ou lecteur sans champ sélectionné) ; produit inconnu apporté par le client : l'article se crée
+    // depuis son code (désignation, marque et catégorie remplies si le produit est connu des bases publiques), puis il entre dans le panier
+    const parScan = async c => { const pc = CM.parCode(c, D);
+      if (pc) { const a = D.articles[pc.article], st = a && !a.service && !a.kit ? CM.disponible(D, a.id, dep) : null; await ajouter(pc.article, pc.uv);
+        // le caissier voit tout de suite l'article reconnu et s'il en reste
+        return U.toast(a.des + (st === null ? " ajouté" : st > 0 ? " ajouté · en stock : " + E.fmt(st, 2).replace(/,00$/, "") : " ajouté · attention, stock épuisé dans ce magasin"), st !== null && st <= 0 ? "err" : undefined); }
+      c = CODEBARRE.normal(c);
+      if (!CODEBARRE.estCode(c)) throw new Error("Article introuvable : " + c + ".");
+      if (A.lectureSeule() || !A.peut("stk")) throw new Error("Aucun article n'a le code-barres " + c + ". Demandez à un responsable de le créer dans Magasin › Articles et stock.");
+      if (!(await U.confirm("Aucun article n'a le code-barres " + c + ". Créer l'article maintenant et l'ajouter au panier ?", "Créer l'article"))) return;
+      const id = await P.artForm(null, { codeBarres: c, keepParent: true }); if (!id) return; if (!D.articles[id]) return A.route(); return ajouter(id); };
+    CODEBARRE.ecoute(host, c => A.action(() => parScan(c)));
     const champ = host.querySelector(".pos-q"); champ.oninput = () => { P._posQ = champ.value; clearTimeout(P._posT); clearTimeout(P._posCB);
       // 3.39 : un code-barres complet reconnu s'ajoute au panier tout seul (lecteur réglé sans touche Entrée)
-      { const v = champ.value.trim(); if (/^\d{8}$|^\d{12,14}$/.test(v)) { const pc = CM.parCode(v, D); if (pc) { P._posCB = setTimeout(() => { if (champ.value.trim() !== v) return; clearTimeout(P._posT); P._posQ = ""; A.action(() => ajouter(pc.article, pc.uv)); }, 120); return; } } } P._posT = setTimeout(() => { A.route(); const c = document.querySelector(".pos-q"); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }, 250); };
+      { const v = champ.value.trim(); if (CODEBARRE.estCode(v)) { const pc = CM.parCode(v, D); if (pc) { P._posCB = setTimeout(() => { if (champ.value.trim() !== v) return; clearTimeout(P._posT); P._posQ = ""; A.action(() => ajouter(pc.article, pc.uv)); }, 120); return; } } } P._posT = setTimeout(() => { A.route(); const c = document.querySelector(".pos-q"); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }, 250); };
     champ.onkeydown = e => { if (e.key !== "Enter") return; e.preventDefault(); clearTimeout(P._posCB); const v = champ.value.trim();
-      if (!v && scan && !vendeur && pn.lignes.length) { if (!Object.values(pn.paiements).some(x => E.num(x) > 0)) { Object.keys(pn.paiements).forEach(k => pn.paiements[k] = ""); pn.paiements[libEspeces()] = String(tot.net); } return host.querySelector("[data-act=encaisser]").click(); } const pc = CM.parCode(v, D); if (pc) { P._posQ = ""; return A.action(() => ajouter(pc.article, pc.uv)); } const a = vis.length === 1 ? vis[0] : null; if (!a) return U.toast("Article introuvable : " + v, "err"); P._posQ = ""; A.action(() => ajouter(a.id)); };
+      if (!v && scan && !vendeur && pn.lignes.length) { if (!Object.values(pn.paiements).some(x => E.num(x) > 0)) { Object.keys(pn.paiements).forEach(k => pn.paiements[k] = ""); pn.paiements[libEspeces()] = String(tot.net); } return host.querySelector("[data-act=encaisser]").click(); } if (CODEBARRE.estCode(v)) { P._posQ = ""; champ.value = ""; return A.action(() => parScan(v)); } const pc = CM.parCode(v, D); if (pc) { P._posQ = ""; return A.action(() => ajouter(pc.article, pc.uv)); } const a = vis.length === 1 ? vis[0] : null; if (!a) return U.toast("Article introuvable : " + v, "err"); P._posQ = ""; A.action(() => ajouter(a.id)); };
     // espèces rapides : chaque billet touché s'ajoute aux espèces reçues
     // raccourcis clavier de la caisse
     document.onkeydown = ev => { if (!document.body.contains(host) || location.hash.indexOf("#/pos") !== 0 || document.querySelector(".modal")) return;
@@ -339,7 +351,7 @@
       const rc = e.target.closest("[data-cat]"); if (rc) { P._posCat = rc.dataset.cat; return A.route(); }
       const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
       if (a === "scan") { P._posScan = !scan; return A.route(); }
-      if (a === "camera") { const c = await CODEBARRE.camera(); if (!c) return; const pc = CM.parCode(c, D); if (!pc) throw new Error("Article introuvable : " + c + ". Ajoutez ce code-barres dans la fiche de l'article."); return ajouter(pc.article, pc.uv); }
+      if (a === "camera") { const c = await CODEBARRE.camera(); if (!c) return; return parScan(c); }
       if (a === "envoyer") { const x = CM.envoyerCaisse({ client: pn.client, lignes: pn.lignes }, sess.depot); P._pos = nouveauPanier(); U.toast("Panier " + x.num + " envoyé à la caisse de « " + CM.nomDepot(sess.depot) + " »."); return A.route(); }
       if (a === "exact") { Object.keys(pn.paiements).forEach(k => pn.paiements[k] = ""); pn.paiements[libEspeces()] = String(tot.net); return A.route(); }
       if (a === "zeroesp") { pn.paiements[libEspeces()] = ""; return A.route(); }

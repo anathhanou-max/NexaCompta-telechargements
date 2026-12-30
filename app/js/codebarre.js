@@ -10,7 +10,22 @@
   C.cleEAN = s => { const d = [...String(s)].map(Number), n = d.length; let t = 0; for (let i = 0; i < n - 1; i++) t += d[i] * ((n - 1 - i) % 2 ? 3 : 1); return (10 - t % 10) % 10 === d[n - 1]; };
   // "" si le code est utilisable, sinon l'explication (un code interne de longueur libre est accepté)
   C.erreur = s => { s = String(s || ""); if (!s) return ""; if (!/^[\x21-\x7e]{3,48}$/.test(s)) return "Code-barres : 3 à 48 caractères, sans espace."; return /^(\d{13}|\d{12}|\d{8})$/.test(s) && !C.cleEAN(s) ? "Code-barres incorrect : le dernier chiffre ne correspond pas. Vérifiez la saisie." : ""; };
-  C.normal = s => { s = String(s || "").trim(); return /^0\d{12}$/.test(s) ? s.slice(1) : s; }; // UPC-A lu comme EAN-13 (0 devant) : même article
+  // 3.41.1 : lecteur réglé en clavier QWERTY sur un PC AZERTY (France, Bénin, Belgique) : il « tape » &é"'(-è_çà au lieu de 1234567890.
+  // Un code fait seulement de ces caractères (et de chiffres) est remis en chiffres ; un code interne avec lettres (ART-0001) ne change pas.
+  const AZ = { "&": "1", "é": "2", "É": "2", "\"": "3", "'": "4", "(": "5", "-": "6", "§": "6", "è": "7", "È": "7", "_": "8", "!": "8", "ç": "9", "Ç": "9", "à": "0", "À": "0" };
+  C.clavier = s => { s = String(s || ""); return /^[0-9&éÉ"'(\-§èÈ_!çÇàÀ]{6,}$/.test(s) && /[&éÉ"'(§èÈ_!çÇàÀ]/.test(s) ? [...s].map(x => AZ[x] || x).join("") : s; };
+  C.normal = s => { s = C.clavier(String(s || "").trim()); return /^0\d{12}$/.test(s) ? s.slice(1) : s; }; // UPC-A lu comme EAN-13 (0 devant) : même article
+  C.estCode = s => /^\d{8}$|^\d{12,14}$/.test(C.normal(s));
+  // 3.41.1 : lecteur de codes-barres utilisé sans champ sélectionné : la page ouverte reçoit le code (C.ecoute(hote, fonction)).
+  // Un lecteur tape très vite (moins de 60 ms entre deux touches) puis Entrée ; une personne au clavier n'est jamais prise pour un lecteur.
+  let ecoute = null, tampon = "", dernier = 0;
+  C.ecoute = (hote, f) => { ecoute = hote && f ? { hote, f } : null; };
+  if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("keydown", e => {
+    const el = document.activeElement, saisie = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)), t = Date.now(), vite = t - dernier < 60;
+    if (e.key === "Enter") { const c = tampon; tampon = ""; if (vite && c.length >= 6 && !saisie && ecoute && document.body.contains(ecoute.hote) && !document.querySelector(".modal") && C.estCode(c)) { e.preventDefault(); e.stopPropagation(); ecoute.f(C.normal(c)); } return; }
+    if (!e.key || e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey) { if (e.key !== "Shift") tampon = ""; return; }
+    if (!vite) tampon = ""; tampon += e.key; dernier = t;
+  }, true);
   C.trouver = (articles, code) => { const c = C.normal(code); return c ? articles.find(a => a.codeBarres && C.normal(a.codeBarres) === c) || articles.find(a => String(a.code).toLowerCase() === c.toLowerCase()) || null : null; };
 
   const ecart = (runs, i, motif) => { let s = 0; for (let k = 0; k < motif.length; k++) s += runs[i + k]; const u = s / motif.reduce((a, b) => a + b, 0); let e = 0; for (let k = 0; k < motif.length; k++) { const x = Math.abs(runs[i + k] - motif[k] * u) / u; if (x > 0.85) return 9; e += x; } return e / motif.length; };
@@ -59,13 +74,45 @@
   };
 
   // fenêtre de l'appareil photo : rend le code lu, ou null si l'utilisateur ferme
+  // 3.41.1 : lecture rapide d'une image : détecteur du système (téléphones) puis ZXing (js/zxing.js, hors connexion), puis le décodeur ci-dessus
+  const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf"];
+  let natif = null, lecteurZX = null;
+  C.detecteurNatif = async () => { if (natif !== null) return natif; natif = false;
+    try { if (typeof window !== "undefined" && "BarcodeDetector" in window) { const dispo = await window.BarcodeDetector.getSupportedFormats(); const f = FORMATS.filter(x => dispo.includes(x)); if (f.length) natif = new window.BarcodeDetector({ formats: f }); } } catch (e) { natif = false; }
+    return natif; };
+  C.lecteurZX = () => { if (lecteurZX !== null) return lecteurZX; const Z = typeof window !== "undefined" && window.ZXing; lecteurZX = false; if (!Z) return false;
+    try { const h = new Map(); h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF]); h.set(Z.DecodeHintType.TRY_HARDER, true);
+      const r = new Z.MultiFormatReader(); r.setHints(h); lecteurZX = r; } catch (e) { lecteurZX = false; }
+    return lecteurZX; };
+  // image en niveaux de gris (Uint8ClampedArray RGBA, largeur, hauteur) : texte du code ou null
+  C.lireZX = (rgba, w, h) => { const Z = typeof window !== "undefined" && window.ZXing, r = C.lecteurZX(); if (!r) return null;
+    try { const g = new Uint8ClampedArray(w * h); for (let i = 0, k = 0; k < g.length; i += 4, k++) g[k] = (rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29) >> 8;
+      // ZXing écrit un avertissement dans la console à chaque image sans code : on le fait taire pendant la lecture
+      const src = new Z.RGBLuminanceSource(g, w, h), cw = console.warn; let res = null; console.warn = () => {};
+      try { res = r.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(src))); } finally { console.warn = cw; } r.reset && r.reset(); return res ? res.getText() : null; } catch (e) { try { r.reset && r.reset(); } catch (x) {} return null; } };
+  const valide = c => !!c && (!/^\d{8}$|^\d{12,13}$/.test(c) || C.cleEAN(c));
+
+  // fenêtre de l'appareil photo : rend le code lu, ou null si l'utilisateur ferme
   C.camera = async () => {
     const U = window.UI; if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Appareil photo indisponible ici : saisissez le code ou utilisez un lecteur de codes-barres.");
-    let flux; try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false }); } catch (e) { throw new Error("L'appareil photo n'est pas accessible : autorisez-le dans les réglages de l'appareil, ou saisissez le code."); }
-    let lu = null, actif = true;
-    await U.modal({ title: "Scanner un code-barres", sub: "Placez le code bien à plat, au centre de l'image", w: 520, html: `<video class="cbvideo" autoplay playsinline muted></video><p class="mut sm" id="cbetat">Recherche du code…</p>`, btns: [["Fermer", "sec", "cancel"]], confirmClose: false,
-      onOpen: (md, fermer) => { const v = md.querySelector("video"), c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true }); v.srcObject = flux; const t0 = Date.now();
-        const tour = () => { if (!actif || !document.body.contains(v)) return; if (v.videoWidth) { const w = Math.min(960, v.videoWidth); c.width = w; c.height = Math.round(v.videoHeight * w / v.videoWidth); x.drawImage(v, 0, 0, c.width, c.height); lu = C.decoder(x.getImageData(0, 0, c.width, c.height)); if (lu) { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} return fermer(lu); } if (Date.now() - t0 > 12000) md.querySelector("#cbetat").textContent = "Toujours rien : rapprochez-vous, évitez les reflets, ou saisissez le code à la main."; } setTimeout(tour, 120); }; tour(); } });
+    let flux; try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); } catch (e) { throw new Error("L'appareil photo n'est pas accessible : autorisez-le dans les réglages de l'appareil, ou saisissez le code."); }
+    try { const piste = flux.getVideoTracks()[0], cap = piste.getCapabilities ? piste.getCapabilities() : {}; if (cap.focusMode && cap.focusMode.includes("continuous")) await piste.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
+    const det = await C.detecteurNatif(); let lu = null, actif = true;
+    await U.modal({ title: "Scanner un code-barres", sub: "Présentez le code devant l'appareil photo, à 10–20 cm", w: 520, html: `<div class="cbcadre"><video class="cbvideo" autoplay playsinline muted></video><div class="cbvise"></div></div><p class="mut sm" id="cbetat">Recherche du code…</p>`, btns: [["Fermer", "sec", "cancel"]], confirmClose: false,
+      onOpen: (md, fermer) => { const v = md.querySelector("video"), c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true }); v.srcObject = flux; const t0 = Date.now(); let n = 0;
+        const fin = code => { if (!actif) return; actif = false; lu = code; try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} fermer(code); };
+        const tour = async () => { if (!actif || !document.body.contains(v)) return;
+          if (v.videoWidth) { n++;
+            if (det) { try { const r = await det.detect(v); const b = (r || []).map(y => y.rawValue).find(valide); if (b) return fin(b); } catch (e) {} }
+            if (!actif) return;
+            // ZXing : image entière puis, un tour sur deux, la bande centrale agrandie (code petit ou loin)
+            const W = Math.min(1280, v.videoWidth), H = Math.round(v.videoHeight * W / v.videoWidth);
+            if (n % 2) { c.width = W; c.height = H; x.drawImage(v, 0, 0, W, H); }
+            else { const sw = v.videoWidth * 0.7, sh = v.videoHeight * 0.4; c.width = W; c.height = Math.round(W * sh / sw); x.drawImage(v, (v.videoWidth - sw) / 2, (v.videoHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height); }
+            const img = x.getImageData(0, 0, c.width, c.height); const z = C.lireZX(img.data, c.width, c.height); if (valide(z)) return fin(z);
+            if (!C.lecteurZX()) { const d = C.decoder(img); if (d) return fin(d); }
+            if (Date.now() - t0 > 8000) md.querySelector("#cbetat").textContent = "Toujours rien : éloignez un peu le code pour qu'il soit net, évitez les reflets, ou saisissez-le à la main."; }
+          setTimeout(tour, 60); }; tour(); } });
     actif = false; flux.getTracks().forEach(t => t.stop()); return lu;
   };
   // 3.39 : informations d'un article depuis son code EAN : pays d'enregistrement (préfixe GS1, sans connexion)

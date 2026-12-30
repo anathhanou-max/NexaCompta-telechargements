@@ -267,7 +267,7 @@
         <div class="fg">${U.field({ k: "email", l: "E-mail", v: dernier, w: "full" })}${U.field({ k: "mdp", l: "Mot de passe", t: "pwd", w: "full" })}${srv}</div><p class="mut sm"><a href="#" data-act="forgot">Mot de passe oublié ?</a></p>
         ${U.btn("Se connecter", "pri wide", "in")}<div class="merr" id="lerr"></div>
         <p class="mut sm">${navigator.onLine ? "Connecté à Internet : vos dossiers en ligne seront synchronisés." : "Hors connexion : vous pouvez vous connecter avec un compte déjà utilisé sur ce poste."}</p></form>
-      <form data-p="new" autocomplete="on"><div class="fg">${U.field({ k: "nom", l: "Nom et prénom", w: "full", ph: "ex. HANOU Anath Esaï" })}${U.field({ k: "email", l: "E-mail", w: "full" })}${U.field({ k: "mdp", l: "Mot de passe (6 caractères minimum)", t: "pwd", w: "half" })}${U.field({ k: "mdp2", l: "Confirmer", t: "pwd", w: "half" })}${srv}</div>
+      <form data-p="new" autocomplete="on"><div class="fg">${U.field({ k: "nom", l: "Nom et prénom", w: "full", ph: "ex. KOFFI Jean" })}${U.field({ k: "email", l: "E-mail", w: "full" })}${U.field({ k: "mdp", l: "Mot de passe (6 caractères minimum)", t: "pwd", w: "half" })}${U.field({ k: "mdp2", l: "Confirmer", t: "pwd", w: "half" })}${srv}</div>
         ${APP.choixEmplacement()}
         <p class="mut sm">En créant un compte, vous acceptez les <a href="${U.esc((window.NEXA_CONFIG || {}).cgu || "#")}" target="_blank" rel="noopener">conditions d'utilisation</a> et la <a href="${U.esc((window.NEXA_CONFIG || {}).confidentialite || "#")}" target="_blank" rel="noopener">politique de confidentialité</a>.</p>
         ${U.btn("Créer mon compte", "pri wide", "new")}<div class="merr" id="nerr"></div></form>

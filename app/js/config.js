@@ -7,6 +7,7 @@
 window.NEXA_CONFIG = {
   // dépôt GitHub PUBLIC où sont publiées les versions (installateurs Windows, APK) : c'est là que l'application cherche ses mises à jour
   depotVersions: "anathhanou-max/NexaCompta-telechargements",
+  // comptes administrateurs du logiciel (connexion technique ; doit correspondre au secret serveur NEXA_ADMIN_EMAILS)
   adminEmails: ["anath.hanou@gmail.com"],
   // numéro de l'attestation d'homologation DGI du système de facturation (CGI art. 482) : vide tant qu'elle n'est pas délivrée ; la production e-MECeF reste fermée
   sfeHomologation: "",
@@ -15,15 +16,15 @@ window.NEXA_CONFIG = {
   // clé PUBLIQUE FedaPay (le paiement est créé côté serveur avec la clé secrète, stockée en secret Supabase)
   fedapayPublicKey: "pk_live_T_tEO5xoP6RFtPkHfAGYZtjR",
   // contact affiché pour les licences et les devis (laisser vide pour masquer)
-  contactEmail: "anath.hanou@gmail.com",
+  contactEmail: "sodetaisarl@gmail.com",
   contactTel: "+229 01 63 15 78 94",
-  // éditeur du logiciel (mentions légales, licences, reçus) : HANOU Anath Esaï, à titre personnel
+  // éditeur et propriétaire du logiciel (mentions légales, licences, reçus) : la société SOLTIE SARL
   // liaisons avec la DGI du Bénin : renseignées seulement après l'accord et l'accès technique de la DGI (voir Paramètres › Liaison DGI)
   dgi: { eservices: "", ebilan: "", ifu: "", textes: "" },
   // accès sans licence (nexacompta.app/controle et /evaluation) : empreintes des codes remis à la DGI et aux experts-comptables
   // (les codes eux-mêmes ne sont pas dans le logiciel) ; la valeur dit qui entre
   controleCodes: { "91f7b21e55fec8c82c80095c2cdb7fd92cf8f88c01315c4174bac0f8e18249a6": "dgi", "d853733b63040a90f04a6fe564b4d715f92d769ea05abab6ecc65bfc15a64e16": "expert" },
-  editeur: { nom: "HANOU Anath Esaï", forme: "", rccm: "", ifu: "0202346974811", adresse: "Sèdégbé, Cotonou, Bénin" },
+  editeur: { nom: "SOLTIE SARL (Société de Logiciels et Technologies pour Industries et Entreprises)", forme: "SARL au capital de 1 000 000 FCFA", rccm: "RB/COT/26 B 45121", ifu: "3202645276022", adresse: "Parcelle XA, Maison François Tokpo, Îlot 6243, Gbodjètin, 12e arrondissement, Cotonou, Bénin" },
   // pages publiques (nexacompta.app, hébergé par Cloudflare Pages depuis le dépôt des téléchargements)
   confidentialite: "https://nexacompta.app/confidentialite.html",
   cgu: "https://nexacompta.app/cgu.html",

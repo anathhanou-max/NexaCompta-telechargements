@@ -115,7 +115,7 @@
     erreur(j, r) { const m = j.msg || j.error_description || j.message || j.erreur || j.error || ("Erreur " + r.status); return SupaB.fr(m, r.status); },
     // messages du service d'authentification traduits
     fr(m, st) { const t = String(m || "");
-      if (/banned/i.test(t)) return "Ce compte est bloqué par l'éditeur de NexaCompta : contactez-le (anath.hanou@gmail.com · +229 01 63 15 78 94).";
+      if (/banned/i.test(t)) return "Ce compte est bloqué par l'éditeur de NexaCompta : contactez SOLTIE SARL (sodetaisarl@gmail.com · +229 01 63 15 78 94).";
       if (/rate limit|too many|over_email_send_rate|429/i.test(t) || st === 429) return "Trop d'e-mails envoyés à cette adresse pour le moment (limite du service). Si vous avez déjà confirmé votre adresse, reconnectez-vous simplement ; sinon réessayez dans une heure.";
       if (/security purposes.*after (\d+) seconds/i.test(t)) return "Par sécurité, attendez " + t.match(/after (\d+) seconds/i)[1] + " secondes avant de redemander un e-mail.";
       if (/invalid login|invalid credentials/i.test(t)) return "E-mail ou mot de passe incorrect.";
